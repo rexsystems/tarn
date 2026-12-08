@@ -65,7 +65,8 @@ mod mpris {
 mod discord {
     pub fn start(_: std::sync::Arc<crate::App>) {}
 }
-mod models;
+pub mod models;
+pub mod headless;
 mod persist;
 mod win;
 pub mod player;
@@ -139,7 +140,7 @@ pub struct App {
 }
 
 impl App {
-    fn new() -> anyhow::Result<Self> {
+    pub(crate) fn new() -> anyhow::Result<Self> {
         let store = SessionStore::new()?;
         let settings = load_settings(store.data_dir());
         let ytm = std::sync::Arc::new(Ytm::new()?);
@@ -440,6 +441,19 @@ fn mock_library() -> Library {
 }
 
 async fn restore_session(app: &App, handle: &AppHandle) {
+    let h = handle.clone();
+    restore_session_core(app, move || {
+        let _ = h.emit(
+            "auth",
+            serde_json::json!({ "signed_in": true, "restored": true }),
+        );
+    })
+    .await
+}
+
+/// Load the saved YouTube session (shared by the webview and GPUI front ends).
+/// `on_restored` runs as soon as complete cookies are applied.
+pub(crate) async fn restore_session_core(app: &App, on_restored: impl Fn()) {
     if is_mock() {
         app.session_ready
             .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -466,10 +480,7 @@ async fn restore_session(app: &App, handle: &AppHandle) {
                         a.mock = false;
                         a.store = Some(store_label.into());
                     }
-                    let _ = handle.emit(
-                        "auth",
-                        serde_json::json!({ "signed_in": true, "restored": true }),
-                    );
+                    on_restored();
                 }
                 // Unblock Home / library waiters before the slow account fetch.
                 app.session_ready
@@ -813,6 +824,10 @@ async fn get_album(app: State<'_, Arc<App>>, id: String) -> Result<Collection, S
 
 #[tauri::command]
 async fn get_playlist(app: State<'_, Arc<App>>, id: String) -> Result<Collection, String> {
+    get_playlist_core(&app, id).await
+}
+
+pub(crate) async fn get_playlist_core(app: &App, id: String) -> Result<Collection, String> {
     let bare = id.strip_prefix("VL").unwrap_or(&id);
     if bare == "LM" {
         if let Some(c) = app.liked_music_snapshot() {
@@ -863,7 +878,7 @@ async fn get_playlist(app: State<'_, Arc<App>>, id: String) -> Result<Collection
 async fn get_playlist_head(app: State<'_, Arc<App>>, id: String) -> Result<Collection, String> {
     let bare = id.strip_prefix("VL").unwrap_or(&id);
     if bare == "LM" {
-        return get_playlist(app, id).await;
+        return get_playlist_core(&app, id).await;
     }
     wait_for_session(&app).await;
     app.ytm.playlist_head(&id).await.map_err(|e| e.to_string())
@@ -893,6 +908,10 @@ fn bg_video_cache_clear() {
 
 #[tauri::command]
 async fn get_lyrics(app: State<'_, Arc<App>>, id: String) -> Result<Lyrics, String> {
+    get_lyrics_core(&app, id).await
+}
+
+pub(crate) async fn get_lyrics_core(app: &App, id: String) -> Result<Lyrics, String> {
     let yt = app.ytm.lyrics(&id).await.map_err(|e| e.to_string());
     if matches!(&yt, Ok(l) if l.synced) || !app.settings.lock().lyrics_lrclib {
         return yt;
@@ -1725,6 +1744,10 @@ async fn next(app: State<'_, Arc<App>>) -> Result<(), String> {
 
 #[tauri::command]
 async fn prev(app: State<'_, Arc<App>>) -> Result<(), String> {
+    prev_core(&app).await
+}
+
+pub(crate) async fn prev_core(app: &App) -> Result<(), String> {
     if jam::is_guest() {
         return Ok(());
     }
@@ -1812,6 +1835,15 @@ pub(crate) async fn advance(app: &App, user: bool) -> Result<(), String> {
 #[tauri::command]
 async fn like_track(
     app: State<'_, Arc<App>>,
+    id: String,
+    action: String,
+    track: Option<Track>,
+) -> Result<LikeState, String> {
+    like_track_core(&app, id, action, track).await
+}
+
+pub(crate) async fn like_track_core(
+    app: &App,
     id: String,
     action: String,
     track: Option<Track>,
@@ -2045,6 +2077,10 @@ async fn get_library_lite(app: State<'_, Arc<App>>) -> Result<Library, String> {
 
 #[tauri::command]
 async fn get_library(app: State<'_, Arc<App>>) -> Result<Library, String> {
+    get_library_core(&app).await
+}
+
+pub(crate) async fn get_library_core(app: &App) -> Result<Library, String> {
     if is_mock() {
         return Ok(mock_library());
     }
@@ -2212,6 +2248,15 @@ fn get_settings(app: State<Arc<App>>) -> Settings {
 
 #[tauri::command]
 fn set_settings(app: State<Arc<App>>, handle: AppHandle, settings: Settings) {
+    #[cfg(desktop)]
+    tray::apply(&handle, settings.tray_icon);
+    if set_settings_core(&app, settings) {
+        let _ = handle.emit("net", app.net_state());
+    }
+}
+
+/// Apply and save settings. Returns true when the offline state changed.
+pub(crate) fn set_settings_core(app: &App, settings: Settings) -> bool {
     let mut settings = settings;
     // Keep the one-shot flag so a later load does not flip the user off again.
     settings.notifications_migrated = true;
@@ -2250,17 +2295,13 @@ fn set_settings(app: State<Arc<App>>, handle: AppHandle, settings: Settings) {
     if app.settings.lock().global_hotkeys != settings.global_hotkeys {
         mpris::set_user_hotkeys(settings.global_hotkeys.clone());
     }
-    #[cfg(desktop)]
-    tray::apply(&handle, settings.tray_icon);
     app.player
         .set_normalize(settings.normalize, settings.normalize_target);
     app.player.set_auto_dj(settings.auto_dj);
     app.player.set_waveform(settings.seek_waveform);
     save_settings(app.store.data_dir(), &settings);
     *app.settings.lock() = settings;
-    if app.refresh_offline() {
-        let _ = handle.emit("net", app.net_state());
-    }
+    app.refresh_offline()
 }
 
 
