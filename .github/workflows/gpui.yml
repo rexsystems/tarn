@@ -69,14 +69,6 @@ jobs:
         working-directory: src-tauri
         run: cargo test --lib
 
-      - name: Dependency report
-        working-directory: src-tauri
-        continue-on-error: true
-        run: |
-          cargo tree --features gpui -i xattr@0.2.3 --edges normal,build --target all || true
-          cargo tree --features gpui -i libc --depth 1 --target all | head -5 || true
-          grep -A2 'name = "gpui"' Cargo.lock || true
-
       - name: Build tarn-gpui
         working-directory: src-tauri
         run: cargo build --release --features gpui --bin tarn-gpui
