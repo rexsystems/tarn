@@ -1,0 +1,10 @@
+[package]
+name = "xattr"
+version = "0.2.3"
+edition = "2021"
+description = "Shim: xattr 0.2 API re-exported from xattr 1.x (0.2.3 no longer builds on current libc). Only pulled in by the optional GPUI build."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+xattr1 = { package = "xattr", version = "1" }

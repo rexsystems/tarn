@@ -127,3 +127,8 @@ objc2 = "0.6"
 objc2-avf-audio = "0.3"
 objc2-foundation = "0.3"
 objc2-media-player = "0.3"
+
+# gpui -> gpui_http_client -> zed-async-tar pulls xattr 0.2.3, which no longer
+# compiles against current libc. Only affects the optional `gpui` feature.
+[patch.crates-io]
+xattr = { path = "shims/xattr-0.2" }
