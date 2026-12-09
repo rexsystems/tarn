@@ -105,10 +105,15 @@
     document.addEventListener('pointerdown', onDoc, true);
     place();
     requestAnimationFrame(place);
-    // Scrolling the page or resizing would leave a body-level menu behind.
+    // A body-level menu has to follow its button when the page scrolls
+    // (focusing the button can scroll a little by itself); close it only
+    // once the button is out of sight.
     const onMove = (e: Event) => {
       if (menu && e.target instanceof Node && menu.contains(e.target)) return;
-      close();
+      const btn = root?.querySelector('.dd-btn') as HTMLElement | null;
+      const r = btn?.getBoundingClientRect();
+      if (!r || r.bottom < 0 || r.top > window.innerHeight) close();
+      else place();
     };
     window.addEventListener('resize', close);
     window.addEventListener('scroll', onMove, true);
