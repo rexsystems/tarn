@@ -3236,7 +3236,7 @@ html[data-float='1'] .main.with-panel {
 /* ---------- dropdown ---------- */
 .dd { position: relative; min-width: 180px; }
 /* Settings rows: the control column may shrink; never push past the card. */
-.set-row .dd { min-width: min(180px, 100%); max-width: 100%; }
+.set-row .dd { max-width: 100%; }
 .set-row > * { min-width: 0; }
 .dd-btn {
   display: flex;
@@ -4871,6 +4871,7 @@ html.extreme ::selection { background: var(--accent); color: #000; }
     width: 100%;
     max-width: none;
   }
+  .set-row > .dd { width: 100%; min-width: 0; }
   .accent-pick { justify-content: flex-start; }
 }
 .acc-sw {
