@@ -3237,7 +3237,7 @@ html[data-float='1'] .main.with-panel {
 .dd { position: relative; min-width: 180px; }
 /* Settings rows: the control column may shrink; never push past the card. */
 .set-row .dd { max-width: 100%; }
-.set-row > * { min-width: 0; }
+:where(.set-row) > * { min-width: 0; }
 .dd-btn {
   display: flex;
   align-items: center;
