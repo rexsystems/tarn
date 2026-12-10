@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, web]
   pull_request:
 
 # Avoid racing a PR's CI against a concurrent push to the same ref.

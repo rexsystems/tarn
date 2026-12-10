@@ -161,3 +161,13 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.description=Tarn in the browser, hosted at home
+
+      - name: Is the image public?
+        continue-on-error: true
+        run: |
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          if docker pull -q "ghcr.io/${{ github.repository_owner }}/tarn-server:${{ github.sha }}" >/dev/null 2>&1; then
+            echo "image is public: anyone can docker run it"
+          else
+            echo "::warning::ghcr.io/${{ github.repository_owner }}/tarn-server is private. Make it public once: GitHub > Packages > tarn-server > Package settings > Change visibility > Public"
+          fi
