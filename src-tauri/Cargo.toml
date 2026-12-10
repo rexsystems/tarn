@@ -30,13 +30,24 @@ name = "tarn-server"
 path = "src/bin/tarn-server.rs"
 required-features = ["server"]
 
+# Native desktop app on GPUI (no webview): `cargo run --release --features native --bin tarn-gpui`.
+# Android and iOS keep the Tauri app.
+[[bin]]
+name = "tarn-gpui"
+path = "src/bin/tarn-gpui/main.rs"
+required-features = ["native"]
+
 [features]
 server = ["dep:axum", "dep:rust-embed"]
+native = ["dep:gpui", "dep:gpui_platform", "dep:futures"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+gpui = { version = "0.3", optional = true }
+gpui_platform = { version = "0.3", optional = true }
+futures = { version = "0.3", optional = true }
 tauri = { version = "2", features = [] }
 axum = { version = "0.8", features = ["ws"], optional = true }
 rust-embed = { version = "8", features = ["mime-guess"], optional = true }

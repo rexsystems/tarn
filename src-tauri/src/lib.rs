@@ -19,10 +19,12 @@ mod stats;
 mod smart;
 pub mod host;
 pub mod netaudio;
-#[cfg(feature = "server")]
+#[cfg(any(feature = "server", feature = "native"))]
 mod server_api;
-#[cfg(feature = "server")]
+#[cfg(any(feature = "server", feature = "native"))]
 mod server_cookies;
+#[cfg(feature = "native")]
+pub mod native;
 #[cfg(feature = "server")]
 pub mod server;
 pub use host::{AppS, Bus, Host};
@@ -76,7 +78,7 @@ mod mpris {
 mod discord {
     pub fn start(_: std::sync::Arc<crate::App>) {}
 }
-mod models;
+pub mod models;
 mod persist;
 mod win;
 pub mod player;
