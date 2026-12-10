@@ -44,7 +44,11 @@ const webAliases = [
 ];
 const webEntry = {
   name: 'tarn-web-entry',
-  transformIndexHtml: (html: string) => html.replace('/src/main.ts', '/src/web/main.ts'),
+  // 'pre': before Vite reads the page's script entries.
+  transformIndexHtml: {
+    order: 'pre' as const,
+    handler: (html: string) => html.replace('/src/main.ts', '/src/web/main.ts'),
+  },
 };
 
 export default defineConfig(({ mode }) => ({

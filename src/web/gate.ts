@@ -55,10 +55,11 @@ export async function ensureLogin(): Promise<void> {
   });
 }
 
-let reloading = false;
-/** The cookie expired or the password changed while the app was open. */
+let asking = false;
+/** The cookie expired or the password changed while the app was open: ask
+ * again, then reload (never a reload loop). */
 export function requireLogin() {
-  if (reloading) return;
-  reloading = true;
-  location.reload();
+  if (asking) return;
+  asking = true;
+  ensureLogin().then(() => location.reload());
 }
