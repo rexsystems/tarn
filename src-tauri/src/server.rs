@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::{start_core, App, AppS, Bus, Host};
 
 #[derive(rust_embed::RustEmbed)]
-#[folder = "$CARGO_MANIFEST_DIR/../dist-web/"]
+#[folder = "../dist-web/"]
 #[allow_missing = true]
 struct Web;
 
