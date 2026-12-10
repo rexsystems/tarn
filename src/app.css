@@ -682,6 +682,7 @@ html[data-float='1'] .app.np-open .tb-fade {
   text-align: left;
 }
 .acct:hover { background: var(--bg-hover); }
+.acct.on { background: var(--bg-active); }
 .acct-set {
   flex: 0 0 36px;
   width: 36px;
@@ -5055,3 +5056,75 @@ html.extreme ::selection { background: var(--accent); color: #000; }
   background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
 }
 .vis-badge:hover { background: var(--bg-hover); color: var(--text); }
+
+/* ---------- Downloads: empty state ---------- */
+.dl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  margin: min(12vh, 110px) auto 40px;
+  max-width: 440px;
+  padding: 0 16px;
+}
+.dl-empty-ico {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+  color: var(--accent);
+  background: radial-gradient(circle at 50% 35%, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.07) 70%);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.22);
+}
+.dl-empty h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.dl-empty p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+.dl-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* ---------- Title-bar account button (experiment) ---------- */
+.tb-acct {
+  width: 32px;
+  height: 32px;
+  margin: 0 6px 0 2px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 140ms var(--ease), background 140ms var(--ease);
+}
+.tb-acct:hover { background: var(--bg-hover); }
+.tb-acct.on { box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 30%, transparent); }
+.tb-acct-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tb-acct-av.ph { background: var(--bg-active); color: var(--text-2); }
+/* Both groups had margin-left:auto, which split the free space and parked the
+   avatar under the search bar. Actions take the push; window buttons follow. */
+.tb-actions + .tb-btns { margin-left: 0; }
+.tb-acct img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }

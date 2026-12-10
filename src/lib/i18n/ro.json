@@ -583,5 +583,16 @@
   "Unpin from sidebar": "Anulează fixarea din bara laterală",
   "Pin to top of sidebar": "Fixează sus în bara laterală",
   "Pinned to the top": "Fixat sus",
-  "Unpinned": "Nu mai e fixat"
+  "Unpinned": "Nu mai e fixat",
+  "Account": "Cont",
+  "Not signed in": "Neconectat",
+  "Sign in to sync your likes and playlists": "Conectează-te ca să-ți sincronizezi aprecierile și playlisturile",
+  "Sign in with Google": "Conectează-te cu Google",
+  "Liked Music": "Muzică apreciată",
+  "Account in the title bar": "Contul în bara de titlu",
+  "Experimental: show your avatar at the top right, like YouTube Music": "Experimental: avatarul tău sus în dreapta, ca pe YouTube Music",
+  "No downloads yet": "Nicio descărcare încă",
+  "Press the download button on any playlist or album and it will play here without a connection.": "Apasă butonul de descărcare pe orice playlist sau album și îl poți asculta aici fără internet.",
+  "Open Liked Music": "Deschide Muzică apreciată",
+  "Browse your library": "Răsfoiește biblioteca"
 }

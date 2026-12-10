@@ -339,8 +339,7 @@ export type View =
   | { id: 'new-releases' }
   | { id: 'history' }
   | { id: 'downloads' }
-  | { id: 'stats' }
-  | { id: 'smart' };
+  | { id: 'stats' };
 
 import type { IconSvgElement } from '@hugeicons/svelte';
 
