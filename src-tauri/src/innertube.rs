@@ -167,7 +167,11 @@ impl InnerTube {
                 text.len(),
                 text.chars().take(400).collect::<String>()
             ));
-            // A transient 401/403 is NOT a sign-out. Callers log and retry.
+            // A transient 401/403 is NOT a sign-out. Callers log and retry,
+            // but tell the refresher so it renews the session right away.
+            if status.as_u16() == 401 && self.cookie.is_some() {
+                crate::auth::health::mark_stale(&format!("{endpoint} HTTP 401"));
+            }
             return Err(anyhow!("innertube {endpoint}: HTTP {status} ({reason})"));
         }
         // Detect logged-out responses that still return 200.

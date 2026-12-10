@@ -36,6 +36,8 @@ pub struct Ytm {
     country: Mutex<String>,
     quality: Mutex<String>,
     cookie: Mutex<Option<String>>,
+    /// Set when rotated cookies were merged but not yet written to the store.
+    cookie_dirty: std::sync::atomic::AtomicBool,
     page_id: Mutex<Option<String>>,
     cookies_file: PathBuf,
     streams: Mutex<std::collections::HashMap<String, CachedStream>>,
@@ -75,6 +77,7 @@ impl Ytm {
             country: Mutex::new("US".into()),
             quality: Mutex::new("high".into()),
             cookie: Mutex::new(None),
+            cookie_dirty: std::sync::atomic::AtomicBool::new(false),
             page_id: Mutex::new(None),
             cookies_file,
             streams: Mutex::new(std::collections::HashMap::new()),
@@ -119,6 +122,20 @@ impl Ytm {
         self.cookie.lock().unwrap().clone()
     }
 
+    /// Rotated header not yet persisted, if any. Any caller of
+    /// `harvest_cookies` may have merged it, so this checks the dirty flag
+    /// instead of relying on the merge result.
+    pub fn take_rotated_header(&self) -> Option<String> {
+        self.harvest_cookies();
+        if !self
+            .cookie_dirty
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return None;
+        }
+        self.cookie.lock().unwrap().clone()
+    }
+
     /// Apply any Set-Cookie values InnerTube captured (SIDCC rotation).
     /// Returns the new header when it changed, so the caller can persist it.
     pub fn harvest_cookies(&self) -> Option<String> {
@@ -148,6 +165,8 @@ impl Ytm {
                 eprintln!("cookies netscape refresh: {e}");
             }
             self.players.set_account_cookie(Some(header.clone()));
+            self.cookie_dirty
+                .store(true, std::sync::atomic::Ordering::SeqCst);
             Some(header)
         } else {
             None
@@ -1274,9 +1293,65 @@ impl Ytm {
         })
     }
 
+    /// Refresh Google's short-lived `__Secure-1PSIDTS` / `3PSIDTS`. A browser
+    /// calls this every few minutes; a copied cookie jar that never does gets
+    /// treated as signed out after a while (account_menu empty, likes 401),
+    /// even though SID/SAPISID still look fine. New values arrive as
+    /// Set-Cookie; the emit loop persists them via `take_rotated_header`.
+    pub async fn rotate_cookies(&self) -> Result<()> {
+        let Some(header) = self.cookie.lock().unwrap().clone() else {
+            return Ok(());
+        };
+        // Device-bound jars always get 401 here; the sign-in webview
+        // refresher renews those instead.
+        if crate::auth::is_device_bound(&header) {
+            crate::auth::health::rotated("skipped (device-bound)");
+            return Ok(());
+        }
+        let resp = self
+            .http
+            .post("https://accounts.google.com/RotateCookies")
+            .header("Content-Type", "application/json")
+            .header("Origin", "https://accounts.google.com")
+            .header("Cookie", &header)
+            .body(r#"[000,"-0000000000000000000"]"#)
+            .send()
+            .await?;
+        let status = resp.status();
+        let set: Vec<String> = resp
+            .headers()
+            .get_all(reqwest::header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok().map(|s| s.to_string()))
+            .collect();
+        crate::diag::log(format!(
+            "rotate cookies: HTTP {status} set-cookie={}",
+            set.iter()
+                .filter_map(|s| s.split('=').next())
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+        crate::auth::health::rotated(&format!(
+            "HTTP {} ({} set-cookie)",
+            status.as_u16(),
+            set.len()
+        ));
+        if !status.is_success() {
+            return Err(anyhow!("RotateCookies: HTTP {status}"));
+        }
+        if !set.is_empty() {
+            crate::auth::note_set_cookies(&set);
+            self.harvest_cookies();
+        }
+        Ok(())
+    }
+
     pub async fn account(&self) -> Result<Option<AccountInfo>> {
         let acc = self.it().account_menu().await?;
         if let Some(ref a) = acc {
+            if !innertube::account_name_is_guest(&a.name) {
+                crate::auth::health::account_ok();
+            }
             *self.page_id.lock().unwrap() = a.page_id.clone();
             crate::diag::log(format!(
                 "account: name={} handle={} page_id={}",
@@ -1286,6 +1361,9 @@ impl Ytm {
             ));
         } else {
             crate::diag::log("account: account_menu returned none");
+            if self.cookie.lock().unwrap().is_some() {
+                crate::auth::health::mark_stale("account_menu returned none");
+            }
         }
         Ok(acc)
     }

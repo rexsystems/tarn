@@ -150,7 +150,8 @@ pub fn merge_set_cookie(header: &str, set_cookie: &str) -> String {
         return header.to_string();
     };
     let name = name.trim();
-    if name.is_empty() {
+    // An empty value is a deletion (Max-Age=0); never blank a live cookie.
+    if name.is_empty() || nv.split_once('=').is_some_and(|(_, v)| v.trim().is_empty()) {
         return header.to_string();
     }
     let mut parts: Vec<String> = Vec::new();
@@ -767,4 +768,145 @@ pub fn take_set_cookies() -> Vec<String> {
         .lock()
         .map(|mut g| g.drain(..).collect())
         .unwrap_or_default()
+}
+
+/// Session health shared by InnerTube, the refresher and diagnostics.
+/// Holds names and timestamps only, never cookie values.
+pub mod health {
+    use std::sync::Mutex;
+
+    #[derive(Default, Clone)]
+    pub struct Health {
+        /// YouTube treated us as signed out since the last good refresh.
+        pub stale: bool,
+        pub stale_reason: String,
+        pub stale_at: u64,
+        pub last_refresh_at: u64,
+        pub last_refresh_result: String,
+        pub refreshes: u32,
+        pub refresh_failures: u32,
+        pub last_account_ok_at: u64,
+        pub last_rotate: String,
+    }
+
+    static H: Mutex<Option<Health>> = Mutex::new(None);
+
+    pub fn now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    }
+
+    fn with<R>(f: impl FnOnce(&mut Health) -> R) -> R {
+        let mut g = H.lock().unwrap_or_else(|e| e.into_inner());
+        f(g.get_or_insert_with(Health::default))
+    }
+
+    pub fn get() -> Health {
+        with(|h| h.clone())
+    }
+
+    /// YouTube answered as signed out (401, empty account menu, ...).
+    /// The refresher picks this up within ~30s.
+    pub fn mark_stale(reason: &str) {
+        let first = with(|h| {
+            let first = !h.stale;
+            if first {
+                h.stale = true;
+                h.stale_reason = reason.to_string();
+                h.stale_at = now();
+            }
+            first
+        });
+        if first {
+            crate::diag::log(format!("session health: stale ({reason}) - refresh queued"));
+        }
+    }
+
+    pub fn account_ok() {
+        let was = with(|h| {
+            let was = h.stale;
+            h.stale = false;
+            h.last_account_ok_at = now();
+            was
+        });
+        if was {
+            crate::diag::log("session health: account answers again - recovered");
+        }
+    }
+
+    pub fn refreshed(ok: bool, result: &str) {
+        with(|h| {
+            h.last_refresh_at = now();
+            h.last_refresh_result = result.to_string();
+            h.refreshes += 1;
+            if !ok {
+                h.refresh_failures += 1;
+            }
+        });
+    }
+
+    pub fn rotated(result: &str) {
+        with(|h| h.last_rotate = result.to_string());
+    }
+
+    fn ago(t: u64) -> String {
+        if t == 0 {
+            "never".into()
+        } else {
+            format!("{}s ago", now().saturating_sub(t))
+        }
+    }
+
+    pub fn summary() -> String {
+        let h = get();
+        format!(
+            "session_stale={}{} last_account_ok={} last_refresh={} ({}) refreshes={} failures={} last_rotate={}",
+            h.stale,
+            if h.stale {
+                format!(" ({}, {})", h.stale_reason, ago(h.stale_at))
+            } else {
+                String::new()
+            },
+            ago(h.last_account_ok_at),
+            ago(h.last_refresh_at),
+            if h.last_refresh_result.is_empty() { "-" } else { &h.last_refresh_result },
+            h.refreshes,
+            h.refresh_failures,
+            if h.last_rotate.is_empty() { "-" } else { &h.last_rotate },
+        )
+    }
+}
+
+/// Names of cookies whose value differs between two headers (added,
+/// removed or changed). Values are never returned.
+pub fn changed_cookie_names(old: &str, new: &str) -> Vec<String> {
+    let map = |h: &str| -> std::collections::BTreeMap<String, String> {
+        h.split(';')
+            .filter_map(|p| p.trim().split_once('='))
+            .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+            .collect()
+    };
+    let (a, b) = (map(old), map(new));
+    let mut out: Vec<String> = Vec::new();
+    for (k, v) in &b {
+        match a.get(k) {
+            Some(o) if o == v => {}
+            Some(_) => out.push(k.clone()),
+            None => out.push(format!("+{k}")),
+        }
+    }
+    for k in a.keys() {
+        if !b.contains_key(k) {
+            out.push(format!("-{k}"));
+        }
+    }
+    out
+}
+
+/// True when the jar carries Google's device-bound session cookies.
+pub fn is_device_bound(header: &str) -> bool {
+    header_value(header, "__Secure-1PSIDRTS").is_some()
+        || header_value(header, "__Secure-3PSIDRTS").is_some()
 }

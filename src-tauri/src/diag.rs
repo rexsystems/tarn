@@ -112,6 +112,9 @@ fn push_line(msg: &str) {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let line = format!("{ts} {msg}");
+    if is_session_line(msg) {
+        append_session_log(&line);
+    }
     if let Ok(mut g) = LINES.lock() {
         g.push(line);
         let extra = g.len().saturating_sub(CAP);
@@ -158,4 +161,51 @@ fn redact(s: &str) -> String {
         }
     }
     out
+}
+
+/// Sign-in / session events also go to `session.log` in the data dir, so a
+/// sign-out that happens hours in (or before a restart) can still be traced.
+/// Already redacted; names and statuses only.
+fn is_session_line(msg: &str) -> bool {
+    const PREFIXES: [&str; 8] = [
+        "session ",
+        "account:",
+        "rotate cookies",
+        "restore session",
+        "apply_session",
+        "login:",
+        "cookies rotated",
+        "home: cookie was sent",
+    ];
+    PREFIXES.iter().any(|p| msg.starts_with(p))
+        || (msg.contains("HTTP 401") && msg.starts_with("innertube"))
+}
+
+const SESSION_LOG_MAX: u64 = 512 * 1024;
+static SESSION_LOG_LOCK: Mutex<()> = Mutex::new(());
+
+fn session_log_path() -> Option<std::path::PathBuf> {
+    Some(dirs::data_dir()?.join("tarn").join("session.log"))
+}
+
+fn append_session_log(line: &str) {
+    use std::io::Write;
+    let Some(path) = session_log_path() else { return };
+    let _g = SESSION_LOG_LOCK.lock();
+    // Keep one previous file, cap each at 512 KiB.
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > SESSION_LOG_MAX {
+        let _ = std::fs::rename(&path, path.with_extension("log.1"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+/// Last `n` lines of the persistent session log (previous runs included).
+pub fn session_log_tail(n: usize) -> String {
+    let Some(path) = session_log_path() else { return String::new() };
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(n)..].join("
+")
 }
