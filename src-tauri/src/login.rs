@@ -312,11 +312,14 @@ pub async fn refresh_from_profile(app: &AppHandle) -> Result<Option<String>> {
         let url: url::Url = "https://music.youtube.com/"
             .parse()
             .map_err(|e| anyhow!("{e}"))?;
-        let win = WebviewWindowBuilder::new(app, REFRESH_LABEL, WebviewUrl::External(url))
+        let builder = WebviewWindowBuilder::new(app, REFRESH_LABEL, WebviewUrl::External(url))
             .title("Tarn")
             .inner_size(400.0, 300.0)
-            .visible(false)
-            .skip_taskbar(true)
+            .visible(false);
+        // No taskbar on phones (and no such builder method on iOS).
+        #[cfg(desktop)]
+        let builder = builder.skip_taskbar(true);
+        let win = builder
             .data_directory(dir)
             .build()
             .map_err(|e| anyhow!("refresh webview: {e}"))?;
