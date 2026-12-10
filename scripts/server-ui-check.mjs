@@ -14,13 +14,26 @@ const failed = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
 page.on('websocket', (ws) => sockets.add(new URL(ws.url()).pathname));
+const pending = new Map();
+page.on('request', (r) => pending.set(r, Date.now()));
+page.on('requestfinished', (r) => pending.delete(r));
+page.on('requestfailed', (r) => { pending.delete(r); errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+const stuck = () => [...pending.entries()].map(([r, t]) => `${r.url()} (${Date.now() - t} ms)`);
 page.on('response', (r) => {
   const u = new URL(r.url());
   if (u.pathname.startsWith('/api/invoke/') && r.status() >= 500) failed.push(`${u.pathname} ${r.status()}`);
 });
 
-await page.goto(base);
-await page.waitForSelector('.tw-card input[type=password]', { timeout: 15000 });
+try {
+  await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.waitForSelector('.tw-card input[type=password]', { timeout: 15000 });
+} catch (e) {
+  console.log('login screen did not show:', e.message.split('\n')[0]);
+  console.log('unfinished requests:', stuck());
+  console.log('errors:', errors);
+  await page.screenshot({ path: `${out}/0-stuck.png` }).catch(() => {});
+  process.exit(1);
+}
 await page.screenshot({ path: `${out}/1-login.png` });
 await page.fill('.tw-card input[type=password]', password);
 await page.click('.tw-card button[type=submit]');
@@ -39,6 +52,7 @@ await page.waitForTimeout(1200);
 await page.screenshot({ path: `${out}/4-phone.png` });
 
 const appText = (await page.textContent('#app'))?.trim().length ?? 0;
+console.log('unfinished requests:', stuck().filter((x) => !x.includes('/api/')).join(', ') || 'none');
 console.log('sockets:', [...sockets].join(', '));
 console.log('app text length:', appText);
 console.log('5xx commands:', failed.join(', ') || 'none');

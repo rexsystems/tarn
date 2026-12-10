@@ -65,6 +65,12 @@ jobs:
           pnpm run build
           pnpm run build:web
 
+      - name: Server command table is up to date
+        run: |
+          python3 scripts/gen-server-dispatch.py
+          git diff --exit-code -- src-tauri/src/server_api.rs || {
+            echo "::error::src-tauri/src/server_api.rs is stale - run python3 scripts/gen-server-dispatch.py"; exit 1; }
+
       - name: Tests (incl. server)
         if: matrix.arch == 'amd64'
         working-directory: src-tauri
@@ -97,6 +103,9 @@ jobs:
           if [ "${{ matrix.arch }}" = amd64 ]; then
             npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright-core@1 >/dev/null
             cp scripts/server-ui-check.mjs "$RUNNER_TEMP/pw/check.mjs"
+            sleep 15
+            time curl -sf -m 10 -o /dev/null http://127.0.0.1:8499/ && echo "index ok after 15 s"
+            time curl -sf -m 10 -b "$J" -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8499/api/invoke/get_state -o /dev/null && echo "command ok after 15 s"
             node "$RUNNER_TEMP/pw/check.mjs" http://127.0.0.1:8499 smoke "$RUNNER_TEMP/shots"
           fi
           kill $PID

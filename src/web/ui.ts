@@ -41,7 +41,7 @@ export function webStyles() {
 .tw-pill{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:4000;padding:10px 16px;border-radius:999px;
   background:var(--surface,#16161a);border:1px solid var(--border,#2a2a30);color:var(--text,#fff);font-size:13px;
   box-shadow:0 10px 30px rgba(0,0,0,.4);cursor:pointer}
-html[data-web] .tb-win,html[data-web] .win-ctrls,html[data-web] .wc{display:none!important}
+html[data-web] .tb-btns,html[data-web] .np-mini,html[data-web] .rc-mini{display:none!important}
 `;
   document.head.append(el('style', {}, css));
 }

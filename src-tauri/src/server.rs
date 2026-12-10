@@ -421,8 +421,19 @@ pub fn run() {
         fails: Arc::new(Mutex::new((Instant::now(), 0))),
     };
 
-    tauri::async_runtime::block_on(async move {
-        start_core(app.clone(), host, None);
+    // The backend's background work runs on Tauri's runtime; the web server
+    // gets a runtime of its own so a slow background job never stalls pages.
+    tauri::async_runtime::spawn({
+        let app = app.clone();
+        async move { start_core(app, host, None) }
+    });
+    let web_rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("tarn-web")
+        .enable_all()
+        .build()
+        .expect("web runtime");
+    web_rt.block_on(async move {
         let router = Router::new()
             .route("/api/session", get(session))
             .route("/api/login", post(login))
