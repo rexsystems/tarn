@@ -77,6 +77,19 @@ Grab the latest build from the [releases page](https://github.com/rexsystems/tar
 
 > **macOS:** the app is not notarized yet. The first time, right-click it and choose **Open**.
 
+## Tarn in the browser (Tarn Server)
+
+Run Tarn on a computer or server at home and open it from any browser:
+laptop, phone, TV. Same interface and features; the server plays and streams
+the sound to the browser.
+
+```sh
+docker run -d --name tarn --restart unless-stopped -p 8484:8484 -v tarn:/data ghcr.io/rexsystems/tarn-server
+docker logs tarn   # address + password
+```
+
+Works on x86-64 and ARM64 (Raspberry Pi). Details: [SERVER.md](SERVER.md).
+
 ## Self-hosted Listen Along server
 
 Listen Along works on the same Wi-Fi out of the box. To listen together over the internet, run the small relay in [`server/`](server/). One command with Docker, listening on `127.0.0.1:47821` (point your tunnel or reverse proxy at it for HTTPS):
