@@ -61,4 +61,4 @@ skills-lock.json
 .agents/
 server/target/
 dist-web/
-server/bin/
+web-server/bin/
