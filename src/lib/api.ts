@@ -72,6 +72,7 @@ export const api = {
   play: (track: Track, queue: Track[], index: number) =>
     invoke<void>('play', { track, queue, index }),
   radio: (id: string) => invoke<void>('start_radio', { id }),
+  playSongRadio: (track: Track) => invoke<void>('play_song_radio', { track }),
   artistRadio: (radioId: string) => invoke<void>('start_artist_radio', { radioId }),
   pause: () => invoke<void>('pause'),
   resume: () => invoke<void>('resume'),

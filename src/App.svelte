@@ -1516,6 +1516,20 @@
   // Replace the queue - never keep leftover tracks from the previous playlist.
   function playOne(t: Track) { playTracks([t], 0); }
 
+  // One song from search / Home: play it, then its radio (like YouTube Music)
+  // instead of the rest of that list.
+  async function playSong(tracks: Track[], index: number) {
+    const list = withCoverFallback(tracks, null);
+    const t = list[index] ?? list[0];
+    if (!t) return;
+    recents = recordRecent(t);
+    try {
+      await api.playSongRadio(t);
+    } catch (e) {
+      fail(e, "Can't play this track");
+    }
+  }
+
   async function startRadio(id?: string) {
     const vid = id || player.track?.id;
     if (!vid) return;
@@ -2799,7 +2813,7 @@
             bind:value={searchQ}
             recent={searchHist}
             onSeeAll={(q) => runSearch(q)}
-            onPlay={(t, queue) => playTracks(queue, Math.max(0, queue.findIndex((x) => x.id === t.id)))}
+            onPlay={(t, queue) => playSong(queue, Math.max(0, queue.findIndex((x) => x.id === t.id)))}
             onOpen={openItem}
             onContext={contextItem}
             onRemoveRecent={dropSearchHist}
@@ -2935,7 +2949,7 @@
             <HomeBuilding />
           {/if}
           {#each home?.shelves ?? [] as s (s.id || s.title)}
-            <ShelfRow shelf={s} onPlayItems={playTracks} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
+            <ShelfRow shelf={s} onPlayItems={playSong} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
           {/each}
         </div>
 
@@ -2948,7 +2962,7 @@
         </div>
         {#if loading && !explore}<Skeleton kind="explore" />{/if}
         {#each (explore?.shelves ?? []).filter((s) => s.kind !== 'moods' && !s.title.toLowerCase().includes('mood')) as s}
-          <ShelfRow shelf={s} onPlayItems={playTracks} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
+          <ShelfRow shelf={s} onPlayItems={playSong} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
         {/each}
         {#if explore?.moods?.length}
           <section class="shelf" id="moods">
@@ -2965,7 +2979,7 @@
         <h1 class="page-title">{view.id === 'charts' ? tr('Charts') : tr('New releases')}</h1>
         {#if loading && !(view.id === 'charts' ? charts : releases)}<Skeleton kind="home" />{/if}
         {#each (view.id === 'charts' ? charts : releases)?.shelves ?? [] as s}
-          <ShelfRow shelf={s} onPlayItems={playTracks} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
+          <ShelfRow shelf={s} onPlayItems={view.id === 'charts' ? playTracks : playSong} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
         {/each}
 
       {:else if view.id === 'search'}
@@ -3040,7 +3054,7 @@
               tracks={results.songs}
               currentId={player.track?.id}
               playing={player.playing}
-              onPlay={(t, i) => playTracks(results!.songs, i)}
+              onPlay={(t, i) => playSong(results!.songs, i)}
               onArtist={(id, n) => goArtist(id, n)}
               onAlbum={(id) => go({ id: 'album', albumId: id })}
               onContext={(e, t) => contextTrack(e, t)}
@@ -3048,7 +3062,7 @@
           {/if}
           {#if searchTab === 'videos'}
             <TrackTable tracks={results.videos} currentId={player.track?.id} playing={player.playing} showAlbum={false}
-              onPlay={(t, i) => playTracks(results!.videos, i)}
+              onPlay={(t, i) => playSong(results!.videos, i)}
               onArtist={(id, n) => goArtist(id, n)}
               onAlbum={(id) => go({ id: 'album', albumId: id })}
               onContext={(e, t) => contextTrack(e, t)} />
@@ -3614,7 +3628,7 @@
         {#if loading && !genre}<Skeleton kind="page" />{/if}
         <h1 class="page-title">{genre?.name || (view as { title?: string }).title || ''}</h1>
         {#each genre?.sections ?? [] as s}
-          <ShelfRow shelf={s} onPlayItems={playTracks} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
+          <ShelfRow shelf={s} onPlayItems={playSong} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
         {/each}
 
       {:else if view.id === 'settings'}

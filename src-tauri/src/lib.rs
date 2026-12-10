@@ -1026,6 +1026,50 @@ async fn start_radio(app: State<'_, Arc<App>>, id: String) -> Result<(), String>
     start_playback(&app, t, tracks, 0).await
 }
 
+/// Click on one song in search results or a Home shelf: play it now, then
+/// queue its radio like YouTube Music does. Queueing the rest of the list
+/// instead meant a search for one song played other uploads of that same
+/// song next, and Home always played the same shelf in the same order.
+#[tauri::command]
+async fn play_song_radio(
+    app: State<'_, Arc<App>>,
+    handle: AppHandle,
+    track: Track,
+) -> Result<(), String> {
+    let seed = track.clone();
+    start_playback(&app, track, vec![seed.clone()], 0).await?;
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        let radio = match app.ytm.radio(&seed.id).await {
+            Ok(r) => r,
+            Err(e) => {
+                diag::log(format!("song radio {}: {e}", seed.id));
+                return;
+            }
+        };
+        let raw = radio.len();
+        // Drops the seed, other uploads of the same song, recently heard
+        // songs, and caps tracks per artist.
+        let picked = smart::pick_autoplay(radio, std::slice::from_ref(&seed), 40);
+        // Only if the user is still on this song alone (no newer click).
+        let (queue, index) = app.player.queue_and_index();
+        if queue.len() != 1 || queue.get(index).map(|t| t.id.as_str()) != Some(seed.id.as_str()) {
+            return;
+        }
+        let mut tracks = vec![queue[0].clone()];
+        tracks.extend(picked);
+        diag::log(format!(
+            "song radio {}: queued {} of {raw} radio tracks",
+            seed.id,
+            tracks.len() - 1
+        ));
+        app.player.replace_queue(tracks.clone(), 0);
+        prefetch_ahead(&app, &tracks, 0);
+        let _ = handle.emit("player", app.player.snapshot());
+    });
+    Ok(())
+}
+
 #[tauri::command]
 async fn start_artist_radio(app: State<'_, Arc<App>>, radio_id: String) -> Result<(), String> {
     let tracks = app
@@ -3272,6 +3316,7 @@ pub fn run() {
             get_lyrics,
             get_related,
             start_radio,
+            play_song_radio,
             start_artist_radio,
             play,
             pause,
