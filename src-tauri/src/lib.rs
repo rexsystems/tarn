@@ -2121,6 +2121,99 @@ async fn playlist_rename(
 }
 
 #[tauri::command]
+async fn playlist_set_description(
+    app: State<'_, Arc<App>>,
+    playlist_id: String,
+    description: String,
+) -> Result<(), String> {
+    app.ytm
+        .playlist_set_description(&playlist_id, &description)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_add_all(
+    app: State<'_, Arc<App>>,
+    target: String,
+    source: String,
+) -> Result<(), String> {
+    app.ytm
+        .playlist_add_all(&target, &source)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_create_with(
+    app: State<'_, Arc<App>>,
+    title: String,
+    description: Option<String>,
+    privacy: Option<String>,
+) -> Result<String, String> {
+    app.ytm
+        .playlist_create_with(&title, description.as_deref(), privacy.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_remove_videos(
+    app: State<'_, Arc<App>>,
+    playlist_id: String,
+    video_ids: Vec<String>,
+) -> Result<usize, String> {
+    app.ytm
+        .playlist_remove_videos(&playlist_id, &video_ids)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_remove_duplicates(
+    app: State<'_, Arc<App>>,
+    playlist_id: String,
+) -> Result<usize, String> {
+    app.ytm
+        .playlist_remove_duplicates(&playlist_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_move(
+    app: State<'_, Arc<App>>,
+    playlist_id: String,
+    video_id: String,
+    to_top: bool,
+) -> Result<(), String> {
+    app.ytm
+        .playlist_move(&playlist_id, &video_id, to_top)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_delete(app: State<'_, Arc<App>>, playlist_id: String) -> Result<(), String> {
+    app.ytm
+        .playlist_delete(&playlist_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn playlist_copy(
+    app: State<'_, Arc<App>>,
+    source: String,
+    title: String,
+) -> Result<String, String> {
+    app.ytm
+        .playlist_copy(&source, &title)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn library_save(
     app: State<'_, Arc<App>>,
     id: String,
@@ -3356,6 +3449,14 @@ pub fn run() {
             playlists_containing,
             playlist_remove,
             playlist_rename,
+            playlist_set_description,
+            playlist_add_all,
+            playlist_delete,
+            playlist_create_with,
+            playlist_remove_videos,
+            playlist_remove_duplicates,
+            playlist_move,
+            playlist_copy,
             playlist_privacy,
             playlist_set_privacy,
             library_save,

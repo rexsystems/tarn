@@ -519,9 +519,28 @@ impl InnerTube {
     }
 
     pub async fn playlist_create(&self, title: &str) -> Result<String> {
-        let v = self
-            .post("playlist/create", json!({ "title": title }))
-            .await?;
+        self.playlist_create_with(title, None, None).await
+    }
+
+    /// Create with an optional description and visibility (like the
+    /// YouTube Music "New playlist" dialog). Default visibility is private.
+    pub async fn playlist_create_with(
+        &self,
+        title: &str,
+        description: Option<&str>,
+        privacy: Option<&str>,
+    ) -> Result<String> {
+        let mut body = json!({ "title": title });
+        if let Some(d) = description.filter(|d| !d.trim().is_empty()) {
+            body["description"] = json!(d.trim());
+        }
+        if let Some(p) = privacy {
+            if !matches!(p, "PUBLIC" | "UNLISTED" | "PRIVATE") {
+                return Err(anyhow!("playlist create: unknown visibility {p}"));
+            }
+            body["privacyStatus"] = json!(p);
+        }
+        let v = self.post("playlist/create", body).await?;
         v["playlistId"]
             .as_str()
             .or_else(|| v["playlistId"].get("id").and_then(|x| x.as_str()))
@@ -625,15 +644,173 @@ impl InnerTube {
     }
 
     pub async fn playlist_rename(&self, playlist_id: &str, title: &str) -> Result<()> {
-        self.post(
-            "browse/edit_playlist",
-            json!({
-                "playlistId": playlist_id,
-                "actions": [{ "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title }]
-            }),
+        self.edit_playlist(
+            playlist_id,
+            json!([{ "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title }]),
         )
-        .await?;
+        .await
+    }
+
+    pub async fn playlist_set_description(&self, playlist_id: &str, description: &str) -> Result<()> {
+        self.edit_playlist(
+            playlist_id,
+            json!([{
+                "action": "ACTION_SET_PLAYLIST_DESCRIPTION",
+                "playlistDescription": description
+            }]),
+        )
+        .await
+    }
+
+    /// Append every song of `source` (any playlist or album list id) to
+    /// the user's playlist `target`, as YouTube's "Add to playlist" on a
+    /// whole playlist does.
+    pub async fn playlist_add_all(&self, target: &str, source: &str) -> Result<()> {
+        self.edit_playlist(
+            target,
+            json!([{ "action": "ACTION_ADD_PLAYLIST", "addedFullListId": source }]),
+        )
+        .await
+    }
+
+    /// `browse/edit_playlist` answers 200 with `status` set on failure.
+    async fn edit_playlist(&self, playlist_id: &str, actions: Value) -> Result<()> {
+        let v = self
+            .post(
+                "browse/edit_playlist",
+                json!({ "playlistId": playlist_id, "actions": actions }),
+            )
+            .await?;
+        match v["status"].as_str() {
+            None | Some("STATUS_SUCCEEDED") => Ok(()),
+            Some(st) => Err(anyhow!("edit playlist: {st}")),
+        }
+    }
+
+    /// `(videoId, setVideoId)` of every row of a playlist, in order.
+    /// Removing or moving a row needs its setVideoId (a song can appear
+    /// twice); the parsers used to show a playlist don't keep it, so read
+    /// it here when an edit needs it.
+    pub async fn playlist_item_sets(&self, bare: &str) -> Result<Vec<(String, String)>> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        let mut seen_sets = std::collections::HashSet::new();
+        let mut collect = |v: &Value, out: &mut Vec<(String, String)>| {
+            walk(v, &mut |key, val| {
+                if key != "playlistItemData" {
+                    return;
+                }
+                let (Some(vid), Some(set)) = (
+                    val["videoId"].as_str(),
+                    val["playlistSetVideoId"].as_str(),
+                ) else {
+                    return;
+                };
+                if seen_sets.insert(set.to_string()) {
+                    out.push((vid.to_string(), set.to_string()));
+                }
+            });
+        };
+        let v = self.browse(&format!("VL{bare}"), None).await?;
+        collect(&v, &mut out);
+        let mut tok = find_page_continuation(&v);
+        let mut seen_tok = std::collections::HashSet::new();
+        for _ in 0..80 {
+            let Some(t) = tok.take() else { break };
+            if !seen_tok.insert(t.clone()) {
+                break;
+            }
+            let page = self.browse_continuation(&t).await?;
+            collect(&page, &mut out);
+            tok = find_page_continuation(&page);
+        }
+        crate::diag::log(format!("playlist {bare}: {} editable rows", out.len()));
+        Ok(out)
+    }
+
+    /// Remove every row of these songs. Returns how many rows went.
+    pub async fn playlist_remove_videos(&self, bare: &str, video_ids: &[String]) -> Result<usize> {
+        let want: std::collections::HashSet<&str> = video_ids.iter().map(|s| s.as_str()).collect();
+        let sets = self.playlist_item_sets(bare).await?;
+        let actions: Vec<Value> = sets
+            .iter()
+            .filter(|(v, _)| want.contains(v.as_str()))
+            .map(|(v, s)| json!({ "action": "ACTION_REMOVE_VIDEO", "removedVideoId": v, "setVideoId": s }))
+            .collect();
+        if actions.is_empty() {
+            // Not found in the editable rows: try the plain form.
+            for v in video_ids {
+                self.playlist_remove(bare, v, None).await?;
+            }
+            return Ok(video_ids.len());
+        }
+        self.edit_playlist_chunked(bare, actions).await
+    }
+
+    /// Remove repeated rows of the same song, keeping the first one.
+    pub async fn playlist_remove_duplicates(&self, bare: &str) -> Result<usize> {
+        let sets = self.playlist_item_sets(bare).await?;
+        let mut seen = std::collections::HashSet::new();
+        let actions: Vec<Value> = sets
+            .iter()
+            .filter(|(v, _)| !seen.insert(v.clone()))
+            .map(|(v, s)| json!({ "action": "ACTION_REMOVE_VIDEO", "removedVideoId": v, "setVideoId": s }))
+            .collect();
+        if actions.is_empty() {
+            return Ok(0);
+        }
+        self.edit_playlist_chunked(bare, actions).await
+    }
+
+    /// Move a song to the top or the bottom of the playlist.
+    pub async fn playlist_move(&self, bare: &str, video_id: &str, to_top: bool) -> Result<()> {
+        let sets = self.playlist_item_sets(bare).await?;
+        let Some(pos) = sets.iter().position(|(v, _)| v == video_id) else {
+            return Err(anyhow!("this song isn't in the playlist any more"));
+        };
+        let moved = &sets[pos].1;
+        let mut action = json!({ "action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": moved });
+        if to_top {
+            if pos == 0 {
+                return Ok(());
+            }
+            action["movedSetVideoIdSuccessor"] = json!(sets[0].1);
+        } else if pos + 1 == sets.len() {
+            return Ok(());
+        }
+        self.edit_playlist(bare, json!([action])).await
+    }
+
+    async fn edit_playlist_chunked(&self, bare: &str, actions: Vec<Value>) -> Result<usize> {
+        let n = actions.len();
+        for chunk in actions.chunks(100) {
+            self.edit_playlist(bare, Value::Array(chunk.to_vec())).await?;
+        }
+        Ok(n)
+    }
+
+    /// Delete a playlist this account owns. Cannot be undone.
+    pub async fn playlist_delete(&self, playlist_id: &str) -> Result<()> {
+        self.post("playlist/delete", json!({ "playlistId": playlist_id }))
+            .await?;
         Ok(())
+    }
+
+    /// New private playlist holding a copy of `source`'s songs.
+    pub async fn playlist_copy(&self, source: &str, title: &str) -> Result<String> {
+        let v = self
+            .post(
+                "playlist/create",
+                json!({
+                    "title": title,
+                    "privacyStatus": "PRIVATE",
+                    "sourcePlaylistId": source
+                }),
+            )
+            .await?;
+        v["playlistId"]
+            .as_str()
+            .map(|s| s.to_string())
+            .ok_or_else(|| anyhow!("playlist copy: no id"))
     }
 
     pub async fn library_save(&self, id: &str, save: bool) -> Result<()> {

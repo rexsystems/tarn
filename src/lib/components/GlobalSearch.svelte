@@ -477,8 +477,23 @@
             {/each}
           {/if}
 
-          {#if !busy && !hits.length}
-            <div class="gs-empty">{tr("We couldn't find that.")}</div>
+          {#if busy && !hits.length}
+            <div class="gs-skel" aria-label={tr('Loading')}>
+              {#each [0, 1, 2, 3] as k}
+                <div class="gs-skel-row" style="--d: {k * 90}ms">
+                  <span class="gs-skel-cov"></span>
+                  <span class="gs-skel-lines">
+                    <span class="gs-skel-line" style="width: {[62, 48, 70, 54][k]}%"></span>
+                    <span class="gs-skel-line sm" style="width: {[34, 28, 40, 30][k]}%"></span>
+                  </span>
+                </div>
+              {/each}
+            </div>
+          {:else if !busy && !hits.length}
+            <div class="gs-empty">
+              <span class="gs-empty-ico"><Hi icon={Search01Icon} size={22} /></span>
+              {tr("We couldn't find that.")}
+            </div>
           {/if}
         {/if}
       </div>

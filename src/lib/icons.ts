@@ -141,3 +141,5 @@ export const PlayListSavedIcon = [
 ] as const;
 export { SquareLock02Icon } from '@hugeicons/core-free-icons';
 export { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+export { ImageAdd01Icon } from '@hugeicons/core-free-icons';
+export { ArrowUp01Icon } from '@hugeicons/core-free-icons';

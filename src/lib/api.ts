@@ -105,6 +105,23 @@ export const api = {
     invoke<void>('playlist_set_privacy', { playlistId, privacy }),
   playlistRename: (playlistId: string, title: string) =>
     invoke<void>('playlist_rename', { playlistId, title }),
+  playlistSetDescription: (playlistId: string, description: string) =>
+    invoke<void>('playlist_set_description', { playlistId, description }),
+  /** Append all songs of `source` (playlist / album list id) to your playlist `target`. */
+  playlistAddAll: (target: string, source: string) =>
+    invoke<void>('playlist_add_all', { target, source }),
+  playlistDelete: (playlistId: string) => invoke<void>('playlist_delete', { playlistId }),
+  playlistCreateWith: (title: string, description: string | null, privacy: PlaylistPrivacy | null) =>
+    invoke<string>('playlist_create_with', { title, description, privacy }),
+  /** Remove every row of these songs from your playlist; returns rows removed. */
+  playlistRemoveVideos: (playlistId: string, videoIds: string[]) =>
+    invoke<number>('playlist_remove_videos', { playlistId, videoIds }),
+  playlistRemoveDuplicates: (playlistId: string) =>
+    invoke<number>('playlist_remove_duplicates', { playlistId }),
+  playlistMove: (playlistId: string, videoId: string, toTop: boolean) =>
+    invoke<void>('playlist_move', { playlistId, videoId, toTop }),
+  /** Private copy of `source`; returns the new playlist id. */
+  playlistCopy: (source: string, title: string) => invoke<string>('playlist_copy', { source, title }),
   librarySave: (id: string, save: boolean) => invoke<void>('library_save', { id, save }),
   library: () => invoke<Library>('get_library'),
   libraryLite: () => invoke<Library>('get_library_lite'),
