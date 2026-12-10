@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { fileURLToPath } from 'node:url';
 
 // Set by `tauri android/ios dev` so the phone can reach the dev server.
 const host = process.env.TAURI_DEV_HOST;
@@ -28,8 +29,27 @@ const hoverOnlyWhenHoverable = {
   },
 };
 
-export default defineConfig({
-  plugins: [svelte()],
+// `vite build --mode web` (pnpm build:web): the browser UI for tarn-server.
+// Same app; Tauri's JS APIs are swapped for small shims that talk to the
+// server over HTTP / WebSocket (src/web).
+const webShim = (name: string) => fileURLToPath(new URL(`./src/web/${name}.ts`, import.meta.url));
+const webAliases = [
+  { find: /^@tauri-apps\/api\/core$/, replacement: webShim('core') },
+  { find: /^@tauri-apps\/api\/event$/, replacement: webShim('event') },
+  { find: /^@tauri-apps\/api\/window$/, replacement: webShim('window') },
+  { find: /^@tauri-apps\/api\/webviewWindow$/, replacement: webShim('webviewWindow') },
+  { find: /^@tauri-apps\/api\/app$/, replacement: webShim('app') },
+  { find: /^@tauri-apps\/plugin-updater$/, replacement: webShim('updater') },
+  { find: /^@tauri-apps\/plugin-process$/, replacement: webShim('process') },
+];
+const webEntry = {
+  name: 'tarn-web-entry',
+  transformIndexHtml: (html: string) => html.replace('/src/main.ts', '/src/web/main.ts'),
+};
+
+export default defineConfig(({ mode }) => ({
+  plugins: mode === 'web' ? [svelte(), webEntry] : [svelte()],
+  resolve: mode === 'web' ? { alias: webAliases } : undefined,
   css: phone ? { postcss: { plugins: [hoverOnlyWhenHoverable] } } : undefined,
   clearScreen: false,
   server: {
@@ -45,5 +65,6 @@ export default defineConfig({
   build: {
     target: ['es2021', 'chrome105', 'safari14'],
     minify: 'oxc',
+    outDir: mode === 'web' ? 'dist-web' : 'dist',
   },
-});
+}));

@@ -17,6 +17,15 @@ mod mix;
 mod transition;
 mod stats;
 mod smart;
+pub mod host;
+pub mod netaudio;
+#[cfg(feature = "server")]
+mod server_api;
+#[cfg(feature = "server")]
+mod server_cookies;
+#[cfg(feature = "server")]
+pub mod server;
+pub use host::{AppS, Bus, Host};
 mod account_cache;
 mod jumplist;
 mod analysis;
@@ -82,7 +91,7 @@ use models::{
 };
 use parking_lot::Mutex;
 use player::{NextChoice, Player};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use ytm::Ytm;
 
 use crate::auth::SessionStore;
@@ -454,7 +463,7 @@ fn mock_library() -> Library {
     }
 }
 
-async fn restore_session(app: &App, handle: &AppHandle) {
+async fn restore_session(app: &App, handle: &Host) {
     if is_mock() {
         app.session_ready
             .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -574,10 +583,14 @@ async fn restore_session(app: &App, handle: &AppHandle) {
 
 /// Copy renewed cookies out of the sign-in webview profile (see
 /// `login::refresh_from_profile`). True when a session was applied.
-async fn refresh_session_from_webview(app: &App, handle: &AppHandle) -> bool {
+async fn refresh_session_from_webview(app: &App, handle: &Host) -> bool {
     use crate::auth::health;
     let before = app.ytm.cookie_header().unwrap_or_default();
-    match login::refresh_from_profile(handle).await {
+    // Only the desktop app has the sign-in webview profile.
+    let Some(tauri_handle) = handle.tauri() else {
+        return false;
+    };
+    match login::refresh_from_profile(tauri_handle).await {
         Ok(Some(header)) => {
             let changed = crate::auth::changed_cookie_names(&before, &header);
             crate::diag::log(format!(
@@ -626,12 +639,12 @@ async fn wait_session_ready(app: &App) {
 }
 
 #[tauri::command]
-async fn search_tracks(app: State<'_, Arc<App>>, query: String) -> Result<Vec<Track>, String> {
+async fn search_tracks(app: AppS, query: String) -> Result<Vec<Track>, String> {
     app.ytm.search_tracks(&query).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn search_suggestions(app: State<'_, Arc<App>>, query: String) -> Result<Vec<String>, String> {
+async fn search_suggestions(app: AppS, query: String) -> Result<Vec<String>, String> {
     app.ytm
         .search_suggestions(&query)
         .await
@@ -639,14 +652,14 @@ async fn search_suggestions(app: State<'_, Arc<App>>, query: String) -> Result<V
 }
 
 #[tauri::command]
-async fn search_all(app: State<'_, Arc<App>>, query: String) -> Result<SearchResults, String> {
+async fn search_all(app: AppS, query: String) -> Result<SearchResults, String> {
     app.ytm.search_all(&query).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn get_home(
-    app: State<'_, Arc<App>>,
-    handle: tauri::AppHandle,
+    app: AppS,
+    handle: Host,
     params: Option<String>,
 ) -> Result<Home, String> {
     // Chip filters are one-shot; default Home is single-flight + disk-cached.
@@ -806,7 +819,7 @@ fn save_home_cache(app: &App, home: &Home) {
 
 /// Instant Home paint while the live feed refreshes in the background.
 #[tauri::command]
-fn get_home_cached(app: State<'_, Arc<App>>) -> Option<Home> {
+fn get_home_cached(app: AppS) -> Option<Home> {
     let bytes = std::fs::read(home_cache_path(&app)).ok()?;
     let file: HomeCacheFile = serde_json::from_slice(&bytes).ok()?;
     if file.home.shelves.is_empty() {
@@ -835,7 +848,7 @@ fn get_home_cached(app: State<'_, Arc<App>>) -> Option<Home> {
 }
 
 #[tauri::command]
-fn clear_home_cache(app: State<'_, Arc<App>>) -> Result<(), String> {
+fn clear_home_cache(app: AppS) -> Result<(), String> {
     let path = home_cache_path(&app);
     let _ = std::fs::remove_file(path);
     if let Ok(mut slot) = app.home_slot.try_lock() {
@@ -845,33 +858,33 @@ fn clear_home_cache(app: State<'_, Arc<App>>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn get_explore(app: State<'_, Arc<App>>) -> Result<Explore, String> {
+async fn get_explore(app: AppS) -> Result<Explore, String> {
     app.ytm.explore().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_genre(app: State<'_, Arc<App>>, id: String) -> Result<GenrePage, String> {
+async fn get_genre(app: AppS, id: String) -> Result<GenrePage, String> {
     app.ytm.genre(&id).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_charts(app: State<'_, Arc<App>>) -> Result<Home, String> {
+async fn get_charts(app: AppS) -> Result<Home, String> {
     app.ytm.charts_page().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_new_releases(app: State<'_, Arc<App>>) -> Result<Home, String> {
+async fn get_new_releases(app: AppS) -> Result<Home, String> {
     app.ytm.new_releases().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_artist(app: State<'_, Arc<App>>, id: String) -> Result<ArtistPage, String> {
+async fn get_artist(app: AppS, id: String) -> Result<ArtistPage, String> {
     app.ytm.artist(&id).await.map_err(|e| e.to_string())
 }
 
 /// Lightweight artist portrait for Stats (and similar) - no full page payload.
 #[tauri::command]
-async fn get_artist_cover(app: State<'_, Arc<App>>, id: String) -> Result<Option<String>, String> {
+async fn get_artist_cover(app: AppS, id: String) -> Result<Option<String>, String> {
     app.ytm.artist_cover(&id).await.map_err(|e| e.to_string())
 }
 
@@ -893,13 +906,13 @@ async fn wait_for_session(app: &App) {
 }
 
 #[tauri::command]
-async fn get_album(app: State<'_, Arc<App>>, id: String) -> Result<Collection, String> {
+async fn get_album(app: AppS, id: String) -> Result<Collection, String> {
     wait_for_session(&app).await;
     app.ytm.album(&id).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn get_playlist(app: State<'_, Arc<App>>, id: String) -> Result<Collection, String> {
+async fn get_playlist(app: AppS, id: String) -> Result<Collection, String> {
     let bare = id.strip_prefix("VL").unwrap_or(&id);
     if bare == "LM" {
         if let Some(c) = app.liked_music_snapshot() {
@@ -947,7 +960,7 @@ async fn get_playlist(app: State<'_, Arc<App>>, id: String) -> Result<Collection
 /// First page of a playlist for an instant paint; `get_playlist` follows with
 /// the whole list. Liked Music is already cached whole, so it is not split.
 #[tauri::command]
-async fn get_playlist_head(app: State<'_, Arc<App>>, id: String) -> Result<Collection, String> {
+async fn get_playlist_head(app: AppS, id: String) -> Result<Collection, String> {
     let bare = id.strip_prefix("VL").unwrap_or(&id);
     if bare == "LM" {
         return get_playlist(app, id).await;
@@ -959,7 +972,7 @@ async fn get_playlist_head(app: State<'_, Arc<App>>, id: String) -> Result<Colle
 /// Music video to show behind the fullscreen player, if the song has one.
 #[tauri::command]
 async fn bg_video(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     id: String,
     is_video: bool,
 ) -> Result<Option<bgvideo::BgVideo>, String> {
@@ -979,7 +992,7 @@ fn bg_video_cache_clear() {
 }
 
 #[tauri::command]
-async fn get_lyrics(app: State<'_, Arc<App>>, id: String) -> Result<Lyrics, String> {
+async fn get_lyrics(app: AppS, id: String) -> Result<Lyrics, String> {
     let yt = app.ytm.lyrics(&id).await.map_err(|e| e.to_string());
     if matches!(&yt, Ok(l) if l.synced) || !app.settings.lock().lyrics_lrclib {
         return yt;
@@ -1001,12 +1014,12 @@ async fn get_lyrics(app: State<'_, Arc<App>>, id: String) -> Result<Lyrics, Stri
 }
 
 #[tauri::command]
-async fn get_related(app: State<'_, Arc<App>>, id: String) -> Result<Related, String> {
+async fn get_related(app: AppS, id: String) -> Result<Related, String> {
     app.ytm.related(&id).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn start_radio(app: State<'_, Arc<App>>, id: String) -> Result<(), String> {
+async fn start_radio(app: AppS, id: String) -> Result<(), String> {
     let snap = app.player.snapshot();
     let seed = snap.track.clone().filter(|t| t.id == id);
     let tracks = app.ytm.radio(&id).await.map_err(|e| e.to_string())?;
@@ -1032,8 +1045,8 @@ async fn start_radio(app: State<'_, Arc<App>>, id: String) -> Result<(), String>
 /// song next, and Home always played the same shelf in the same order.
 #[tauri::command]
 async fn play_song_radio(
-    app: State<'_, Arc<App>>,
-    handle: AppHandle,
+    app: AppS,
+    handle: Host,
     track: Track,
 ) -> Result<(), String> {
     let seed = track.clone();
@@ -1071,7 +1084,7 @@ async fn play_song_radio(
 }
 
 #[tauri::command]
-async fn start_artist_radio(app: State<'_, Arc<App>>, radio_id: String) -> Result<(), String> {
+async fn start_artist_radio(app: AppS, radio_id: String) -> Result<(), String> {
     let tracks = app
         .ytm
         .radio_id(&radio_id)
@@ -1087,7 +1100,7 @@ async fn start_artist_radio(app: State<'_, Arc<App>>, radio_id: String) -> Resul
 
 #[tauri::command]
 async fn play(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     track: Track,
     queue: Vec<Track>,
     index: usize,
@@ -1106,7 +1119,7 @@ pub(crate) async fn start_playback(
 }
 
 /// Jump List / second-instance `--play <id>`: look up metadata we stored, then play.
-fn play_from_jumplist(handle: AppHandle, app: Arc<App>, id: String) {
+fn play_from_jumplist(handle: Host, app: Arc<App>, id: String) {
     tauri::async_runtime::spawn(async move {
         let mut track = app.recent.get(&id).unwrap_or_else(|| Track {
             id: id.clone(),
@@ -1554,8 +1567,11 @@ pub(crate) fn analyze_prefetched(ytm: &std::sync::Arc<Ytm>, player: &Player, id:
 /// Phone remote: start the LAN control page and return its URL + QR code.
 #[cfg(desktop)]
 #[tauri::command]
-async fn remote_start(app: State<'_, Arc<App>>, handle: AppHandle) -> Result<remote::RemoteInfo, String> {
-    let info = remote::start(app.inner().clone(), handle).await;
+async fn remote_start(app: AppS, handle: Host) -> Result<remote::RemoteInfo, String> {
+    let Some(h) = handle.tauri().cloned() else {
+        return Err("The phone remote isn't needed in Tarn Server - open it in the browser".into());
+    };
+    let info = remote::start(app.inner().clone(), h).await;
     if info.running {
         let mut s = app.settings.lock().clone();
         if !s.phone_remote {
@@ -1569,7 +1585,7 @@ async fn remote_start(app: State<'_, Arc<App>>, handle: AppHandle) -> Result<rem
 
 #[cfg(desktop)]
 #[tauri::command]
-fn remote_stop(app: State<'_, Arc<App>>) {
+fn remote_stop(app: AppS) {
     remote::stop();
     let mut s = app.settings.lock().clone();
     if s.phone_remote {
@@ -1590,7 +1606,7 @@ fn remote_status() -> remote::RemoteInfo {
 #[cfg(desktop)]
 #[tauri::command]
 async fn jam_host(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     server: Option<String>,
     password: Option<String>,
     name: Option<String>,
@@ -1602,7 +1618,7 @@ async fn jam_host(
 /// Listen together: follow a host by its join code.
 #[cfg(desktop)]
 #[tauri::command]
-fn jam_join(app: State<Arc<App>>, code: String, name: Option<String>) -> jam::JamInfo {
+fn jam_join(app: AppS, code: String, name: Option<String>) -> jam::JamInfo {
     jam::join(app.inner().clone(), &code, &name.unwrap_or_default())
 }
 
@@ -1687,13 +1703,13 @@ fn jam_add(track: Track) -> Result<(), String> {
 
 /// Cached beat grids of a track (None until it has been analysed).
 #[tauri::command]
-fn track_beat(app: State<Arc<App>>, id: String) -> Option<(Option<analysis::Grid>, Option<analysis::Grid>, f32)> {
+fn track_beat(app: AppS, id: String) -> Option<(Option<analysis::Grid>, Option<analysis::Grid>, f32)> {
     app.analysis.get(&id).map(|a| (a.head, a.tail, a.duration_s))
 }
 
 /// Waveform overview of a track for the seek bar (None until analysed).
 #[tauri::command]
-fn track_wave(app: State<Arc<App>>, id: String) -> Option<Vec<u8>> {
+fn track_wave(app: AppS, id: String) -> Option<Vec<u8>> {
     if !app.player.wants_analysis() {
         return None;
     }
@@ -1730,22 +1746,22 @@ fn output_devices() -> output::Devices {
 
 /// Cached tempo for each of `ids` that has been analysed (smart playlists).
 #[tauri::command]
-fn track_bpms(app: State<Arc<App>>, ids: Vec<String>) -> std::collections::HashMap<String, f64> {
+fn track_bpms(app: AppS, ids: Vec<String>) -> std::collections::HashMap<String, f64> {
     app.analysis.bpms(&ids)
 }
 
 #[tauri::command]
-fn analysis_count(app: State<Arc<App>>) -> usize {
+fn analysis_count(app: AppS) -> usize {
     app.analysis.len()
 }
 
 #[tauri::command]
-fn clear_analysis(app: State<Arc<App>>) {
+fn clear_analysis(app: AppS) {
     app.analysis.clear();
 }
 
 #[tauri::command]
-async fn prefetch(app: State<'_, Arc<App>>, id: String) -> Result<(), String> {
+async fn prefetch(app: AppS, id: String) -> Result<(), String> {
     if id.is_empty() {
         return Ok(());
     }
@@ -1800,52 +1816,52 @@ fn friendly_err(s: &str, fallback: &str) -> String {
 }
 
 #[tauri::command]
-fn pause(app: State<Arc<App>>) {
+fn pause(app: AppS) {
     app.player.pause();
 }
 
 #[tauri::command]
-fn resume(app: State<Arc<App>>) {
+fn resume(app: AppS) {
     app.player.resume();
 }
 
 #[tauri::command]
-fn toggle(app: State<Arc<App>>) {
+fn toggle(app: AppS) {
     app.player.toggle();
 }
 
 #[tauri::command]
-fn seek(app: State<Arc<App>>, seconds: f64) {
+fn seek(app: AppS, seconds: f64) {
     app.player.seek(seconds);
 }
 
 #[tauri::command]
-fn set_volume(app: State<Arc<App>>, volume: f32) {
+fn set_volume(app: AppS, volume: f32) {
     app.player.set_volume(volume);
 }
 
 #[tauri::command]
-fn get_state(app: State<Arc<App>>) -> PlayerState {
+fn get_state(app: AppS) -> PlayerState {
     app.player.snapshot()
 }
 
 #[tauri::command]
-fn set_shuffle(app: State<Arc<App>>, on: bool) {
+fn set_shuffle(app: AppS, on: bool) {
     app.player.set_shuffle(on);
 }
 
 #[tauri::command]
-fn set_repeat(app: State<Arc<App>>, mode: String) {
+fn set_repeat(app: AppS, mode: String) {
     app.player.set_repeat(&mode);
 }
 
 #[tauri::command]
-fn cycle_repeat(app: State<Arc<App>>) -> String {
+fn cycle_repeat(app: AppS) -> String {
     app.player.cycle_repeat()
 }
 
 #[tauri::command]
-fn queue_add(app: State<Arc<App>>, tracks: Vec<Track>, next: bool) {
+fn queue_add(app: AppS, tracks: Vec<Track>, next: bool) {
     if next {
         app.player.insert_next(tracks);
     } else {
@@ -1856,7 +1872,7 @@ fn queue_add(app: State<Arc<App>>, tracks: Vec<Track>, next: bool) {
 }
 
 #[tauri::command]
-fn queue_remove(app: State<Arc<App>>, index: usize) {
+fn queue_remove(app: AppS, index: usize) {
     if jam::is_guest() {
         return;
     }
@@ -1866,7 +1882,7 @@ fn queue_remove(app: State<Arc<App>>, index: usize) {
 }
 
 #[tauri::command]
-fn queue_clear_upcoming(app: State<Arc<App>>) {
+fn queue_clear_upcoming(app: AppS) {
     if jam::is_guest() {
         return;
     }
@@ -1874,7 +1890,7 @@ fn queue_clear_upcoming(app: State<Arc<App>>) {
 }
 
 #[tauri::command]
-fn queue_move(app: State<Arc<App>>, from: usize, to: usize) {
+fn queue_move(app: AppS, from: usize, to: usize) {
     if jam::is_guest() {
         return;
     }
@@ -1884,12 +1900,12 @@ fn queue_move(app: State<Arc<App>>, from: usize, to: usize) {
 }
 
 #[tauri::command]
-async fn next(app: State<'_, Arc<App>>) -> Result<(), String> {
+async fn next(app: AppS) -> Result<(), String> {
     advance(&app, true).await
 }
 
 #[tauri::command]
-async fn prev(app: State<'_, Arc<App>>) -> Result<(), String> {
+async fn prev(app: AppS) -> Result<(), String> {
     if jam::is_guest() {
         return Ok(());
     }
@@ -1976,7 +1992,7 @@ pub(crate) async fn advance(app: &App, user: bool) -> Result<(), String> {
 
 #[tauri::command]
 async fn like_track(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     id: String,
     action: String,
     track: Option<Track>,
@@ -2035,7 +2051,7 @@ async fn like_track(
 
 #[tauri::command]
 async fn subscribe_artist(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     id: String,
     on: bool,
 ) -> Result<(), String> {
@@ -2043,13 +2059,13 @@ async fn subscribe_artist(
 }
 
 #[tauri::command]
-async fn playlist_create(app: State<'_, Arc<App>>, title: String) -> Result<String, String> {
+async fn playlist_create(app: AppS, title: String) -> Result<String, String> {
     app.ytm.playlist_create(&title).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn playlists_containing(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     video_id: String,
 ) -> Result<Vec<String>, String> {
     app.ytm
@@ -2060,7 +2076,7 @@ async fn playlists_containing(
 
 #[tauri::command]
 async fn playlist_add(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     video_id: String,
 ) -> Result<(), String> {
@@ -2072,7 +2088,7 @@ async fn playlist_add(
 
 #[tauri::command]
 async fn playlist_remove(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     video_id: String,
 ) -> Result<(), String> {
@@ -2084,7 +2100,7 @@ async fn playlist_remove(
 
 #[tauri::command]
 async fn playlist_privacy(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
 ) -> Result<Option<String>, String> {
     if is_mock() {
@@ -2098,7 +2114,7 @@ async fn playlist_privacy(
 
 #[tauri::command]
 async fn playlist_set_privacy(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     privacy: String,
 ) -> Result<(), String> {
@@ -2110,7 +2126,7 @@ async fn playlist_set_privacy(
 
 #[tauri::command]
 async fn playlist_rename(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     title: String,
 ) -> Result<(), String> {
@@ -2122,7 +2138,7 @@ async fn playlist_rename(
 
 #[tauri::command]
 async fn playlist_set_description(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     description: String,
 ) -> Result<(), String> {
@@ -2134,7 +2150,7 @@ async fn playlist_set_description(
 
 #[tauri::command]
 async fn playlist_add_all(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     target: String,
     source: String,
 ) -> Result<(), String> {
@@ -2146,7 +2162,7 @@ async fn playlist_add_all(
 
 #[tauri::command]
 async fn playlist_create_with(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     title: String,
     description: Option<String>,
     privacy: Option<String>,
@@ -2159,7 +2175,7 @@ async fn playlist_create_with(
 
 #[tauri::command]
 async fn playlist_remove_videos(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     video_ids: Vec<String>,
 ) -> Result<usize, String> {
@@ -2171,7 +2187,7 @@ async fn playlist_remove_videos(
 
 #[tauri::command]
 async fn playlist_remove_duplicates(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
 ) -> Result<usize, String> {
     app.ytm
@@ -2182,7 +2198,7 @@ async fn playlist_remove_duplicates(
 
 #[tauri::command]
 async fn playlist_move(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     playlist_id: String,
     video_id: String,
     to_top: bool,
@@ -2194,7 +2210,7 @@ async fn playlist_move(
 }
 
 #[tauri::command]
-async fn playlist_delete(app: State<'_, Arc<App>>, playlist_id: String) -> Result<(), String> {
+async fn playlist_delete(app: AppS, playlist_id: String) -> Result<(), String> {
     app.ytm
         .playlist_delete(&playlist_id)
         .await
@@ -2203,7 +2219,7 @@ async fn playlist_delete(app: State<'_, Arc<App>>, playlist_id: String) -> Resul
 
 #[tauri::command]
 async fn playlist_copy(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     source: String,
     title: String,
 ) -> Result<String, String> {
@@ -2215,7 +2231,7 @@ async fn playlist_copy(
 
 #[tauri::command]
 async fn library_save(
-    app: State<'_, Arc<App>>,
+    app: AppS,
     id: String,
     save: bool,
 ) -> Result<(), String> {
@@ -2263,7 +2279,7 @@ async fn patch_library_liked(app: &App, id: &str, liked: bool, track: Option<&Tr
 /// yet (session still settling), still return a signed-in cache so the
 /// playlist sidebar is not skeletons for seconds.
 #[tauri::command]
-fn get_library_cached(app: State<'_, Arc<App>>) -> Option<Library> {
+fn get_library_cached(app: AppS) -> Option<Library> {
     let auth = app.auth.lock().clone();
     if !auth.signed_in {
         return None;
@@ -2294,7 +2310,7 @@ fn get_library_cached(app: State<'_, Arc<App>>) -> Option<Library> {
 }
 
 #[tauri::command]
-async fn get_library_lite(app: State<'_, Arc<App>>) -> Result<Library, String> {
+async fn get_library_lite(app: AppS) -> Result<Library, String> {
     if is_mock() {
         return Ok(mock_library());
     }
@@ -2302,7 +2318,7 @@ async fn get_library_lite(app: State<'_, Arc<App>>) -> Result<Library, String> {
 }
 
 #[tauri::command]
-async fn get_library(app: State<'_, Arc<App>>) -> Result<Library, String> {
+async fn get_library(app: AppS) -> Result<Library, String> {
     if is_mock() {
         return Ok(mock_library());
     }
@@ -2343,20 +2359,23 @@ async fn get_library(app: State<'_, Arc<App>>) -> Result<Library, String> {
 }
 
 #[tauri::command]
-async fn get_history(app: State<'_, Arc<App>>) -> Result<Vec<Track>, String> {
+async fn get_history(app: AppS) -> Result<Vec<Track>, String> {
     app.ytm.history().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn auth_status(app: State<Arc<App>>) -> AuthStatus {
+fn auth_status(app: AppS) -> AuthStatus {
     app.auth.lock().clone()
 }
 
 #[tauri::command]
-async fn open_login(app: State<'_, Arc<App>>, handle: AppHandle) -> Result<(), String> {
+async fn open_login(app: AppS, handle: Host) -> Result<(), String> {
     if is_mock() {
         return Ok(());
     }
+    let Some(handle) = handle.tauri().cloned() else {
+        return Err("web-login".into());
+    };
     let app_ref = app.inner().clone();
     login::open_login(handle, move |header| {
         let app_ref = app_ref.clone();
@@ -2424,7 +2443,7 @@ fn diag_note(msg: String) {
 }
 
 #[tauri::command]
-fn diagnostics(app: State<Arc<App>>) -> String {
+fn diagnostics(app: AppS) -> String {
     let auth = app.auth.lock().clone();
     let cookie = app.ytm.cookie_header();
     let names = cookie
@@ -2471,7 +2490,7 @@ this run:
 }
 
 #[tauri::command]
-async fn sign_out(app: State<'_, Arc<App>>) -> Result<(), String> {
+async fn sign_out(app: AppS) -> Result<(), String> {
     let _ = app.store.clear();
     let _ = app.ytm.set_cookie_header(None).await;
     *app.auth.lock() = AuthStatus::default();
@@ -2481,12 +2500,12 @@ async fn sign_out(app: State<'_, Arc<App>>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn get_settings(app: State<Arc<App>>) -> Settings {
+fn get_settings(app: AppS) -> Settings {
     app.settings.lock().clone()
 }
 
 #[tauri::command]
-fn set_settings(app: State<Arc<App>>, handle: AppHandle, settings: Settings) {
+fn set_settings(app: AppS, handle: Host, settings: Settings) {
     let mut settings = settings;
     // Keep the one-shot flag so a later load does not flip the user off again.
     settings.notifications_migrated = true;
@@ -2526,7 +2545,9 @@ fn set_settings(app: State<Arc<App>>, handle: AppHandle, settings: Settings) {
         mpris::set_user_hotkeys(settings.global_hotkeys.clone());
     }
     #[cfg(desktop)]
-    tray::apply(&handle, settings.tray_icon);
+    if let Some(h) = handle.tauri() {
+        tray::apply(h, settings.tray_icon);
+    }
     app.player
         .set_normalize(settings.normalize, settings.normalize_target);
     app.player.set_auto_dj(settings.auto_dj);
@@ -2543,12 +2564,12 @@ fn set_settings(app: State<Arc<App>>, handle: AppHandle, settings: Settings) {
 // ---------------------------------------------------------------- offline
 
 #[tauri::command]
-fn net_state(app: State<Arc<App>>) -> NetState {
+fn net_state(app: AppS) -> NetState {
     app.net_state()
 }
 
 #[tauri::command]
-fn set_offline_mode(app: State<Arc<App>>, handle: AppHandle, on: bool) {
+fn set_offline_mode(app: AppS, handle: Host, on: bool) {
     {
         let mut s = app.settings.lock();
         s.offline_mode = on;
@@ -2559,14 +2580,14 @@ fn set_offline_mode(app: State<Arc<App>>, handle: AppHandle, on: bool) {
 }
 
 #[tauri::command]
-fn offline_status(app: State<Arc<App>>) -> offline::Status {
+fn offline_status(app: AppS) -> offline::Status {
     app.offline.status(&app.ytm.cache)
 }
 
 #[tauri::command]
 fn offline_download(
-    app: State<Arc<App>>,
-    handle: AppHandle,
+    app: AppS,
+    handle: Host,
     source: offline::Source,
     tracks: Vec<Track>,
 ) {
@@ -2582,13 +2603,13 @@ fn offline_download(
 }
 
 #[tauri::command]
-fn offline_remove(app: State<Arc<App>>, handle: AppHandle, id: String) {
+fn offline_remove(app: AppS, handle: Host, id: String) {
     app.offline.remove_source(&app.ytm.cache, &id);
     let _ = handle.emit("offline", ());
 }
 
 #[tauri::command]
-fn offline_cancel(app: State<Arc<App>>, handle: AppHandle, id: Option<String>) {
+fn offline_cancel(app: AppS, handle: Host, id: Option<String>) {
     match id {
         Some(id) => app.offline.cancel_source(&app.ytm.cache, &id),
         None => app.offline.cancel_all(&app.ytm.cache),
@@ -2597,33 +2618,33 @@ fn offline_cancel(app: State<Arc<App>>, handle: AppHandle, id: Option<String>) {
 }
 
 #[tauri::command]
-fn offline_remove_all(app: State<Arc<App>>, handle: AppHandle) {
+fn offline_remove_all(app: AppS, handle: Host) {
     app.offline.remove_all(&app.ytm.cache);
     let _ = handle.emit("offline", ());
 }
 
 #[tauri::command]
-fn offline_retry(app: State<Arc<App>>, handle: AppHandle) {
+fn offline_retry(app: AppS, handle: Host) {
     app.offline.retry_failed(&app.ytm.cache);
     let _ = handle.emit("offline", ());
 }
 
 #[tauri::command]
-fn offline_pause(app: State<Arc<App>>, handle: AppHandle, on: bool) {
+fn offline_pause(app: AppS, handle: Host, on: bool) {
     app.offline.set_paused(on);
     let _ = handle.emit("offline", ());
 }
 
 #[tauri::command]
-fn offline_collection(app: State<Arc<App>>, id: String) -> Option<Collection> {
+fn offline_collection(app: AppS, id: String) -> Option<Collection> {
     app.offline.collection(&app.ytm.cache, &id)
 }
 
 /// Export songs as tagged MP3s under ~/Music/Tarn/<folder>/. Returns the folder.
 #[tauri::command]
 fn export_mp3(
-    app: State<Arc<App>>,
-    handle: AppHandle,
+    app: AppS,
+    handle: Host,
     tracks: Vec<Track>,
     folder: Option<String>,
     numbered: Option<bool>,
@@ -2650,17 +2671,17 @@ fn export_mp3(
 }
 
 #[tauri::command]
-fn export_status(app: State<Arc<App>>) -> export::Status {
+fn export_status(app: AppS) -> export::Status {
     app.exporter.status()
 }
 
 #[tauri::command]
-fn export_cancel(app: State<Arc<App>>) {
+fn export_cancel(app: AppS) {
     app.exporter.cancel();
 }
 
 #[tauri::command]
-fn export_reveal(app: State<Arc<App>>, dir: Option<String>) -> Result<(), String> {
+fn export_reveal(app: AppS, dir: Option<String>) -> Result<(), String> {
     let dir = dir
         .or_else(|| app.exporter.status().dir)
         .map(std::path::PathBuf::from)
@@ -2670,12 +2691,12 @@ fn export_reveal(app: State<Arc<App>>, dir: Option<String>) -> Result<(), String
 }
 
 #[tauri::command]
-fn offline_tracks(app: State<Arc<App>>) -> Vec<Track> {
+fn offline_tracks(app: AppS) -> Vec<Track> {
     app.offline.all_tracks(&app.ytm.cache)
 }
 
 /// Background reachability check; flips the effective offline flag.
-fn net_loop(handle: AppHandle, app: Arc<App>) {
+fn net_loop(handle: Host, app: Arc<App>) {
     tauri::async_runtime::spawn(async move {
         let mut misses = 0u8;
         loop {
@@ -2710,12 +2731,12 @@ fn net_loop(handle: AppHandle, app: Arc<App>) {
 }
 
 #[tauri::command]
-fn remember_ui(app: State<Arc<App>>, ui: persist::UiMem) {
+fn remember_ui(app: AppS, ui: persist::UiMem) {
     *app.ui.lock() = ui;
 }
 
 #[tauri::command]
-fn saved_session(app: State<Arc<App>>) -> Option<persist::SavedSession> {
+fn saved_session(app: AppS) -> Option<persist::SavedSession> {
     let mut sess = persist::load(app.store.data_dir());
     if let Some(s) = sess.as_mut() {
         let ui = app.ui.lock();
@@ -2729,13 +2750,15 @@ fn saved_session(app: State<Arc<App>>) -> Option<persist::SavedSession> {
 }
 
 #[tauri::command]
-fn save_session_now(handle: AppHandle) {
-    persist::save(&handle);
+fn save_session_now(handle: Host) {
+    if let Some(h) = handle.tauri() {
+        persist::save(h);
+    }
 }
 
 /// Listens recorded for the Stats page since `since` (unix seconds).
 #[tauri::command]
-async fn get_listens(app: State<'_, Arc<App>>, since: u64) -> Result<Vec<stats::Listen>, String> {
+async fn get_listens(app: AppS, since: u64) -> Result<Vec<stats::Listen>, String> {
     let app = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || app.stats.listens(since))
         .await
@@ -2743,7 +2766,7 @@ async fn get_listens(app: State<'_, Arc<App>>, since: u64) -> Result<Vec<stats::
 }
 
 #[tauri::command]
-fn clear_listens(app: State<Arc<App>>) {
+fn clear_listens(app: AppS) {
     app.stats.clear();
 }
 
@@ -2761,12 +2784,15 @@ fn hotkey_errors() -> Vec<String> {
 }
 
 #[tauri::command]
-fn cache_stats(app: State<Arc<App>>) -> (u64, u64) {
+fn cache_stats(app: AppS) -> (u64, u64) {
     (app.ytm.cache.used_bytes(), app.ytm.cache.max_bytes())
 }
 
 #[tauri::command]
-async fn extract_cookie_names(handle: AppHandle) -> Result<Vec<String>, String> {
+async fn extract_cookie_names(handle: Host) -> Result<Vec<String>, String> {
+    let Some(handle) = handle.tauri().cloned() else {
+        return Err("Not available in Tarn Server".into());
+    };
     login::extract_public_cookie_names(handle)
         .await
         .map_err(|e| e.to_string())
@@ -2948,7 +2974,7 @@ fn queue_signature(queue: &[Track]) -> u64 {
 }
 
 /// Skip a music video's off-topic intro / outro when SponsorBlock is on.
-fn sponsorblock_tick(app: &Arc<App>, handle: &AppHandle) {
+fn sponsorblock_tick(app: &Arc<App>, handle: &Host) {
     if !app.settings.lock().sponsorblock || app.is_offline() {
         return;
     }
@@ -2976,7 +3002,7 @@ fn sponsorblock_tick(app: &Arc<App>, handle: &AppHandle) {
     }
 }
 
-fn emit_loop(handle: AppHandle, app: Arc<App>) {
+fn emit_loop(handle: Host, app: Arc<App>) {
     std::thread::spawn(move || {
         let mut last_save = std::time::Instant::now();
         // The queue can be thousands of tracks: send it when it changes (and
@@ -3065,15 +3091,22 @@ fn emit_loop(handle: AppHandle, app: Arc<App>) {
                 last_queue_sig = Some(sig);
                 last_queue_sent = std::time::Instant::now();
             }
-            #[cfg(desktop)]
-            tray::update(&handle, &st);
+            if let Some(h) = handle.tauri() {
+                #[cfg(desktop)]
+                tray::update(h, &st);
+                #[cfg(target_os = "macos")]
+                dock::update(h, &st);
+                let _ = h;
+            }
             #[cfg(windows)]
-            thumbbar::update(&st);
-            #[cfg(target_os = "macos")]
-            dock::update(&handle, &st);
+            if !handle.is_server() {
+                thumbbar::update(&st);
+            }
             let _ = handle.emit("player", st);
             if last_save.elapsed() >= std::time::Duration::from_secs(3) {
-                persist::save(&handle);
+                if let Some(h) = handle.tauri() {
+                    persist::save(h);
+                }
                 last_save = std::time::Instant::now();
             }
         }
@@ -3105,6 +3138,156 @@ fn init_android_dirs() {
     std::env::set_var("XDG_CACHE_HOME", &cache);
     std::env::set_var("XDG_RUNTIME_DIR", &cache);
     std::env::set_var("TMPDIR", &cache);
+}
+
+/// Everything that keeps Tarn running behind the UI: session restore and
+/// refresh, playback restore, the player/state event loop, network watch,
+/// offline workers. Shared by the desktop app and `tarn-server`.
+pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>) {
+    let app_restore = app.clone();
+    let handle_restore = handle.clone();
+    // Keep the session alive the way a browser does, or YouTube
+    // answers as signed out after a while on some accounts. Every
+    // 8 minutes, and within ~30s of a 401 / empty account menu.
+    let app_rotate = app.clone();
+    let handle_rotate = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        use crate::auth::health;
+        const PERIOD: u64 = 8 * 60;
+        const STALE_RETRY: u64 = 60;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            if !app_rotate.auth.lock().signed_in || is_mock() {
+                continue;
+            }
+            let h = health::get();
+            let since = health::now().saturating_sub(h.last_refresh_at);
+            let due = h.last_refresh_at == 0 || since >= PERIOD;
+            let urgent = h.stale && since >= STALE_RETRY;
+            if !due && !urgent {
+                continue;
+            }
+            crate::diag::log(format!(
+                "session refresh: start ({})",
+                if urgent { format!("stale: {}", h.stale_reason) } else { "periodic".into() }
+            ));
+            refresh_session_from_webview(&app_rotate, &handle_rotate).await;
+            if let Err(e) = app_rotate.ytm.rotate_cookies().await {
+                crate::diag::log(format!("rotate cookies: {e}"));
+            }
+            // Verify: account_menu marks the session ok or stale.
+            let acc = app_rotate
+                .ytm
+                .account()
+                .await
+                .ok()
+                .flatten()
+                .filter(|a| !crate::innertube::account_name_is_guest(&a.name));
+            crate::diag::log(format!(
+                "session refresh: verify account={} | {}",
+                if acc.is_some() { "ok" } else { "NONE" },
+                health::summary()
+            ));
+            if let Some(acc) = acc {
+                let had = app_rotate.auth.lock().account.is_some();
+                app_rotate.auth.lock().account = Some(acc);
+                if !had || urgent {
+                    // Let the UI reload library / playlists.
+                    let _ = handle_rotate.emit(
+                        "auth",
+                        serde_json::json!({ "signed_in": true }),
+                    );
+                }
+            }
+        }
+    });
+    tauri::async_runtime::spawn(async move {
+        restore_session(&app_restore, &handle_restore).await;
+        // The UI may have painted the cached account; tell it the
+        // stored session is gone.
+        if !app_restore.auth.lock().signed_in {
+            let _ = handle_restore.emit(
+                "auth",
+                serde_json::json!({ "signed_in": false, "restored": true }),
+            );
+        }
+        // Frontend often mounts before restore finishes and would keep
+        // signed_in=false forever without this - library/playlists stay empty
+        // until a manual reload.
+        if app_restore.auth.lock().signed_in {
+            let _ = handle_restore.emit(
+                "auth",
+                serde_json::json!({ "signed_in": true, "restored": true }),
+            );
+            // Fill account name later if cold-start verify missed it.
+            if app_restore.auth.lock().account.is_none() {
+                let app_acc = app_restore.clone();
+                let handle_acc = handle_restore.clone();
+                tauri::async_runtime::spawn(async move {
+                    for delay_ms in [1500u64, 4000, 8000] {
+                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms))
+                            .await;
+                        if !app_acc.auth.lock().signed_in {
+                            return;
+                        }
+                        if app_acc.auth.lock().account.is_some() {
+                            return;
+                        }
+                        let Some(account) = app_acc
+                            .ytm
+                            .account()
+                            .await
+                            .ok()
+                            .flatten()
+                            .filter(|a| {
+                                !crate::innertube::account_name_is_guest(&a.name)
+                            })
+                        else {
+                            continue;
+                        };
+                        app_acc.auth.lock().account = Some(account);
+                        let _ = handle_acc.emit(
+                            "auth",
+                            serde_json::json!({ "signed_in": true, "restored": true }),
+                        );
+                        return;
+                    }
+                });
+            }
+        }
+        // Jump List / CLI `--play` wins over the previous session.
+        if let Some(id) = cold_play {
+            play_from_jumplist(handle_restore.clone(), app_restore, id);
+        } else {
+            restore_playback(&app_restore).await;
+        }
+    });
+    app.ytm.prewarm_players();
+    tauri::async_runtime::spawn(async {
+        crate::ytdlp::maybe_update().await;
+    });
+    // Populate the taskbar Jump List from disk (or seeded listens).
+    {
+        let list = app.recent.list();
+        if !list.is_empty() {
+            std::thread::spawn(move || jumplist::publish(&list));
+        }
+    }
+    emit_loop(handle.clone(), app.clone());
+    autodj::start(app.clone());
+    net_loop(handle.clone(), app.clone());
+    {
+        let h = handle.clone();
+        let emit: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            let _ = h.emit("offline", ());
+        });
+        app.offline.spawn_workers(
+            app.ytm.clone(),
+            app.player.clone(),
+            app.http.clone(),
+            emit,
+        );
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -3148,7 +3331,7 @@ pub fn run() {
                 tray::show_window(app);
                 if let Some(id) = jumplist::play_id_from_args(&argv) {
                     if let Some(state) = app.try_state::<Arc<App>>() {
-                        play_from_jumplist(app.clone(), state.inner().clone(), id);
+                        play_from_jumplist(app.clone().into(), state.inner().clone(), id);
                     }
                 }
             }))
@@ -3220,152 +3403,8 @@ pub fn run() {
                 let _ = win.show();
                 let _ = win.set_focus();
             }
-            let app_restore = app.clone();
-            let handle_restore = handle.clone();
-            let cold_play = launch_play.clone();
-            // Keep the session alive the way a browser does, or YouTube
-            // answers as signed out after a while on some accounts. Every
-            // 8 minutes, and within ~30s of a 401 / empty account menu.
-            let app_rotate = app.clone();
-            let handle_rotate = handle.clone();
-            tauri::async_runtime::spawn(async move {
-                use crate::auth::health;
-                const PERIOD: u64 = 8 * 60;
-                const STALE_RETRY: u64 = 60;
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-                    if !app_rotate.auth.lock().signed_in || is_mock() {
-                        continue;
-                    }
-                    let h = health::get();
-                    let since = health::now().saturating_sub(h.last_refresh_at);
-                    let due = h.last_refresh_at == 0 || since >= PERIOD;
-                    let urgent = h.stale && since >= STALE_RETRY;
-                    if !due && !urgent {
-                        continue;
-                    }
-                    crate::diag::log(format!(
-                        "session refresh: start ({})",
-                        if urgent { format!("stale: {}", h.stale_reason) } else { "periodic".into() }
-                    ));
-                    refresh_session_from_webview(&app_rotate, &handle_rotate).await;
-                    if let Err(e) = app_rotate.ytm.rotate_cookies().await {
-                        crate::diag::log(format!("rotate cookies: {e}"));
-                    }
-                    // Verify: account_menu marks the session ok or stale.
-                    let acc = app_rotate
-                        .ytm
-                        .account()
-                        .await
-                        .ok()
-                        .flatten()
-                        .filter(|a| !crate::innertube::account_name_is_guest(&a.name));
-                    crate::diag::log(format!(
-                        "session refresh: verify account={} | {}",
-                        if acc.is_some() { "ok" } else { "NONE" },
-                        health::summary()
-                    ));
-                    if let Some(acc) = acc {
-                        let had = app_rotate.auth.lock().account.is_some();
-                        app_rotate.auth.lock().account = Some(acc);
-                        if !had || urgent {
-                            // Let the UI reload library / playlists.
-                            let _ = handle_rotate.emit(
-                                "auth",
-                                serde_json::json!({ "signed_in": true }),
-                            );
-                        }
-                    }
-                }
-            });
-            tauri::async_runtime::spawn(async move {
-                restore_session(&app_restore, &handle_restore).await;
-                // The UI may have painted the cached account; tell it the
-                // stored session is gone.
-                if !app_restore.auth.lock().signed_in {
-                    let _ = handle_restore.emit(
-                        "auth",
-                        serde_json::json!({ "signed_in": false, "restored": true }),
-                    );
-                }
-                // Frontend often mounts before restore finishes and would keep
-                // signed_in=false forever without this - library/playlists stay empty
-                // until a manual reload.
-                if app_restore.auth.lock().signed_in {
-                    let _ = handle_restore.emit(
-                        "auth",
-                        serde_json::json!({ "signed_in": true, "restored": true }),
-                    );
-                    // Fill account name later if cold-start verify missed it.
-                    if app_restore.auth.lock().account.is_none() {
-                        let app_acc = app_restore.clone();
-                        let handle_acc = handle_restore.clone();
-                        tauri::async_runtime::spawn(async move {
-                            for delay_ms in [1500u64, 4000, 8000] {
-                                tokio::time::sleep(std::time::Duration::from_millis(delay_ms))
-                                    .await;
-                                if !app_acc.auth.lock().signed_in {
-                                    return;
-                                }
-                                if app_acc.auth.lock().account.is_some() {
-                                    return;
-                                }
-                                let Some(account) = app_acc
-                                    .ytm
-                                    .account()
-                                    .await
-                                    .ok()
-                                    .flatten()
-                                    .filter(|a| {
-                                        !crate::innertube::account_name_is_guest(&a.name)
-                                    })
-                                else {
-                                    continue;
-                                };
-                                app_acc.auth.lock().account = Some(account);
-                                let _ = handle_acc.emit(
-                                    "auth",
-                                    serde_json::json!({ "signed_in": true, "restored": true }),
-                                );
-                                return;
-                            }
-                        });
-                    }
-                }
-                // Jump List / CLI `--play` wins over the previous session.
-                if let Some(id) = cold_play {
-                    play_from_jumplist(handle_restore.clone(), app_restore, id);
-                } else {
-                    restore_playback(&app_restore).await;
-                }
-            });
-            app.ytm.prewarm_players();
-            tauri::async_runtime::spawn(async {
-                crate::ytdlp::maybe_update().await;
-            });
-            // Populate the taskbar Jump List from disk (or seeded listens).
-            {
-                let list = app.recent.list();
-                if !list.is_empty() {
-                    std::thread::spawn(move || jumplist::publish(&list));
-                }
-            }
-            emit_loop(handle.clone(), app.clone());
-            autodj::start(app.clone());
+            start_core(app.clone(), Host::Tauri(handle.clone()), launch_play.clone());
             output::watch(app.player.clone());
-            net_loop(handle.clone(), app.clone());
-            {
-                let h = handle.clone();
-                let emit: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-                    let _ = h.emit("offline", ());
-                });
-                app.offline.spawn_workers(
-                    app.ytm.clone(),
-                    app.player.clone(),
-                    app.http.clone(),
-                    emit,
-                );
-            }
             #[cfg(desktop)]
             tray::apply(&handle, app.settings.lock().tray_icon);
             #[cfg(desktop)]

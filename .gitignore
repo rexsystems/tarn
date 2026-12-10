@@ -60,3 +60,5 @@ package-lock.json
 skills-lock.json
 .agents/
 server/target/
+dist-web/
+server/bin/

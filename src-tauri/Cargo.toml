@@ -23,11 +23,23 @@ path = "src/bin/probe.rs"
 name = "soak"
 path = "src/bin/soak.rs"
 
+# Tarn in the browser, hosted at home: `cargo build --release --features server --bin tarn-server`
+# (build the web UI first: `pnpm build:web`). See SERVER.md.
+[[bin]]
+name = "tarn-server"
+path = "src/bin/tarn-server.rs"
+required-features = ["server"]
+
+[features]
+server = ["dep:axum", "dep:rust-embed"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+axum = { version = "0.8", features = ["ws"], optional = true }
+rust-embed = { version = "8", features = ["mime-guess"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }

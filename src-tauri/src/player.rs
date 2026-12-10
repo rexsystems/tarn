@@ -1578,17 +1578,26 @@ fn audio_thread(
     extras: AudioExtras,
 ) {
     let wanted = crate::output::prefs().0;
-    let (mut _stream, handle) = match crate::output::open(wanted.as_deref()) {
-        Some((s, h, _)) => (s, h),
-        None => {
-            // Keep the thread alive so commands don't fail the whole app.
-            for _ in rx {
-                // discard
+    // tarn-server: no sound card - an idle sink whose output is streamed to
+    // the browsers instead (see `netaudio`). Same mixer, so crossfades,
+    // AutoMix, EQ and normalize all still apply.
+    let network = crate::netaudio::enabled();
+    let (mut _stream, mut sink) = if network {
+        let (sink, out) = Sink::new_idle();
+        crate::netaudio::pump(out);
+        (None, sink)
+    } else {
+        match crate::output::open(wanted.as_deref()) {
+            Some((s, h, _)) => (Some(s), Sink::try_new(&h).expect("sink")),
+            None => {
+                // Keep the thread alive so commands don't fail the whole app.
+                for _ in rx {
+                    // discard
+                }
+                return;
             }
-            return;
         }
     };
-    let mut sink = Sink::try_new(&handle).expect("sink");
     sink.set_volume(state.lock().volume);
     let mix = crate::mix::Mixer::new(
         samples.clone(),
@@ -1805,6 +1814,7 @@ fn audio_thread(
                 }
             }
             Ok(Cmd::Volume(v)) => sink.set_volume(v),
+            Ok(Cmd::Output(_)) if network => {}
             Ok(Cmd::Output(name)) => {
                 // Same mixer, new device: the old sink stops pulling before
                 // the new one starts, so nothing plays twice.
@@ -1816,7 +1826,7 @@ fn audio_thread(
                             new_sink.append(mix.source());
                             new_sink.play();
                             sink = new_sink;
-                            _stream = s;
+                            _stream = Some(s);
                         }
                         Err(e) => eprintln!("audio output: sink: {e}"),
                     }
