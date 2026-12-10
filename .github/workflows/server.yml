@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 env:
@@ -93,7 +93,25 @@ jobs:
           curl -sf -b "$J" -X POST -H 'Content-Type: application/json' -d '{"volume":0.5}' http://127.0.0.1:8499/api/invoke/set_volume
           curl -sf http://127.0.0.1:8499/ | grep -q 'src/web/main\|<div id="app"'
           curl -sf http://127.0.0.1:8499/some/app/route | grep -q '<div id="app"'
+          # Browser check of the web UI (amd64 has Chrome preinstalled).
+          if [ "${{ matrix.arch }}" = amd64 ]; then
+            npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright-core@1 >/dev/null
+            cp scripts/server-ui-check.mjs "$RUNNER_TEMP/pw/check.mjs"
+            node "$RUNNER_TEMP/pw/check.mjs" http://127.0.0.1:8499 smoke "$RUNNER_TEMP/shots"
+          fi
           kill $PID
+
+      - name: Publish UI screenshots (branch tmp/server-shots)
+        if: always() && matrix.arch == 'amd64' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d "$RUNNER_TEMP/shots" ] || exit 0
+          cd "$RUNNER_TEMP/shots"
+          git init -q -b tmp/server-shots
+          git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "shots ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" tmp/server-shots
 
       - name: Upload binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
