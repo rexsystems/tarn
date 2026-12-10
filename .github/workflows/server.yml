@@ -76,7 +76,8 @@ jobs:
 
       - name: Smoke test
         run: |
-          set -euo pipefail
+          set -euxo pipefail
+          trap 'echo "--- server log"; cat "$RUNNER_TEMP/server.log" || true' EXIT
           export XDG_DATA_HOME="$RUNNER_TEMP/tarn-data" TARN_PASSWORD=smoke TARN_PORT=8499
           ./src-tauri/target/release/tarn-server > "$RUNNER_TEMP/server.log" 2>&1 &
           PID=$!
@@ -93,7 +94,6 @@ jobs:
           curl -sf http://127.0.0.1:8499/ | grep -q 'src/web/main\|<div id="app"'
           curl -sf http://127.0.0.1:8499/some/app/route | grep -q '<div id="app"'
           kill $PID
-          echo "--- server log"; cat "$RUNNER_TEMP/server.log"
 
       - name: Upload binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
