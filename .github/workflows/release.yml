@@ -227,7 +227,12 @@ jobs:
             echo "No Windows packages found under $BUNDLE"
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -383,7 +388,12 @@ jobs:
             echo "No Linux packages found"
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -531,7 +541,12 @@ jobs:
             echo "No macOS packages found under $BUNDLE"
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -668,7 +683,13 @@ jobs:
       - name: Attach APK to draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$RELEASE_TAG" apk-out/*.apk --clobber
+        run: |
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$RELEASE_TAG" apk-out/*.apk --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
 
   # iPhone / iPad: unsigned IPA for AltStore / SideStore / Sideloadly (they
   # sign it with the user's own Apple ID on install).
@@ -763,7 +784,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$RELEASE_TAG" ipa-out/*.ipa --clobber
+        run: |
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$RELEASE_TAG" ipa-out/*.ipa --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
 
 
   publish:
@@ -828,9 +855,19 @@ jobs:
             files+=("$f")
           done
           if [ ${#files[@]} -gt 0 ]; then
-            gh release upload "$TAG" "${files[@]}" --clobber
+            # GitHub sometimes answers uploads with HTTP 5xx: retry.
+            for try in 1 2 3 4 5; do
+              gh release upload "$TAG" "${files[@]}" --clobber && break
+              [ "$try" = 5 ] && exit 1
+              echo "upload failed, retrying ($try)"; sleep $((try * 15))
+            done
           fi
-          gh release upload "$TAG" release-gh/latest.json --clobber
+          # GitHub sometimes answers uploads with HTTP 5xx: retry.
+          for try in 1 2 3 4 5; do
+            gh release upload "$TAG" release-gh/latest.json --clobber && break
+            [ "$try" = 5 ] && exit 1
+            echo "upload failed, retrying ($try)"; sleep $((try * 15))
+          done
           NOTES="$(cat <<'EOF'
           Desktop packages for this build are attached below.
 
