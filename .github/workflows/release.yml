@@ -72,7 +72,7 @@ jobs:
           NOTES="$(cat <<'EOF'
           Packages for this build are attached below as each platform finishes building.
 
-          - Android: `*_android-arm64.apk` - allow installing from unknown sources, then open it.
+          - Android: `*_android-arm64.apk` for phones, `*_android-x86_64.apk` for Chromebooks / Intel-AMD tablets / emulators. Allow installing from unknown sources, then open it.
           - iPhone / iPad: `*_ios-unsigned.ipa` - not signed by Apple; install it with AltStore, SideStore or Sideloadly.
 
           Tarn is self-contained - you do not need to install ffmpeg, yt-dlp, or any other extra tools.
@@ -595,7 +595,7 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable @ 2026-10
         with:
           toolchain: stable
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,x86_64-linux-android
 
       - name: Rust cache
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -639,8 +639,11 @@ jobs:
           T="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           CL=$(ls -d "$T"/lib/clang/*/include | head -1)
           export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$T/sysroot -nostdinc -isystem $CL -isystem $T/sysroot/usr/include/aarch64-linux-android -isystem $T/sysroot/usr/include"
+          export BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android="--sysroot=$T/sysroot -nostdinc -isystem $CL -isystem $T/sysroot/usr/include/x86_64-linux-android -isystem $T/sysroot/usr/include"
           [ -d src-tauri/gen/android ] || pnpm exec tauri android init --ci
-          pnpm exec tauri android build --apk --target aarch64
+          # One APK per CPU: arm64 (phones) and x86_64 (Chromebooks, emulators,
+          # Intel/AMD tablets), each half the size of a universal one.
+          pnpm exec tauri android build --apk --split-per-abi --target aarch64 --target x86_64
 
       # Used only when the ANDROID_KEYSTORE_* secrets aren't set.
       - name: Signing key (cache)
@@ -669,15 +672,18 @@ jobs:
             fi
           fi
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
-          IN=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
-          [ -n "$IN" ] || { echo "::error::no release APK found"; find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
-          echo "input: $IN"
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk'
           mkdir -p apk-out
-          "$BT/zipalign" -p -f 4 "$IN" apk-out/aligned.apk
-          OUT="apk-out/Tarn_${{ needs.version.outputs.stamped }}_android-arm64.apk"
-          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --ks-key-alias "$ALIAS" --out "$OUT" apk-out/aligned.apk
-          "$BT/apksigner" verify --print-certs "$OUT" | head -3
-          rm apk-out/aligned.apk
+          for abi in arm64 x86_64; do
+            IN=$(find src-tauri/gen/android/app/build/outputs/apk -name "*${abi}*release*.apk" | head -1)
+            [ -n "$IN" ] || { echo "::error::no $abi release APK found"; exit 1; }
+            echo "input ($abi): $IN"
+            "$BT/zipalign" -p -f 4 "$IN" apk-out/aligned.apk
+            OUT="apk-out/Tarn_${{ needs.version.outputs.stamped }}_android-${abi}.apk"
+            "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --ks-key-alias "$ALIAS" --out "$OUT" apk-out/aligned.apk
+            "$BT/apksigner" verify --print-certs "$OUT" | head -2
+            rm -f apk-out/aligned.apk "$OUT.idsig"
+          done
           ls -la apk-out
 
       - name: Attach APK to draft release
