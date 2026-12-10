@@ -45,7 +45,8 @@
     ) {
       return base.slice(0, eq);
     }
-    return base;
+    // Same art at two sizes: ..._226x226.png / ..._544x544.png (Recap).
+    return base.replace(/_\d+x\d+(\.\w+)$/, '$1');
   }
 
   let tiles = $derived((() => {

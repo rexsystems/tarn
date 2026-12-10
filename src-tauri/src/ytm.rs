@@ -1676,6 +1676,15 @@ impl Ytm {
                 p.covers.clear();
                 continue;
             }
+            if p.covers.len() >= 2
+                && distinct_cover_count(&p.covers) == 1
+                && p.cover.as_deref().is_some_and(usable_cover)
+            {
+                // Several sizes of the playlist's own art (e.g. Recap):
+                // show that art once, not a mosaic of it.
+                p.covers.clear();
+                continue;
+            }
             if distinct_cover_count(&p.covers) >= 2
                 && !p.covers.iter().any(|u| u.contains("/pl_c/") || u.contains("/s_p/"))
             {
@@ -2739,6 +2748,25 @@ fn thumb_dedupe_key(url: &str) -> String {
             || prefix.contains("google.com/image")
         {
             return prefix.to_string();
+        }
+    }
+    strip_size_suffix(base)
+}
+
+/// `.../YEARLY_REVIEW_2026_226x226.png` and `..._544x544.png` are one art
+/// at two sizes (YouTube lists both as the playlist's thumbnails).
+fn strip_size_suffix(base: &str) -> String {
+    let (stem, ext) = match base.rfind('.') {
+        Some(dot) if dot > base.rfind('/').unwrap_or(0) => (&base[..dot], &base[dot..]),
+        _ => (base, ""),
+    };
+    if let Some(us) = stem.rfind('_') {
+        let size = &stem[us + 1..];
+        if let Some((w, h)) = size.split_once('x') {
+            let num = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            if num(w) && num(h) {
+                return format!("{}{ext}", &stem[..us]);
+            }
         }
     }
     base.to_string()
@@ -3947,5 +3975,27 @@ mod gone_tests {
         assert!(gone_err("This video is private"));
         assert!(!gone_err("LOGIN_REQUIRED (Sign in to confirm your age)"));
         assert!(!gone_err("HTTP 403 Forbidden"));
+    }
+}
+
+#[cfg(test)]
+mod cover_key_tests {
+    use super::*;
+
+    #[test]
+    fn size_variants_of_one_art_are_one_cover() {
+        let a = "https://www.gstatic.com/music/listening_review/YEARLY_REVIEW_2026_226x226.png".to_string();
+        let b = "https://www.gstatic.com/music/listening_review/YEARLY_REVIEW_2026_544x544.png".to_string();
+        assert_eq!(thumb_dedupe_key(&a), thumb_dedupe_key(&b));
+        assert_eq!(distinct_cover_count(&[a, b]), 1);
+    }
+
+    #[test]
+    fn different_arts_stay_distinct() {
+        let a = "https://www.gstatic.com/music/listening_review/YEARLY_REVIEW_2025_V2_226x226.png";
+        let b = "https://www.gstatic.com/music/listening_review/YEARLY_REVIEW_2026_226x226.png";
+        assert_ne!(thumb_dedupe_key(a), thumb_dedupe_key(b));
+        // Not a size suffix: left alone.
+        assert_eq!(strip_size_suffix("https://x.com/a/cover_final.png"), "https://x.com/a/cover_final.png");
     }
 }
