@@ -70,7 +70,10 @@ jobs:
           TAG="${{ needs.version.outputs.tag }}"
           TITLE="Tarn v${{ needs.version.outputs.stamped }} (build ${{ needs.version.outputs.build }})"
           NOTES="$(cat <<'EOF'
-          Desktop packages for this build are attached below as each platform finishes building.
+          Packages for this build are attached below as each platform finishes building.
+
+          - Android: `*_android-arm64.apk` - allow installing from unknown sources, then open it.
+          - iPhone / iPad: `*_ios-unsigned.ipa` - not signed by Apple; install it with AltStore, SideStore or Sideloadly.
 
           Tarn is self-contained - you do not need to install ffmpeg, yt-dlp, or any other extra tools.
           EOF
@@ -540,8 +543,235 @@ jobs:
             ${{ steps.fragment.outputs.bundle_dir }}/macos/*.sig
             ${{ steps.fragment.outputs.bundle_dir }}/latest-fragment.json
 
+  # Android: release (optimised) APK for arm64 phones, signed with the same
+  # key every build so a new APK installs over the old one. Key: the
+  # ANDROID_KEYSTORE_* secrets if set, else one generated once and kept in the
+  # Actions cache. Never blocks the desktop release.
+  build-android:
+    needs: [version, create-draft]
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      VITE_TARN_BUILD: ${{ needs.version.outputs.build }}
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@7731365548f3f81c15d4c49c8f1d29101e02cdcf # v4.0.2
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable @ 2026-10
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-android
+          cache-on-failure: true
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libssl-dev pkg-config libdbus-1-dev libasound2-dev libclang-dev
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Version (versionCode = build number)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            c.bundle = c.bundle || {};
+            c.bundle.android = { ...(c.bundle.android || {}), versionCode: Number(process.argv[1]) };
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+          ' "${{ needs.version.outputs.build }}"
+
+      - name: Build APK
+        run: |
+          if [ -z "${NDK_HOME:-}" ]; then
+            export NDK_HOME="${ANDROID_NDK_HOME:-}"
+          fi
+          if [ -z "${NDK_HOME:-}" ] && [ -d "${ANDROID_SDK_ROOT:-}/ndk" ]; then
+            ver=$(ls -1 "$ANDROID_SDK_ROOT/ndk" | tail -1)
+            [ -n "$ver" ] && export NDK_HOME="$ANDROID_SDK_ROOT/ndk/$ver"
+          fi
+          echo "NDK_HOME=${NDK_HOME:-unset}"
+          # rquickjs-sys generates its bindings with libclang: point it at the NDK headers.
+          T="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          CL=$(ls -d "$T"/lib/clang/*/include | head -1)
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$T/sysroot -nostdinc -isystem $CL -isystem $T/sysroot/usr/include/aarch64-linux-android -isystem $T/sysroot/usr/include"
+          [ -d src-tauri/gen/android ] || pnpm exec tauri android init --ci
+          pnpm exec tauri android build --apk --target aarch64
+
+      # Used only when the ANDROID_KEYSTORE_* secrets aren't set.
+      - name: Signing key (cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.tarn-sideload.keystore
+          key: tarn-android-sideload-keystore-v1
+
+      - name: Sign APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          KS="$HOME/.tarn-sideload.keystore"
+          if [ -n "${KS_B64:-}" ]; then
+            echo "$KS_B64" | base64 -d > "$KS"
+            PASS="$KS_PASS"; ALIAS="${KS_ALIAS:-tarn}"
+          else
+            PASS=tarn-sideload; ALIAS=tarn
+            if [ ! -f "$KS" ]; then
+              echo "::notice::No ANDROID_KEYSTORE_BASE64 secret: generating a sideload key (kept in the Actions cache)."
+              keytool -genkeypair -v -keystore "$KS" -storepass "$PASS" -keypass "$PASS" -alias "$ALIAS" \
+                -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Tarn, O=rexsystems"
+            fi
+          fi
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          IN=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+          [ -n "$IN" ] || { echo "::error::no release APK found"; find src-tauri/gen/android/app/build/outputs -name '*.apk'; exit 1; }
+          echo "input: $IN"
+          mkdir -p apk-out
+          "$BT/zipalign" -p -f 4 "$IN" apk-out/aligned.apk
+          OUT="apk-out/Tarn_${{ needs.version.outputs.stamped }}_android-arm64.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --key-pass "pass:$PASS" --ks-key-alias "$ALIAS" --out "$OUT" apk-out/aligned.apk
+          "$BT/apksigner" verify --print-certs "$OUT" | head -3
+          rm apk-out/aligned.apk
+          ls -la apk-out
+
+      - name: Attach APK to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" apk-out/*.apk --clobber
+
+  # iPhone / iPad: unsigned IPA for AltStore / SideStore / Sideloadly (they
+  # sign it with the user's own Apple ID on install).
+  build-ios:
+    needs: [version, create-draft]
+    runs-on: macos-15
+    continue-on-error: true
+    env:
+      VITE_TARN_BUILD: ${{ needs.version.outputs.build }}
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable @ 2026-10
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-ios
+          cache-on-failure: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Version (CFBundleVersion = build number)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            c.bundle = c.bundle || {};
+            c.bundle.iOS = { ...(c.bundle.iOS || {}), bundleVersion: String(process.argv[1]) };
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+          ' "${{ needs.version.outputs.build }}"
+
+      - name: Build (unsigned)
+        run: |
+          pnpm exec tauri ios init --ci || pnpm exec tauri ios init
+          # `ios init` builds the icon set from icon.png (white corners); use our opaque ones.
+          SET=src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset
+          [ -d "$SET" ] || { echo "::error::AppIcon.appiconset not found"; exit 1; }
+          cp -f src-tauri/icons/ios/*.png "$SET"/
+          # Keep playing with the screen locked / app in the background.
+          PL=$(find src-tauri/gen/apple -maxdepth 2 -name Info.plist | head -1)
+          [ -n "$PL" ] || { echo "::error::generated Info.plist not found"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" "$PL" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" -c "Add :UIBackgroundModes:0 string audio" "$PL"
+          # Tauri shells out to `xcodebuild`; wrap it so every build is unsigned.
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/xcodebuild" <<'WRAP'
+          #!/bin/bash
+          for a in "$@"; do
+            if [ "$a" = "-exportArchive" ]; then exec /usr/bin/xcodebuild "$@"; fi
+          done
+          exec /usr/bin/xcodebuild "$@" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=
+          WRAP
+          chmod +x "$RUNNER_TEMP/bin/xcodebuild"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          # The export step needs signing and fails; the .app is built before it.
+          pnpm exec tauri ios build || echo "tauri ios build exited non-zero (export needs signing)"
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path '*/Build/Products/*iphoneos*' -name '*.app' -prune 2>/dev/null | head -1)
+          [ -n "$APP" ] || APP=$(find src-tauri/gen/apple ~/Library/Developer/Xcode/DerivedData -path '*iphoneos*' -name '*.app' -prune 2>/dev/null | head -1)
+          echo "app bundle: ${APP:-none}"
+          [ -n "$APP" ] || { echo "::error::no .app produced"; exit 1; }
+          plutil -extract UIBackgroundModes xml1 -o - "$APP/Info.plist" | grep -q "<string>audio</string>" \
+            || { echo "::error::UIBackgroundModes=audio missing from the built Info.plist"; exit 1; }
+          if [ "$(du -sk "$APP" | cut -f1)" -lt 1000 ]; then echo "::error::.app looks empty"; exit 1; fi
+          rm -rf ipa-out && mkdir -p ipa-out/Payload
+          cp -R "$APP" ipa-out/Payload/
+          (cd ipa-out && zip -qry "Tarn_${{ needs.version.outputs.stamped }}_ios-unsigned.ipa" Payload)
+          rm -rf ipa-out/Payload
+          ls -la ipa-out
+
+      - name: Attach IPA to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$RELEASE_TAG" ipa-out/*.ipa --clobber
+
+
   publish:
-    needs: [version, create-draft, build-windows, build-linux, build-macos]
+    needs: [version, create-draft, build-windows, build-linux, build-macos, build-android, build-ios]
+    # Phones are best effort: publish once desktop is done, whatever they did.
+    if: >-
+      ${{ !cancelled() && needs.build-windows.result == 'success'
+      && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' }}
     runs-on: ubuntu-24.04
 
     steps:

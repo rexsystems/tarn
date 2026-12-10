@@ -1,12 +1,10 @@
 name: Mobile
 
-# Best-effort Android / iOS builds. Failures do not block desktop releases.
-# Trigger manually, or after a GitHub Release is published.
+# Manual Android / iOS test builds (debug APK, unsigned IPA as artifacts).
+# Releases build their own APK + IPA in release.yml.
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
 
 concurrency:
   group: mobile-${{ github.ref }}
