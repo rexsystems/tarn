@@ -4,7 +4,7 @@
  * app. Android and iOS builds don't run this.
  *
  * `tauri build` bundles the `tarn` binary (renamed to the product name), so
- * the `tarn` bin is pointed at the GPUI entry point: installers, shortcuts,
+ * the `tarn` bin is pointed at the GPUI sources (moved out of src/bin): installers, shortcuts,
  * the installed file name and the updater stay exactly as they were. Build
  * with `--features native`.
  *
@@ -12,11 +12,12 @@
  *
  * Usage: node .github/use-gpui-desktop.mjs
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const cargoPath = path.resolve("src-tauri/Cargo.toml");
-let cargo = readFileSync(cargoPath, "utf8");
+// Windows checkouts may have CRLF line endings.
+let cargo = readFileSync(cargoPath, "utf8").replace(/\r\n/g, "\n");
 const tauriBin = '[[bin]]\nname = "tarn"\npath = "src/main.rs"\n';
 const gpuiBin = /\[\[bin\]\]\nname = "tarn-gpui"\npath = "src\/bin\/tarn-gpui\/main.rs"\nrequired-features = \["native"\]\n/;
 if (!cargo.includes(tauriBin) || !gpuiBin.test(cargo)) {
@@ -27,9 +28,13 @@ cargo = cargo
   .replace(gpuiBin, "")
   .replace(
     tauriBin,
-    '[[bin]]\nname = "tarn"\npath = "src/bin/tarn-gpui/main.rs"\nrequired-features = ["native"]\n',
+    '[[bin]]\nname = "tarn"\npath = "src/desktop/tarn-gpui/main.rs"\nrequired-features = ["native"]\n',
   );
 writeFileSync(cargoPath, cargo);
+// `tauri build` also bundles every target it finds under src/bin, so move
+// the sources out of there (same depth, so relative include paths hold).
+mkdirSync(path.resolve("src-tauri/src/desktop"), { recursive: true });
+renameSync(path.resolve("src-tauri/src/bin/tarn-gpui"), path.resolve("src-tauri/src/desktop/tarn-gpui"));
 
 const confPath = path.resolve("src-tauri/tauri.conf.json");
 const conf = JSON.parse(readFileSync(confPath, "utf8"));
