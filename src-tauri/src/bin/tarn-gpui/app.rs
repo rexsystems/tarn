@@ -501,6 +501,8 @@ pub struct Tarn {
     pub rows: std::collections::HashMap<String, ScrollHandle>,
     pub confirm_rm: Option<String>,
     pub lib_filter: Option<Entity<crate::widgets::FilterBar>>,
+    /// Downloads / History `.lib-filter` bar.
+    pub page_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub tables: std::collections::HashMap<String, crate::pages::tracktable::TableState>,
     pub win_h: f32,
     pub acct_menu: Option<(f32, f32, bool)>,
@@ -601,6 +603,7 @@ impl Tarn {
             rows: Default::default(),
             confirm_rm: None,
             lib_filter: None,
+            page_filter: None,
             tables: Default::default(),
             win_h: 820.,
             acct_menu: None,
@@ -650,6 +653,15 @@ impl Tarn {
         })
         .detach();
         me.lib_filter = Some(lf);
+        let pf = cx.new(|cx| crate::widgets::FilterBar::new(tr("Search downloads  (Ctrl+F)"), false, window, cx));
+        cx.subscribe(&pf, |this: &mut Self, _, ev: &crate::widgets::FilterEvent, cx| match ev {
+            crate::widgets::FilterEvent::Changed(q) => {
+                this.filter_q = q.clone();
+                cx.notify();
+            }
+        })
+        .detach();
+        me.page_filter = Some(pf);
         me._events = Some(me.listen_events(cx));
         me.start_popovers(cx);
         me.boot(cx);
@@ -1258,7 +1270,7 @@ impl Tarn {
         }
         if self.view != v {
             self.filter_q.clear();
-            if let Some(f) = self.lib_filter.clone() {
+            for f in [self.lib_filter.clone(), self.page_filter.clone()].into_iter().flatten() {
                 f.update(cx, |f, cx| f.clear(cx));
             }
             self.confirm_rm = None;

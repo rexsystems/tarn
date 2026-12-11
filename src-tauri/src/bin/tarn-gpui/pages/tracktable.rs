@@ -405,11 +405,23 @@ impl Tarn {
             }
             row = row.child(c);
         }
-        let mut dur = div().w(px(if o.sortable { 72. } else { 56. })).flex_none().px(px(10.)).flex().items_center().justify_end().text_color(t.text_3);
+        let dur_w = if o.sortable { 72. } else { 56. };
+        let dtxt = tr_.duration.filter(|d| *d > 0).map(fmt_dur).unwrap_or_default();
+        let mut dur = div().w(px(dur_w)).flex_none().px(px(10.)).flex().items_center().justify_end().text_color(t.text_3);
         if self.off.downloaded.contains(&tr_.id) {
-            dur = dur.child(div().mr(px(8.)).text_color(t.accent).child(icon("Download04Icon", 13.)).id(SharedString::from(format!("{}-dl{i}", o.id))).tooltip(ui::tooltip(tr("Downloaded"))));
+            let ic = div().mr(px(8.)).text_color(t.accent).child(icon("Download04Icon", 13.)).id(SharedString::from(format!("{}-dl{i}", o.id))).tooltip(ui::tooltip(tr("Downloaded")));
+            // tabular digits ~8.2px, colon ~3.8px at 14px
+            let tw: f32 = dtxt.chars().map(|c| if c == ':' { 3.8 } else { 8.2 }).sum();
+            if 13. + 8. + tw > dur_w - 20. {
+                // the cell is too narrow, so the inline icon and the time
+                // wrap onto two right-aligned lines, as in the webview
+                dur = dur.flex_col().items_end().justify_center().child(div().h(px(20.)).flex().items_center().child(ic)).child(div().h(px(20.)).flex().items_center().child(dtxt));
+            } else {
+                dur = dur.child(ic).child(dtxt);
+            }
+        } else {
+            dur = dur.child(dtxt);
         }
-        dur = dur.child(tr_.duration.filter(|d| *d > 0).map(fmt_dur).unwrap_or_default());
         row = row.child(dur);
         let (tk, more) = (tr_.clone(), o.on_more.clone().unwrap_or(o.on_ctx.clone()));
         let hb = t.bg_hover;

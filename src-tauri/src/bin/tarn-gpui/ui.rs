@@ -549,7 +549,8 @@ pub fn text_btn_ex(id: impl Into<gpui::ElementId>, ico: Option<&str>, label: imp
         b = b.child(icon(i, if sm { 16. } else { 18. }));
     }
     b = b.child(label.into());
-    b = if sm { b.h(px(32.)) } else { b.min_h(px(40.)) };
+    // `.btn.sm { height: 32px }` loses to `.btn { min-height: 40px }`.
+    b = b.min_h(px(40.));
     match style {
         BtnStyle::Primary => {
             let (fg, hbg, hfg) = if light { (crate::theme::hex(0xf7f5f2), crate::theme::hex(0x000000), gpui::white()) } else { (crate::theme::hex(0x141312), gpui::white(), crate::theme::hex(0x141312)) };
@@ -680,4 +681,165 @@ pub fn fam(size: f32) -> &'static str {
         }
     }
     best.1
+}
+
+/// Wrapped body text with CSS `letter-spacing` (the body's -0.01em): GPUI's
+/// own text has no tracking, which makes paragraphs wrap earlier than in
+/// WebKit. Shaped once as one line, then broken greedily at spaces.
+pub struct Para {
+    text: SharedString,
+    size: f32,
+    line_h: f32,
+    font: gpui::Font,
+    color: Hsla,
+    ls: f32,
+    center: bool,
+    style: gpui::StyleRefinement,
+}
+
+/// `para(text, 14, 20, 400, color)`: body text (letter-spacing -0.01em).
+pub fn para(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32, color: Hsla) -> Para {
+    Para {
+        text: text.into(),
+        size,
+        line_h,
+        font: gpui::Font { weight: fw(weight), features: features(), ..gpui::font(fam(size)) },
+        color,
+        ls: -0.01 * size,
+        center: false,
+        style: gpui::StyleRefinement::default(),
+    }
+}
+
+impl Para {
+    pub fn centered(mut self) -> Self {
+        self.center = true;
+        self
+    }
+}
+
+/// Glyph x per byte index (letter spacing applied) and the line breaks for
+/// `avail`: each line is (start byte, end byte, width).
+fn para_lines(text: &str, line: &gpui::ShapedLine, ls: f32, avail: Option<f32>) -> Vec<(usize, usize, f32)> {
+    // x(i): left edge of the char starting at byte i.
+    let n = text.len();
+    let mut xs = vec![f32::NAN; n + 1];
+    for r in line.runs.iter() {
+        for g in r.glyphs.iter() {
+            if g.index < n && xs[g.index].is_nan() {
+                xs[g.index] = f32::from(g.position.x);
+            }
+        }
+    }
+    xs[n] = f32::from(line.width);
+    let mut k = 0usize;
+    for (i, _) in text.char_indices() {
+        if xs[i].is_nan() {
+            xs[i] = if i == 0 { 0. } else { xs[..i].iter().rev().find(|v| !v.is_nan()).copied().unwrap_or(0.) };
+        }
+        xs[i] += ls * k as f32;
+        k += 1;
+    }
+    xs[n] += ls * k as f32;
+    let x = |i: usize| xs[i];
+    // word boundaries: (word start, word end)
+    let mut words = vec![];
+    let mut start = None;
+    for (i, c) in text.char_indices() {
+        if c == ' ' {
+            if let Some(s) = start.take() {
+                words.push((s, i));
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        words.push((s, n));
+    }
+    let mut out = vec![];
+    let mut i = 0;
+    while i < words.len() {
+        let a = words[i].0;
+        let mut j = i;
+        while j + 1 < words.len() {
+            let w = x(words[j + 1].1) - x(a);
+            if avail.map(|m| w > m + 0.01).unwrap_or(false) {
+                break;
+            }
+            j += 1;
+        }
+        let b = words[j].1;
+        out.push((a, b, x(b) - x(a)));
+        i = j + 1;
+    }
+    out
+}
+
+impl gpui::Styled for Para {
+    fn style(&mut self) -> &mut gpui::StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl gpui::Element for Para {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+    fn request_layout(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, window: &mut gpui::Window, _cx: &mut App) -> (gpui::LayoutId, ()) {
+        use gpui::Refineable as _;
+        let mut style = gpui::Style::default();
+        style.refine(&self.style);
+        let (text, font, size, ls, lh, color) = (self.text.clone(), self.font.clone(), self.size, self.ls, self.line_h, self.color);
+        let id = window.request_measured_layout(style, move |known, avail, window, _| {
+            let run = gpui::TextRun { len: text.len(), font: font.clone(), color, background_color: None, underline: None, strikethrough: None };
+            let line = window.text_system().shape_line(text.clone(), px(size), &[run], None);
+            let lim = match (known.width, avail.width) {
+                (Some(w), _) => Some(f32::from(w)),
+                (None, gpui::AvailableSpace::Definite(w)) => Some(f32::from(w)),
+                (None, gpui::AvailableSpace::MinContent) => Some(0.),
+                (None, gpui::AvailableSpace::MaxContent) => None,
+            };
+            let lines = para_lines(&text, &line, ls, lim);
+            let w = lines.iter().map(|l| l.2).fold(0f32, f32::max);
+            gpui::size(known.width.unwrap_or(px(w.ceil())), px(lh * lines.len().max(1) as f32))
+        });
+        (id, ())
+    }
+    fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut (), _: &mut gpui::Window, _: &mut App) {}
+    fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, b: gpui::Bounds<gpui::Pixels>, _: &mut (), _: &mut (), window: &mut gpui::Window, _: &mut App) {
+        let run = gpui::TextRun { len: self.text.len(), font: self.font.clone(), color: self.color, background_color: None, underline: None, strikethrough: None };
+        let line = window.text_system().shape_line(self.text.clone(), px(self.size), &[run], None);
+        let lines = para_lines(&self.text, &line, self.ls, Some(f32::from(b.size.width)));
+        let size = px(self.size);
+        let asc = line.ascent;
+        let pad = (px(self.line_h) - (line.ascent + line.descent)) / 2.;
+        // byte -> line index / x offset of that line's start
+        let mut starts: Vec<(usize, usize, f32, f32)> = vec![]; // (a, b, glyph x of a, dx)
+        for (a, e, w) in &lines {
+            let ga = line
+                .runs
+                .iter()
+                .flat_map(|r| r.glyphs.iter())
+                .find(|g| g.index >= *a)
+                .map(|g| f32::from(g.position.x))
+                .unwrap_or(0.);
+            let dx = if self.center { (f32::from(b.size.width) - w) / 2. } else { 0. };
+            starts.push((*a, *e, ga, dx));
+        }
+        for r in line.runs.iter() {
+            for g in r.glyphs.iter() {
+                let Some((li, (a, _, ga, dx))) = starts.iter().enumerate().find(|(_, s)| g.index >= s.0 && g.index < s.1) else { continue };
+                let k = self.text[*a..g.index.min(self.text.len())].chars().count() as f32;
+                let x = b.origin.x + px(dx + f32::from(g.position.x) - ga + self.ls * k);
+                let y = b.origin.y + pad + asc + px(self.line_h * li as f32);
+                let _ = window.paint_glyph(gpui::point(x, y), r.font_id, g.id, size, self.color);
+            }
+        }
+    }
 }

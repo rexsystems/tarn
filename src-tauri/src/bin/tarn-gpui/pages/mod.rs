@@ -1,5 +1,6 @@
 //! One module per `view.id` of App.svelte.
 
+pub mod downloads;
 pub mod home;
 pub mod library;
 pub mod shelf;
@@ -47,6 +48,8 @@ impl Tarn {
             View::Genre { title, .. } => self.render_genre(title, cx),
             View::Search => self.render_search(cx),
             View::Library => self.render_library(cx),
+            View::Downloads => self.render_downloads(cx),
+            View::History => self.render_history(cx),
             v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()
