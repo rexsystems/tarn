@@ -18,6 +18,7 @@ fn json<T: serde::Serialize>(v: T) -> Value {
 }
 
 /// Commands the server can run.
+#[allow(dead_code)]
 pub const COMMANDS: &[&str] = &["analysis_count", "auth_status", "bg_video", "bg_video_cache_clear", "bg_video_cache_size", "cache_stats", "clear_analysis", "clear_home_cache", "clear_listens", "cycle_repeat", "diag_note", "diagnostics", "export_cancel", "export_mp3", "export_reveal", "export_status", "extract_cookie_names", "get_album", "get_artist", "get_artist_cover", "get_charts", "get_explore", "get_genre", "get_history", "get_home", "get_home_cached", "get_library", "get_library_cached", "get_library_lite", "get_listens", "get_lyrics", "get_new_releases", "get_playlist", "get_playlist_head", "get_related", "get_settings", "get_state", "hotkey_errors", "jam_add", "jam_host", "jam_join", "jam_leave", "jam_status", "jam_take_invite", "library_save", "like_track", "net_state", "next", "offline_cancel", "offline_collection", "offline_download", "offline_pause", "offline_remove", "offline_remove_all", "offline_retry", "offline_status", "offline_tracks", "open_login", "output_devices", "pause", "play", "play_song_radio", "playlist_add", "playlist_add_all", "playlist_copy", "playlist_create", "playlist_create_with", "playlist_delete", "playlist_move", "playlist_privacy", "playlist_remove", "playlist_remove_duplicates", "playlist_remove_videos", "playlist_rename", "playlist_set_description", "playlist_set_privacy", "playlists_containing", "prefetch", "prev", "queue_add", "queue_clear_upcoming", "queue_move", "queue_remove", "remember_ui", "remote_start", "remote_status", "remote_stop", "resume", "save_session_now", "saved_session", "search_all", "search_suggestions", "search_tracks", "seek", "set_offline_mode", "set_repeat", "set_settings", "set_shuffle", "set_visualizer", "set_volume", "sign_out", "start_artist_radio", "start_radio", "subscribe_artist", "toggle", "track_beat", "track_bpms", "track_wave", "viz_frame"];
 
 pub async fn dispatch(app: AppS, host: Host, cmd: &str, args: Value) -> Result<Value, String> {
@@ -983,7 +984,7 @@ pub async fn dispatch(app: AppS, host: Host, cmd: &str, args: Value) -> Result<V
         }
         "save_session_now" => {
             let _ = args;
-            super::save_session_now(host.clone());
+            super::save_session_now(app.clone(), host.clone());
             Ok(Value::Null)
         }
         "get_listens" => {

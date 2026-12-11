@@ -6,7 +6,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(windows)]
 use tauri::AppHandle;
+
+use crate::host::Host;
 
 use crate::models::Track;
 use crate::player::NextChoice;
@@ -18,9 +21,10 @@ pub type WindowHandle = Option<usize>;
 /// Set once the MPRIS / SMTC session is registered. On Linux the desktop
 /// already routes media keys through it, so a second X11 key grab would only
 /// double-fire (and does nothing on Wayland).
+#[cfg(not(windows))]
 static MEDIA_SESSION_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: WindowHandle) {
+pub fn start(app: Arc<crate::App>, handle: Host, hwnd: WindowHandle) {
     let _ = &handle;
     // Windows: SystemMediaTransportControls must be created and attached on
     // a thread that pumps window messages - ideally the window's UI thread.
@@ -29,8 +33,13 @@ pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: WindowHandle) {
     #[cfg(windows)]
     {
         let app_w = app.clone();
-        let handle_w = handle.clone();
-        match start_smtc_ui(app_w, handle_w, hwnd) {
+        // The UI-thread attach needs Tauri's main-thread hook; the native
+        // app goes straight to the STA pump.
+        let ui = match &handle {
+            Host::Tauri(h) => start_smtc_ui(app_w, h.clone(), hwnd),
+            Host::Server(_) => Err("no Tauri UI thread".to_string()),
+        };
+        match ui {
             Ok(()) => eprintln!("media controls: SMTC attached on the UI thread"),
             Err(e) => {
                 eprintln!("media controls: UI-thread attach failed: {e}; trying STA pump");
@@ -173,6 +182,7 @@ pub(crate) fn dispatch(app: &Arc<crate::App>, ev: souvlaki::MediaControlEvent) {
     }
 }
 
+#[cfg(not(windows))]
 fn run_souvlaki(app: Arc<crate::App>, hwnd: WindowHandle) -> Result<(), String> {
     use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, PlatformConfig};
 
@@ -374,9 +384,9 @@ pub fn parse_accel(s: &str) -> Result<Option<global_hotkey::hotkey::HotKey>, Str
         .map_err(|e| e.to_string())
 }
 
-fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
+fn run_action(app: &Arc<crate::App>, handle: &Host, action: &str) {
     use souvlaki::MediaControlEvent as E;
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
     match action {
         "play_pause" => dispatch(app, E::Toggle),
         "next" => dispatch(app, E::Next),
@@ -396,6 +406,11 @@ fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
             let _ = handle.emit("hotkey", "like");
         }
         "show_window" => {
+            let Host::Tauri(handle) = handle else {
+                // The native window toggles itself.
+                let _ = handle.emit("hotkey", "show_window");
+                return;
+            };
             if let Some(w) = handle.get_webview_window("main") {
                 let shown = w.is_visible().unwrap_or(false)
                     && !w.is_minimized().unwrap_or(false)
@@ -415,7 +430,7 @@ fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
 
 fn run_global_hotkeys(
     app: Arc<crate::App>,
-    handle: AppHandle,
+    handle: Host,
     media_keys: bool,
 ) -> Result<(), String> {
     use global_hotkey::hotkey::{Code, HotKey, Modifiers};
@@ -710,76 +725,12 @@ fn run_windows_smtc(app: Arc<crate::App>, hwnd: WindowHandle) -> Result<(), Stri
 }
 
 #[cfg(windows)]
-fn smtc_update_loop(
-    app: Arc<crate::App>,
-    mut controls: souvlaki::MediaControls,
-    rx: std::sync::mpsc::Receiver<souvlaki::MediaControlEvent>,
-) {
-    use souvlaki::{MediaMetadata, MediaPlayback};
-    let mut last_id: Option<String> = None;
-    let mut last_playing: Option<bool> = None;
-    let mut last_pos_bucket: u64 = u64::MAX;
-    let mut last_meta: Option<(String, u64)> = None;
-    loop {
-        while let Ok(ev) = rx.try_recv() {
-            dispatch(&app, ev);
-        }
-        let snap = app.player.snapshot();
-        let playing = snap.playing;
-        let id = snap.track.as_ref().map(|t| t.id.clone());
-        let pos_bucket = (snap.position.max(0.0) * 2.0) as u64;
-        let changed = id != last_id || Some(playing) != last_playing || pos_bucket != last_pos_bucket;
-        if changed {
-            if let Some(t) = &snap.track {
-                let artists = t.artists.join(", ");
-                let dur = snap.duration;
-                let key = (t.id.clone(), dur.max(0.0).round() as u64);
-                if last_meta.as_ref() != Some(&key) {
-                    last_meta = Some(key);
-                    if let Err(e) = controls.set_metadata(MediaMetadata {
-                        title: Some(&t.title),
-                        artist: Some(&artists),
-                        album: t.album.as_deref(),
-                        duration: if dur > 0.0 {
-                            Some(Duration::from_secs_f64(dur))
-                        } else {
-                            None
-                        },
-                        cover_url: t.cover.as_deref(),
-                    }) {
-                        eprintln!("media controls: set_metadata: {e:?}");
-                    }
-                }
-                if id != last_id {
-                    maybe_notify(&app, t);
-                }
-            }
-            let progress = Some(souvlaki::MediaPosition(Duration::from_secs_f64(
-                snap.position.max(0.0),
-            )));
-            let status = if playing {
-                MediaPlayback::Playing { progress }
-            } else {
-                MediaPlayback::Paused { progress }
-            };
-            if let Err(e) = controls.set_playback(status) {
-                eprintln!("media controls: set_playback: {e:?}");
-            }
-            last_id = id;
-            last_playing = Some(playing);
-            last_pos_bucket = pos_bucket;
-        }
-        std::thread::sleep(Duration::from_millis(150));
-    }
-}
-
-#[cfg(windows)]
 fn smtc_update_loop_pumped(
     app: Arc<crate::App>,
     mut controls: souvlaki::MediaControls,
     rx: std::sync::mpsc::Receiver<souvlaki::MediaControlEvent>,
 ) {
-    // Same as smtc_update_loop, but drain the Win32 queue between ticks so
+    // Update SMTC from the player state, draining the Win32 queue between ticks so
     // ButtonPressed arrives on this STA thread.
     use souvlaki::{MediaMetadata, MediaPlayback};
     let mut last_id: Option<String> = None;

@@ -30,13 +30,35 @@ name = "tarn-server"
 path = "src/bin/tarn-server.rs"
 required-features = ["server"]
 
+# Native desktop app on GPUI (no webview): `cargo run --release --features native --bin tarn-gpui`.
+# Android and iOS keep the Tauri app.
+[[bin]]
+name = "tarn-gpui"
+path = "src/bin/tarn-gpui/main.rs"
+required-features = ["native"]
+
 [features]
 server = ["dep:axum", "dep:rust-embed"]
+native = ["dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+gpui = { version = "0.3", optional = true }
+# Background music video in the GPUI build: H.264 decoded in-process.
+openh264 = { version = "0.9", optional = true }
+semver = { version = "1", optional = true }
+minisign-verify = { version = "0.3", optional = true }
+base64 = { version = "0.22", optional = true }
+flate2 = { version = "1", optional = true }
+tar = { version = "0.4", optional = true }
+gpui_platform = { version = "0.3", optional = true, features = ["x11", "wayland"] }
+futures = { version = "0.3", optional = true }
+env_logger = { version = "0.11", optional = true }
+unicode-segmentation = { version = "1", optional = true }
+unicode-normalization = { version = "0.1", optional = true }
+chrono = { version = "0.4", optional = true, default-features = false, features = ["clock", "std"] }
 tauri = { version = "2", features = [] }
 axum = { version = "0.8", features = ["ws"], optional = true }
 rust-embed = { version = "8", features = ["mime-guess"], optional = true }
@@ -49,7 +71,7 @@ symphonia = { version = "0.5", default-features = false, features = ["aac", "iso
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 anyhow = "1"
 dirs = "6"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 parking_lot = "0.12"
 chacha20poly1305 = "0.10"
 rand = "0.8"
@@ -65,6 +87,8 @@ id3 = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["sync-secret-service"] }
+# Native app tray: appindicator needs a GTK loop of its own.
+gtk = { version = "0.18", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
@@ -107,6 +131,9 @@ tauri-plugin-process = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-deep-link = "2"
 tauri = { version = "2", features = ["tray-icon"] }
+# Native (GPUI) app: tray icon and the window handle for SMTC.
+tray-icon = { version = "0.25", default-features = false, optional = true }
+raw-window-handle = { version = "0.6", optional = true }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [profile.release]

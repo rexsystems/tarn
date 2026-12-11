@@ -19,6 +19,7 @@ use tauri::{ipc::Channel, AppHandle};
 /// reuse one progress handler for both install paths.
 #[derive(Clone, Serialize)]
 #[serde(tag = "event", content = "data")]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub enum UpdateEvent {
     #[serde(rename_all = "camelCase")]
     Started { content_length: Option<u64> },

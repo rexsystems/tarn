@@ -3,6 +3,11 @@ name: Release
 # Builds installable desktop apps and publishes GitHub Releases for downloads
 # + Tauri updater latest.json. Runs on main (and manual dispatch).
 #
+# Desktop (Windows, Linux, macOS) ships the native GPUI app: the `tarn` binary
+# is pointed at src/bin/tarn-gpui by .github/use-gpui-desktop.mjs and built
+# with `--features native`, so installers and the updater keep their names.
+# Android and iOS keep the Tauri app.
+#
 # Flow:
 #   1. Resolve version / tag
 #   2. Create a *draft* GitHub Release immediately
@@ -159,6 +164,10 @@ jobs:
         shell: bash
         run: node .github/stamp-release-version.mjs "${{ needs.version.outputs.build }}"
 
+      - name: Use the GPUI app for desktop
+        shell: bash
+        run: node .github/use-gpui-desktop.mjs
+
       # rquickjs-sys generates its bindings with bindgen on Windows ARM64,
       # which needs libclang.
       - name: libclang for bindgen (ARM64)
@@ -182,7 +191,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:ci --target ${{ matrix.rust_target }} --bundles nsis,msi
+        run: pnpm run build:ci --target ${{ matrix.rust_target }} --bundles nsis,msi --features native
 
       - name: Resolve bundle dir
         id: bundle
@@ -316,7 +325,18 @@ jobs:
             clang \
             libclang-dev \
             rpm \
-            libfuse2
+            libfuse2 \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libx11-xcb-dev \
+            libxcb-xkb-dev \
+            libwayland-dev \
+            wayland-protocols \
+            libvulkan-dev \
+            libegl-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            nasm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -333,11 +353,14 @@ jobs:
       - name: Stamp release version
         run: node .github/stamp-release-version.mjs "${{ needs.version.outputs.build }}"
 
+      - name: Use the GPUI app for desktop
+        run: node .github/use-gpui-desktop.mjs
+
       - name: Build Tarn (deb + rpm + AppImage)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:linux:ci
+        run: pnpm run build:linux:ci --features native
 
       - name: Sign Linux package updaters
         # createUpdaterArtifacts signs AppImage; rpm/deb need an explicit sign for
@@ -471,12 +494,15 @@ jobs:
       - name: Stamp release version
         run: node .github/stamp-release-version.mjs "${{ needs.version.outputs.build }}"
 
+      - name: Use the GPUI app for desktop
+        run: node .github/use-gpui-desktop.mjs
+
       - name: Build Tarn (macOS .app)
         env:
           CI: "true"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:macos:ci --target ${{ matrix.rust_target }}
+        run: pnpm run build:macos:ci --target ${{ matrix.rust_target }} --features native
 
       - name: Read version
         id: meta

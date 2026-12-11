@@ -19,10 +19,12 @@ mod stats;
 mod smart;
 pub mod host;
 pub mod netaudio;
-#[cfg(feature = "server")]
+#[cfg(any(feature = "server", feature = "native"))]
 mod server_api;
 #[cfg(feature = "server")]
 mod server_cookies;
+#[cfg(feature = "native")]
+pub mod native;
 #[cfg(feature = "server")]
 pub mod server;
 pub use host::{AppS, Bus, Host};
@@ -58,7 +60,12 @@ mod ios_bridge;
 #[cfg(mobile)]
 mod mpris {
     pub type WindowHandle = Option<usize>;
-    pub fn start(app: std::sync::Arc<crate::App>, handle: tauri::AppHandle, _: WindowHandle) {
+    pub fn start(app: std::sync::Arc<crate::App>, handle: crate::Host, _: WindowHandle) {
+        #[allow(unused_variables)]
+        let handle = match handle {
+            crate::Host::Tauri(h) => h,
+            crate::Host::Server(_) => return,
+        };
         // Android: the Kotlin foreground service polls this for its notification.
         #[cfg(target_os = "android")]
         {
@@ -76,7 +83,7 @@ mod mpris {
 mod discord {
     pub fn start(_: std::sync::Arc<crate::App>) {}
 }
-mod models;
+pub mod models;
 mod persist;
 mod win;
 pub mod player;
@@ -91,7 +98,7 @@ use models::{
 };
 use parking_lot::Mutex;
 use player::{NextChoice, Player};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::Manager;
 use ytm::Ytm;
 
 use crate::auth::SessionStore;
@@ -1568,10 +1575,10 @@ pub(crate) fn analyze_prefetched(ytm: &std::sync::Arc<Ytm>, player: &Player, id:
 #[cfg(desktop)]
 #[tauri::command]
 async fn remote_start(app: AppS, handle: Host) -> Result<remote::RemoteInfo, String> {
-    let Some(h) = handle.tauri().cloned() else {
+    if !handle.is_desktop() {
         return Err("The phone remote isn't needed in Tarn Server - open it in the browser".into());
-    };
-    let info = remote::start(app.inner().clone(), h).await;
+    }
+    let info = remote::start(app.inner().clone(), handle).await;
     if info.running {
         let mut s = app.settings.lock().clone();
         if !s.phone_remote {
@@ -2373,6 +2380,12 @@ async fn open_login(app: AppS, handle: Host) -> Result<(), String> {
     if is_mock() {
         return Ok(());
     }
+    #[cfg(desktop)]
+    if !matches!(handle, Host::Tauri(_)) && handle.is_desktop() {
+        // Native (GPUI) app: the same sign-in window, run by a small Tauri
+        // helper process (`--login-helper`) that hands the cookies back here.
+        return login_via_helper(app.inner().clone(), handle);
+    }
     let Some(handle) = handle.tauri().cloned() else {
         return Err("web-login".into());
     };
@@ -2386,6 +2399,152 @@ async fn open_login(app: AppS, handle: Host) -> Result<(), String> {
         })
     })
     .map_err(|e| e.to_string())
+}
+
+/// One sign-in helper at a time (the Tauri app focuses its open login window).
+#[cfg(desktop)]
+static LOGIN_HELPER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(desktop)]
+static LOGIN_CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+/// Closes an open sign-in window when the native app quits.
+#[cfg(desktop)]
+pub fn close_login_helper() {
+    if let Some(mut c) = LOGIN_CHILD.lock().take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+/// Runs `<this exe> --login-helper` and talks to it over its stdin/stdout:
+/// `HDR <cookie header>` → we apply it and answer `ok` / `err`;
+/// `EVT <json>` → an `auth` event to pass on. Cookie values are never logged.
+#[cfg(desktop)]
+fn login_via_helper(app: Arc<App>, handle: Host) -> Result<(), String> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::Ordering;
+
+    if LOGIN_HELPER.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => {
+            LOGIN_HELPER.store(false, Ordering::SeqCst);
+            return Err(e.to_string());
+        }
+    };
+    let mut child = match Command::new(exe)
+        .arg("--login-helper")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            LOGIN_HELPER.store(false, Ordering::SeqCst);
+            return Err(format!("login window: {e}"));
+        }
+    };
+    let (Some(mut to_helper), Some(from_helper)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        LOGIN_HELPER.store(false, Ordering::SeqCst);
+        return Err("login window: no pipe".into());
+    };
+    crate::diag::log("login: helper started");
+    *LOGIN_CHILD.lock() = Some(child);
+    std::thread::spawn(move || {
+        let mut told = false;
+        for line in BufReader::new(from_helper).lines() {
+            let Ok(line) = line else { break };
+            if let Some(header) = line.strip_prefix("HDR ") {
+                let res = tauri::async_runtime::block_on(apply_session(&app, header.to_string()));
+                let answer = match &res {
+                    Ok(()) => "ok\n".to_string(),
+                    Err(e) => format!("err {}\n", e.to_string().replace('\n', " ")),
+                };
+                if res.is_ok() {
+                    told = true;
+                    let _ = handle.emit("auth", serde_json::json!({ "signed_in": true }));
+                }
+                let _ = to_helper.write_all(answer.as_bytes());
+                let _ = to_helper.flush();
+            } else if let Some(evt) = line.strip_prefix("EVT ") {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(evt) {
+                    // The success event comes from us, after the apply.
+                    if v.get("signed_in").and_then(|b| b.as_bool()) != Some(true) {
+                        told = true;
+                        let _ = handle.emit("auth", v);
+                    }
+                }
+            }
+        }
+        if let Some(mut c) = LOGIN_CHILD.lock().take() {
+            let _ = c.wait();
+        }
+        if !told {
+            let _ = handle.emit(
+                "auth",
+                serde_json::json!({ "signed_in": false, "cancelled": true }),
+            );
+        }
+        crate::diag::log("login: helper closed");
+        LOGIN_HELPER.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// `tarn-gpui --login-helper`: only the sign-in window, as a small Tauri app.
+/// Sends the captured cookie header to the parent on stdout and waits for its
+/// verdict on stdin, so a session the parent rejects keeps the window open.
+#[cfg(desktop)]
+pub fn login_helper() {
+    use std::io::{BufRead, Write};
+    use tauri::Listener;
+
+    let stdin = Arc::new(Mutex::new(std::io::BufReader::new(std::io::stdin())));
+    let mut ctx = context();
+    ctx.config_mut().app.windows.clear();
+    ctx.config_mut().app.tray_icon = None;
+    let app = tauri::Builder::default()
+        .setup(move |app| {
+            app.listen("auth", |ev| {
+                let mut out = std::io::stdout().lock();
+                let _ = writeln!(out, "EVT {}", ev.payload());
+                let _ = out.flush();
+            });
+            let stdin = stdin.clone();
+            login::open_login(app.handle().clone(), move |header| {
+                let stdin = stdin.clone();
+                Box::pin(async move {
+                    {
+                        let mut out = std::io::stdout().lock();
+                        writeln!(out, "HDR {header}").map_err(|e| e.to_string())?;
+                        out.flush().map_err(|e| e.to_string())?;
+                    }
+                    let answer = tauri::async_runtime::spawn_blocking(move || {
+                        let mut line = String::new();
+                        let _ = stdin.lock().read_line(&mut line);
+                        line
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    match answer.trim() {
+                        "ok" => Ok(()),
+                        "" => Err("parent closed".to_string()),
+                        e => Err(e.trim_start_matches("err ").to_string()),
+                    }
+                })
+            })?;
+            Ok(())
+        })
+        .build(ctx);
+    match app {
+        Ok(app) => app.run(|_, _| {}),
+        Err(e) => eprintln!("login helper: {e}"),
+    }
 }
 
 async fn apply_session(app: &App, header: String) -> anyhow::Result<()> {
@@ -2750,9 +2909,10 @@ fn saved_session(app: AppS) -> Option<persist::SavedSession> {
 }
 
 #[tauri::command]
-fn save_session_now(handle: Host) {
-    if let Some(h) = handle.tauri() {
-        persist::save(h);
+fn save_session_now(app: AppS, handle: Host) {
+    match handle.tauri() {
+        Some(h) => persist::save(h),
+        None => persist::save_app(&app, None),
     }
 }
 
@@ -3099,13 +3259,14 @@ fn emit_loop(handle: Host, app: Arc<App>) {
                 let _ = h;
             }
             #[cfg(windows)]
-            if !handle.is_server() {
+            if handle.is_desktop() {
                 thumbbar::update(&st);
             }
             let _ = handle.emit("player", st);
             if last_save.elapsed() >= std::time::Duration::from_secs(3) {
-                if let Some(h) = handle.tauri() {
-                    persist::save(h);
+                match handle.tauri() {
+                    Some(h) => persist::save(h),
+                    None => persist::save_app(&app, None),
                 }
                 last_save = std::time::Instant::now();
             }
@@ -3291,6 +3452,11 @@ pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The bundled Tauri context (config + frontend assets), built once.
+fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     #[cfg(target_os = "android")]
     init_android_dirs();
@@ -3410,13 +3576,13 @@ pub fn run() {
             #[cfg(desktop)]
             if app.settings.lock().phone_remote {
                 let app2 = app.clone();
-                let h = handle.clone();
+                let h = Host::Tauri(handle.clone());
                 tauri::async_runtime::spawn(async move {
                     let _ = remote::start(app2, h).await;
                 });
             }
             let hwnd = main_hwnd(tauri_app);
-            mpris::start(app.clone(), handle.clone(), hwnd);
+            mpris::start(app.clone(), Host::Tauri(handle.clone()), hwnd);
             #[cfg(windows)]
             thumbbar::start(app.clone(), handle.clone(), hwnd);
             #[cfg(target_os = "macos")]
@@ -3537,7 +3703,7 @@ pub fn run() {
             saved_session,
             save_session_now,
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("tarn failed to start")
         .run(|handle, event| {
             use tauri::{RunEvent, WindowEvent};

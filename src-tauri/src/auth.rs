@@ -354,14 +354,6 @@ pub fn authorization_now(header: &str) -> Option<String> {
     authorization_for(header, ORIGIN, ts)
 }
 
-pub fn sapisidhash_now(sapisid: &str) -> String {
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    sapisidhash(sapisid, ORIGIN, ts)
-}
-
 
 /// Encrypted / keyring session store. Never logs cookie values.
 pub struct SessionStore {
