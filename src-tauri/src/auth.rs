@@ -7,14 +7,19 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, Result};
+#[cfg(not(target_os = "macos"))]
+use anyhow::Context;
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use rand::RngCore;
 use sha1::{Digest, Sha1};
 use zeroize::Zeroize;
 
+// Keyring entry; macOS uses only the encrypted file store (below).
+#[cfg(not(target_os = "macos"))]
 const SERVICE: &str = "app.tarn.desktop";
+#[cfg(not(target_os = "macos"))]
 const ACCOUNT: &str = "ytm-session";
 const ORIGIN: &str = "https://music.youtube.com";
 
