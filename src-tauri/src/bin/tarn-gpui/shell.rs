@@ -64,9 +64,13 @@ impl Tarn {
                 .child(icon(ic, 16.))
         };
         let mac = cfg!(target_os = "macos");
+        // The bordered title bar centres in 35px: WebKit snaps the half pixel
+        // down (field and buttons start 2px / 4px from the top), GPUI up.
+        let snap = !self.np_layer && !self.float_on(cx);
         let nav = div()
             .flex()
             .flex_none()
+            .when(snap, |d| d.pt(px(1.)))
             .items_center()
             .gap(px(2.))
             .pl(px(8.))
@@ -86,14 +90,13 @@ impl Tarn {
             .bottom_0()
             .left(px((vw - center_w) / 2.))
             .w(px(center_w))
-            // 35px above the bottom border: WebKit snaps the 1.5px offset down to 2.
-            .when(!self.np_layer && !float, |d| d.pt(px(1.)))
+            .when(snap, |d| d.pt(px(1.)))
             .flex()
             .items_center()
             .justify_center()
             .when_some(self.search.clone(), |d, s| d.child(div().w_full().flex().justify_center().occlude().child(s)));
 
-        let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(if mac { 10. } else { 2. }));
+        let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(if mac { 10. } else { 2. })).when(snap, |d| d.pt(px(1.)));
         if store::acct_top() {
             let on = self.acct_menu.is_some();
             let av: AnyElement = match self.auth.account.as_ref().and_then(|a| a.photo.clone()).filter(|_| self.auth.signed_in) {
