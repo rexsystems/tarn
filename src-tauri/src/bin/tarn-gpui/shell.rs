@@ -161,9 +161,8 @@ impl Tarn {
             .w_full()
             .flex()
             .items_center()
-            .bg(t.bg_side)
-            .border_b_1()
-            .border_color(t.line)
+            .when(!self.np_layer, |d| d.bg(t.bg_side).border_b_1().border_color(t.line))
+            .when(self.np_layer, |d| d.absolute().top_0().left_0().opacity(self.np_titlebar_alpha()))
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
                     window.zoom_window();
@@ -539,10 +538,14 @@ impl Tarn {
 
     pub fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let t = ui::theme(cx);
-        let titlebar = self.render_titlebar(window, cx);
-        let side = self.render_sidebar(window, cx);
-        let main = self.render_main(window, cx);
-        let player = self.render_player(window, cx);
+        let np = self.np_layer;
+        let opaque = self.np_opaque();
+        let titlebar = (!np || self.np_titlebar_alpha() > 0.001).then(|| self.render_titlebar(window, cx));
+        let side = (!np).then(|| self.render_sidebar(window, cx));
+        let main = (!opaque).then(|| self.render_main(window, cx));
+        let player = (!np).then(|| self.render_player(window, cx));
+        let np_el = np.then(|| self.render_np_view(window, cx));
+        let (tb_top, tb_over) = if np { (None, titlebar) } else { (titlebar, None) };
         let focus: FocusHandle = self.focus.clone();
         // A blurred field leaves nothing focused; the window's keys still
         // belong to the app (document.body in the webview).
@@ -571,15 +574,18 @@ impl Tarn {
             .font_family(ui::FONT).font_features(ui::features())
             .text_size(px(14.))
             .line_height(px(20.))
-            .child(titlebar)
+            .when(np, |d| d.child(div().flex_none().h(px(TITLEBAR))))
+            .children(tb_top)
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(side)
-                    .child(div().flex().flex_col().flex_1().min_w_0().child(main).child(player)),
+                    .children(side)
+                    .child(div().flex().flex_col().flex_1().min_w_0().children(main).children(player)),
             )
+            .children(np_el)
+            .children(tb_over)
             .children(self.render_overlays(window, cx))
             .into_any_element()
     }

@@ -20,6 +20,8 @@ mod keys;
 mod panel;
 mod menus;
 mod mini;
+mod np;
+mod lyx;
 mod pages;
 mod player;
 mod popovers;

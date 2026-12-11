@@ -251,6 +251,7 @@ impl Render for Slider {
         let h = match (look, has_wave) {
             (_, true) => 22.,
             (SliderLook::Seek, false) => 12.,
+            (SliderLook::NpSeek, false) => 18.,
             _ => 16.,
         };
         let track_h = match look {
@@ -267,12 +268,18 @@ impl Render for Slider {
             (black_a(0.14), black_a(0.24))
         } else if look == SliderLook::Seek {
             (white_a(0.12), white_a(0.38))
+        } else if look == SliderLook::NpSeek {
+            (white_a(0.16), white_a(0.38))
         } else {
             (white_a(0.18), white_a(0.38))
         };
         let [ar, ag, ab] = t.accent_rgb;
         let accent = rgba8(ar, ag, ab, 1.);
-        let track_r = if look == SliderLook::Seek { 0. } else { 2. };
+        let track_r = match look {
+            SliderLook::Seek => 0.,
+            SliderLook::NpSeek => 2.,
+            _ => 2.,
+        };
         let dragging = self.dragging;
         let disabled = self.disabled;
         let ent = cx.entity().downgrade();

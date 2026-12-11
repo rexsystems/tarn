@@ -516,6 +516,7 @@ pub struct Tarn {
     pub pop: crate::popovers::PopUi,
     pub dlg: crate::dialogs::DialogUi,
     pub pnl: crate::panel::PanelUi,
+    pub np: crate::np::NpUi,
     pub win_w: f32,
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
@@ -625,6 +626,7 @@ impl Tarn {
             pop: Tarn::init_popovers(cx),
             dlg: Tarn::init_dialogs(cx),
             pnl: Tarn::init_panel(cx),
+            np: Tarn::init_np(cx),
             win_w: 1240.,
             main_hover: false,
             shelf_tracks_mode: false,
@@ -2024,13 +2026,17 @@ impl Tarn {
         self.expanded = true;
         self.np_layer = true;
         self.np_show = true;
+        self.np_opened(cx);
         self.panel_track_changed(cx);
         cx.notify();
     }
 
     pub fn close_expanded(&mut self, cx: &mut Context<Self>) {
+        if !self.expanded {
+            return;
+        }
         self.expanded = false;
-        self.np_layer = false;
+        self.np_closed(cx);
         cx.notify();
     }
 
