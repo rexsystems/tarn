@@ -217,22 +217,43 @@ fn custom_dir() -> Option<PathBuf> {
     with(|s| s.path.parent().map(|p| p.join("custom-covers"))).flatten()
 }
 
+/// `<id>-<n>.jpg`: a new name per change so the image cache never shows the old one.
 pub fn custom_cover(id: &str) -> Option<PathBuf> {
-    let p = custom_dir()?.join(format!("{}.jpg", bare(id)));
-    p.exists().then_some(p)
+    let d = custom_dir()?;
+    let b = bare(id);
+    let mut best: Option<(u128, PathBuf)> = None;
+    for e in std::fs::read_dir(&d).ok()?.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some(stem) = name.strip_suffix(".jpg") else { continue };
+        let n = if stem == b {
+            0
+        } else if let Some(v) = stem.strip_prefix(b).and_then(|r| r.strip_prefix('-')).and_then(|v| v.parse::<u128>().ok()) {
+            v
+        } else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|(m, _)| n >= *m) {
+            best = Some((n, e.path()));
+        }
+    }
+    best.map(|(_, p)| p)
 }
 
 pub fn set_custom_cover(id: &str, jpeg: &[u8]) -> Option<PathBuf> {
+    clear_custom_cover(id);
     let d = custom_dir()?;
     std::fs::create_dir_all(&d).ok()?;
-    let p = d.join(format!("{}.jpg", bare(id)));
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(1);
+    let p = d.join(format!("{}-{n}.jpg", bare(id)));
     std::fs::write(&p, jpeg).ok()?;
     Some(p)
 }
 
 pub fn clear_custom_cover(id: &str) {
-    if let Some(d) = custom_dir() {
-        let _ = std::fs::remove_file(d.join(format!("{}.jpg", bare(id))));
+    while let Some(p) = custom_cover(id) {
+        if std::fs::remove_file(&p).is_err() {
+            break;
+        }
     }
 }
 

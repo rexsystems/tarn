@@ -6,7 +6,7 @@ use gpui::{deferred, div, prelude::*, px, AnyElement, Context, MouseButton, Pixe
 use tarn_lib::models::ShelfItem;
 
 use crate::actions::item_to_track;
-use crate::app::{CollMenu, CollTarget, CtxTarget, Tarn};
+use crate::app::{CollTarget, CtxTarget, Tarn};
 
 impl Tarn {
     pub fn context_item(&mut self, pos: Point<Pixels>, item: ShelfItem, cx: &mut Context<Self>) {
@@ -17,7 +17,7 @@ impl Tarn {
             return;
         }
         let track = (item.kind == "track" || item.kind == "video").then(|| item_to_track(&item));
-        self.ctx = Some(CtxTarget {
+        self.open_ctx(CtxTarget {
             x,
             y,
             track,
@@ -27,12 +27,11 @@ impl Tarn {
             item: Some(item),
             pl_index: None,
             queue_index: None,
-        });
-        cx.notify();
+        }, cx);
     }
 
     pub fn context_track(&mut self, pos: Point<Pixels>, t: tarn_lib::models::Track, cx: &mut Context<Self>) {
-        self.ctx = Some(CtxTarget {
+        self.open_ctx(CtxTarget {
             x: f32::from(pos.x),
             y: f32::from(pos.y),
             album_id: t.album_id.clone(),
@@ -42,13 +41,12 @@ impl Tarn {
             playlist_id: None,
             pl_index: None,
             queue_index: None,
-        });
-        cx.notify();
+        }, cx);
     }
 
     pub fn ctx_coll(&mut self, pos: Point<Pixels>, target: CollTarget, cx: &mut Context<Self>) {
-        self.coll_menu = Some(CollMenu { x: f32::from(pos.x), y: f32::from(pos.y), target });
-        cx.notify();
+        let entries = self.coll_entries(&target);
+        self.open_menu(f32::from(pos.x), f32::from(pos.y), entries, cx);
     }
 
     pub fn render_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {

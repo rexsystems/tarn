@@ -64,7 +64,7 @@ symphonia = { version = "0.5", default-features = false, features = ["aac", "iso
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 anyhow = "1"
 dirs = "6"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 parking_lot = "0.12"
 chacha20poly1305 = "0.10"
 rand = "0.8"

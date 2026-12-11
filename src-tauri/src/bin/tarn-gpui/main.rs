@@ -10,6 +10,7 @@ mod app;
 mod assets;
 mod bridge;
 mod covers;
+mod ctxmenu;
 mod desktop;
 mod dialogs;
 mod filter;

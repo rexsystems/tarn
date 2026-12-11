@@ -465,6 +465,7 @@ pub struct Tarn {
     pub search_tab: SearchTab,
     pub artist: Option<ArtistPage>,
     pub collection: Option<Collection>,
+    pub pl_privacy: Option<crate::ctxmenu::PlPrivacy>,
     pub genre: Option<GenrePage>,
     pub charts: Option<Home>,
     pub releases: Option<Home>,
@@ -542,7 +543,7 @@ pub struct Tarn {
     pub app_version: String,
     pub cache_used: u64,
     pub cache_max: u64,
-    playlist_seq: u64,
+    pub playlist_seq: u64,
     pub main_scroll: ScrollHandle,
     pub side_scroll: ScrollHandle,
     pub search: Option<Entity<crate::search::GlobalSearch>>,
@@ -571,6 +572,7 @@ impl Tarn {
             search_tab: SearchTab::Top,
             artist: None,
             collection: None,
+            pl_privacy: None,
             genre: None,
             charts: None,
             releases: None,
@@ -1967,7 +1969,9 @@ impl Tarn {
 
     // ---- misc ----------------------------------------------------------------------------
 
-    pub fn load_privacy(&mut self, _id: &str, _seq: u64, _cx: &mut Context<Self>) {}
+    pub fn load_privacy(&mut self, id: &str, seq: u64, cx: &mut Context<Self>) {
+        self.load_privacy_real(id, seq, cx);
+    }
 
     pub fn show_vol_hud(&mut self, v: f32, cx: &mut Context<Self>) {
         self.vol_hud = Some((v * 100.).round() as u32);
@@ -2000,6 +2004,11 @@ pub fn pl_cached(id: &str) -> Option<Collection> {
     }
     let all: serde_json::Map<String, Value> = store::get(PL_CACHE_KEY)?;
     all.get(&b).and_then(|v| serde_json::from_value(v.clone()).ok())
+}
+
+pub fn pl_forget(id: &str) {
+    let b = bare(id);
+    PL_MEM.with(|m| m.borrow_mut().remove(&b));
 }
 
 pub fn pl_remember(id: &str, c: &Collection) {

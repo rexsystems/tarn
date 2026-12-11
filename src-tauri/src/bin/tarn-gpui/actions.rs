@@ -35,6 +35,11 @@ pub fn mk_item(kind: &str, id: &str, cover: Option<String>) -> ShelfItem {
     }
 }
 
+/// App.svelte `mkItem(CollTarget)`.
+pub fn mk_item_full(kind: &str, id: &str, title: String, cover: Option<String>, subtitle: Option<String>) -> ShelfItem {
+    ShelfItem { title, subtitle, ..mk_item(kind, id, cover) }
+}
+
 fn with_cover_fallback(tracks: &[Track], fallback: Option<&str>) -> Vec<Track> {
     match fallback {
         None => tracks.to_vec(),

@@ -310,6 +310,11 @@ pub fn cover(o: CoverOpts, cx: &mut App) -> AnyElement {
     }
 }
 
+/// Custom covers changed on disk: repaint everything that shows one.
+pub fn bump_custom_covers(cx: &mut App) {
+    cx.refresh_windows();
+}
+
 /// Text block helpers (`.t-1` .. `.t-meta`).
 pub fn txt(size: f32, line: f32, weight: f32, color: Hsla) -> Div {
     div().text_size(px(size)).font_family(fam(size)).line_height(px(line)).font_weight(fw(weight)).text_color(color)
