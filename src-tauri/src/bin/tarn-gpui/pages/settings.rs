@@ -15,7 +15,6 @@ use gpui::{
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::smooth::SmoothScroll;
 use crate::app::{Tarn, ToastKind, View};
 use crate::i18n::{tr, trf};
 use crate::input::{InputEvent, TextInput};
@@ -884,7 +883,6 @@ impl Tarn {
         self.set.sec = id;
         let g = self.set.geo.borrow();
         if let Some(b) = g.secs.get(id) {
-            crate::smooth::stop("main");
             let vb = self.main_scroll.bounds();
             let off = -f32::from(self.main_scroll.offset().y);
             let max = f32::from(self.main_scroll.max_offset().y);
@@ -1058,7 +1056,6 @@ impl Tarn {
         let mut list = div()
             .id("dd-menu")
             .track_scroll(&d.scroll)
-            .smooth_scroll("dd", &d.scroll, cx.entity_id())
             .overflow_y_scroll()
             .max_h(px(max_h))
             .p(px(6.))

@@ -640,16 +640,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Version (versionCode = build number)
+      # The build number restarts at 1 for each new base version, but Android
+      # refuses to install a lower versionCode over a higher one, so the base
+      # leads: 0.2.0 build 34 = 2000034, 0.3.0 build 1 = 3000001.
+      - name: Version (versionCode = base * 10000 + build number)
         run: |
           node -e '
             const fs = require("fs");
             const p = "src-tauri/tauri.conf.json";
             const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            const [ma, mi, pa] = process.argv[1].split(".").map(Number);
+            const code = ((ma * 100 + mi) * 100 + pa) * 10000 + Number(process.argv[2]);
             c.bundle = c.bundle || {};
-            c.bundle.android = { ...(c.bundle.android || {}), versionCode: Number(process.argv[1]) };
+            c.bundle.android = { ...(c.bundle.android || {}), versionCode: code };
             fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
-          ' "${{ needs.version.outputs.build }}"
+            console.log("versionCode", code);
+          ' "${{ needs.version.outputs.base }}" "${{ needs.version.outputs.build }}"
 
       - name: Build APK
         run: |
@@ -849,7 +855,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          # Git tags avoid `+` (URL-unfriendly); app/manifest keep 0.2.0+1.
+          # Git tags avoid `+` (URL-unfriendly); app/manifest keep 0.3.0+1.
           echo "tag=${{ needs.version.outputs.tag }}" >> "$GITHUB_OUTPUT"
           echo "build=${{ needs.version.outputs.build }}" >> "$GITHUB_OUTPUT"
 

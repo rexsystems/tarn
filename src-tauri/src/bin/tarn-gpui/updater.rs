@@ -20,11 +20,12 @@ use crate::ui;
 pub const ENDPOINT: &str = "https://github.com/rexsystems/tarn/releases/latest/download/latest.json";
 pub const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUxQjk2QjZDRjE3M0U0MTQKUldRVTVIUHhiR3U1NFZRditOcUoyWHlob3F0cWwycmg4eGZPODlyOEtVSDk5UmRDRkl3M0x1bksK";
 
-/// The version this build reports to the updater. Release builds set
-/// `TARN_VERSION` (like tauri.conf.json's `version` in CI); without it the
-/// build counts as a development build and never offers updates.
+/// The version this build reports to the updater, or `None` for a development
+/// build (which never offers updates, like `tauri dev`). The release workflow
+/// stamps Cargo.toml with "<base>+<build>" and builds with `RELEASE_TAG` set, so
+/// a release build reports its stamped package version. `TARN_VERSION` overrides.
 pub fn current_version() -> Option<&'static str> {
-    option_env!("TARN_VERSION")
+    option_env!("TARN_VERSION").or(if option_env!("RELEASE_TAG").is_some_and(|t| !t.is_empty()) { Some(env!("CARGO_PKG_VERSION")) } else { None })
 }
 
 #[derive(Clone, Debug, Deserialize)]

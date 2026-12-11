@@ -9,7 +9,6 @@ use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, Context, Div, Entity
 use serde_json::json;
 use tarn_lib::models::{Lyrics, Related, Track};
 
-use crate::smooth::SmoothScroll;
 use crate::app::{Tarn, View};
 use crate::i18n::{tr, trf};
 use crate::input::{InputEvent, TextInput};
@@ -743,7 +742,6 @@ impl Tarn {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.pnl.scroll)
-            .smooth_scroll("panel", &self.pnl.scroll, cx.entity_id())
             .pt(px(12.))
             .px(px(12.))
             .pb(px(20.))

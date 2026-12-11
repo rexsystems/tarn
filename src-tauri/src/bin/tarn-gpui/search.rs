@@ -10,7 +10,6 @@ use gpui::{
 use serde_json::json;
 use tarn_lib::models::{ArtistCard, PlaylistCard, SearchResults, ShelfItem, Track};
 
-use crate::smooth::SmoothScroll;
 use crate::actions::item_to_track;
 use crate::app::Tarn;
 use crate::bridge::Bridge;
@@ -638,7 +637,7 @@ impl GlobalSearch {
                 .pb(px(5.))
                 .child(txt(11., 20., 600., t.text_3).child(SharedString::from(tr(s).to_uppercase())))
         };
-        let mut body = div().id("gs-body").flex().flex_col().p(px(6.)).overflow_y_scroll().track_scroll(&self.body_scroll).smooth_scroll("gs", &self.body_scroll, cx.entity_id());
+        let mut body = div().id("gs-body").flex().flex_col().p(px(6.)).overflow_y_scroll().track_scroll(&self.body_scroll);
         let vh = f32::from(window.viewport_size().height);
         let max_body = (vh * 0.58).min(480.);
         body = body.max_h(px(max_body));

@@ -14,7 +14,6 @@ use gpui::{
 use serde_json::json;
 use tarn_lib::models::Track;
 
-use crate::smooth::SmoothScroll;
 use crate::app::Tarn;
 use crate::covers::{CoverState, Covers};
 use crate::i18n::tr;
@@ -1111,7 +1110,6 @@ impl Tarn {
             .h_full()
             .overflow_y_scroll()
             .track_scroll(&self.np.ly_scroll)
-            .smooth_scroll("np-ly", &self.np.ly_scroll, cx.entity_id())
             .on_hover(cx.listener(|this, on: &bool, _, _| this.np.ly_hover = *on))
             .on_scroll(cx.listener(|this, _, _, _| this.np.ly_anim = None))
             .child(col)
@@ -1293,7 +1291,6 @@ impl Tarn {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&sc)
-                    .smooth_scroll("np-q", &sc, cx.entity_id())
                     .pt(px(4.))
                     .px(px(6.))
                     .pb(px(14.))

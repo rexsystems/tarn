@@ -22,7 +22,7 @@ docker logs tarn
 shows the address and the password, for example:
 
 ```
-  Tarn Server 0.2.0 is running
+  Tarn Server 0.3.0 is running
   Open:      http://192.168.1.20:8484
   Password:  7hKq2mWxP9aZ
 ```

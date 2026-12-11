@@ -21,7 +21,6 @@ mod i18n;
 mod input;
 mod keys;
 mod panel;
-mod smooth;
 mod menus;
 mod mini;
 mod np;
