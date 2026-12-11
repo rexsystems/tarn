@@ -490,6 +490,13 @@ pub struct Tarn {
     pub related_for: String,
     pub ctx: Option<CtxTarget>,
     pub coll_menu: Option<CollMenu>,
+    pub menu: Option<crate::menus::Menu>,
+    pub menu_kind: Option<&'static str>,
+    pub dialog: Option<crate::dialogs::Dialog>,
+    pub pui: crate::player::PlayerUi,
+    pub pop: crate::popovers::PopUi,
+    pub win_w: f32,
+    pub win_h: f32,
     pub acct_menu: Option<(f32, f32, bool)>,
     pub focus: gpui::FocusHandle,
     pub side_filter: Option<Entity<crate::widgets::FilterBar>>,
@@ -577,6 +584,13 @@ impl Tarn {
             related_for: String::new(),
             ctx: None,
             coll_menu: None,
+            menu: None,
+            menu_kind: None,
+            dialog: None,
+            pui: Tarn::init_player_ui(cx),
+            pop: Tarn::init_popovers(cx),
+            win_w: 1240.,
+            win_h: 820.,
             acct_menu: None,
             focus: cx.focus_handle(),
             side_filter: None,
@@ -612,6 +626,7 @@ impl Tarn {
         .detach();
         me.side_filter = Some(sf);
         me._events = Some(me.listen_events(cx));
+        me.start_popovers(cx);
         me.boot(cx);
         me
     }
@@ -1123,6 +1138,8 @@ impl Tarn {
         if track_changed {
             self.on_track_change(cx);
         }
+        self.saved_track_changed(cx);
+        self.sleep_check(cx);
     }
 
     /// Effects keyed on the current track (lyrics/related panels, waveform).

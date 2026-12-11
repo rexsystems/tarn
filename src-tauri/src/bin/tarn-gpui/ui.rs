@@ -486,3 +486,31 @@ pub fn tooltip(text: impl Into<SharedString>) -> impl Fn(&mut gpui::Window, &mut
     let text: SharedString = text.into();
     move |_w, cx| cx.new(|_| Tip(text.clone())).into()
 }
+
+thread_local! {
+    static ANCHORS: std::cell::RefCell<std::collections::HashMap<&'static str, Bounds<Pixels>>> = Default::default();
+}
+
+/// An invisible layer that remembers its parent's window bounds under `key`
+/// (`getBoundingClientRect()` for anchoring menus and popovers).
+pub fn anchor(key: &'static str) -> gpui::Canvas<()> {
+    canvas(
+        move |b, _, _| {
+            ANCHORS.with(|a| {
+                a.borrow_mut().insert(key, b);
+            })
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// Last bounds recorded by [`anchor`]: (left, top, right, bottom).
+pub fn anchor_rect(key: &'static str) -> Option<(f32, f32, f32, f32)> {
+    ANCHORS.with(|a| {
+        a.borrow().get(key).map(|b| {
+            (f32::from(b.left()), f32::from(b.top()), f32::from(b.right()), f32::from(b.bottom()))
+        })
+    })
+}
