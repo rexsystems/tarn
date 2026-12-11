@@ -176,6 +176,7 @@ impl Tarn {
                 .id(id)
                 .flex_grow(1.)
                 .flex_basis(px(180.))
+                .min_w(px(0.))
                 .flex()
                 .items_center()
                 .gap(px(14.))
@@ -191,7 +192,8 @@ impl Tarn {
                 .cursor_pointer()
                 .hover(move |s| s.bg(hov))
                 .child(ui::icon(ic, 24.))
-                .child(label)
+                // Wraps like the webview's text does when the tile is narrow.
+                .child(div().min_w(px(0.)).child(label))
         };
         d = d.child(
             div()

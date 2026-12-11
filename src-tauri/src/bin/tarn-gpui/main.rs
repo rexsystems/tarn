@@ -145,7 +145,10 @@ fn main() {
         return;
     }
     let bridge = bridge::Bridge::start().expect("backend");
-    gpui_platform::application().with_assets(assets::Assets).run(move |cx: &mut App| {
+    let app = gpui_platform::application().with_assets(assets::Assets);
+    // macOS: clicking the Dock icon brings the window back, like RunEvent::Reopen.
+    app.on_reopen(|cx| desktop::show_main(cx));
+    app.run(move |cx: &mut App| {
         // Hiding to the tray closes the main window; the app lives on.
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         load_fonts(cx);
