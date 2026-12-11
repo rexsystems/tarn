@@ -6,6 +6,7 @@ use gpui::{
 };
 use tarn_lib::models::PlaylistCard;
 
+use crate::smooth::SmoothScroll;
 use crate::app::{Tarn, View};
 use crate::i18n::tr;
 use crate::store;
@@ -329,7 +330,8 @@ impl Tarn {
                     .min_h_0()
                     .pr(px(2.))
                     .overflow_y_scroll()
-                    .track_scroll(&self.side_scroll);
+                    .track_scroll(&self.side_scroll)
+                    .smooth_scroll("side", &self.side_scroll, cx.entity_id());
                 let cur_pl = match &self.view {
                     View::Playlist { playlist_id } => Some(playlist_id.clone()),
                     _ => None,
@@ -540,6 +542,7 @@ impl Tarn {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.main_scroll)
+            .smooth_scroll("main", &self.main_scroll, cx.entity_id())
             .child(page);
         let t = ui::theme(cx);
         let float = self.float_on(cx);

@@ -5,10 +5,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, Context, Entity, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, SharedString, Window};
+use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, Context, Div, Entity, Hsla, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, SharedString, Window};
 use serde_json::json;
 use tarn_lib::models::{Lyrics, Related, Track};
 
+use crate::smooth::SmoothScroll;
 use crate::app::{Tarn, View};
 use crate::i18n::{tr, trf};
 use crate::input::{InputEvent, TextInput};
@@ -742,6 +743,7 @@ impl Tarn {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.pnl.scroll)
+            .smooth_scroll("panel", &self.pnl.scroll, cx.entity_id())
             .pt(px(12.))
             .px(px(12.))
             .pb(px(20.))
@@ -1024,6 +1026,56 @@ pub fn gap_dots(on: bool, gp: f64, c: Hsla) -> gpui::Div {
     row.opacity(if on { 1. } else { 0. })
 }
 
+/// One karaoke letter. `c` is its fill (0..1). The glow is a soft halo the size of the
+/// glyph (like CSS `text-shadow`), not a box the height of the line, and `pop` scales
+/// the letter about its centre without moving its neighbours (like `transform: scale()`).
+#[allow(clippy::too_many_arguments)]
+pub fn kchar(ch: char, c: f32, col: Hsla, size: f32, lh: f32, lift: f32, glow: Option<(f32, Hsla)>, pop: f32, under: Option<Hsla>) -> Div {
+    let s = ch.to_string();
+    let mut el = div().relative().flex_none().top(px((1. - c) * lift));
+    if let Some(u) = under {
+        // A text-shadow whose blur is 0 is a sharp copy of the letter under it; it
+        // shows through a see-through letter (the unsung part of the Now playing line).
+        el = el.child(div().absolute().top_0().left_0().text_color(u).child(s.clone()));
+    }
+    if let Some((r, gc)) = glow {
+        if r > 0.5 {
+            // text-shadow blur r is a gaussian of sigma r/2 around the strokes; a
+            // rounded blob over the glyph's ink with the same blur reads the same.
+            let gh = size * 0.62;
+            el = el.child(
+                div()
+                    .absolute()
+                    .left(px(size * 0.06))
+                    .right(px(size * 0.06))
+                    .top(px((lh - gh) / 2. + size * 0.04))
+                    .h(px(gh))
+                    .rounded(px(gh / 2.))
+                    .shadow(vec![ui::shadow(0., 0., r * 0.8, gc)]),
+            );
+        }
+    }
+    if pop > 1.001 {
+        // the layout copy keeps the width; the visible letter is drawn scaled on top
+        el = el.child(div().invisible().child(s.clone())).child(
+            div()
+                .absolute()
+                .left(px(-size))
+                .right(px(-size))
+                .top(px(-(lh * (pop - 1.)) / 2.))
+                .flex()
+                .justify_center()
+                .text_size(px(size * pop))
+                .line_height(px(lh * pop))
+                .text_color(col)
+                .child(s),
+        );
+    } else {
+        el = el.text_color(col).child(s);
+    }
+    el
+}
+
 /// The karaoke letter fill: each letter's colour (and lift) follows the line progress.
 pub fn karaoke(text: &str, p: f64, size: f32, lh: f32, weight: f32, t: &Theme, glow: bool) -> AnyElement {
     let text = text.trim();
@@ -1037,12 +1089,9 @@ pub fn karaoke(text: &str, p: f64, size: f32, lh: f32, weight: f32, t: &Theme, g
             let i = (off + ci) as f64;
             let c = ((p * (n + 5.) - i) / 5.).clamp(0., 1.) as f32;
             let col = mix(t.text, t.text_3, c);
-            let mut el = div().relative().top(px((1. - c) * 2.)).text_color(col).child(ch.to_string());
-            let g = c * (1. - c) * 56.;
-            if glow && g > 0.5 {
-                el = el.shadow(vec![ui::shadow(0., 0., g, t.accent_a(0.9 * 0.35))]);
-            }
-            word = word.child(el);
+            // text-shadow: 0 0 calc(c*(1-c)*56px) rgba(accent, 0.9)
+            let g = glow.then(|| (c * (1. - c) * 56., t.accent_a(0.9 * GLOW_INK)));
+            word = word.child(kchar(*ch, c, col, size, lh, 2., g, 1., None));
         }
         if wi + 1 < words.len() {
             word = word.child(div().child("\u{a0}"));
@@ -1050,8 +1099,12 @@ pub fn karaoke(text: &str, p: f64, size: f32, lh: f32, weight: f32, t: &Theme, g
         off += w.len() + 1;
         wrap = wrap.child(word);
     }
-    let _ = (size, lh, weight);
+    let _ = weight;
     wrap.into_any_element()
 }
+
+/// How much of a glyph's box its strokes cover: a blurred blob carries this share of
+/// the colour that a blurred text outline would.
+pub const GLOW_INK: f32 = 0.6;
 
 pub fn _assert(_: Related) {}

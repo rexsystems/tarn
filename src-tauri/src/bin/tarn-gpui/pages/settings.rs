@@ -15,6 +15,7 @@ use gpui::{
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::smooth::SmoothScroll;
 use crate::app::{Tarn, ToastKind, View};
 use crate::i18n::{tr, trf};
 use crate::input::{InputEvent, TextInput};
@@ -282,7 +283,10 @@ pub struct Geo {
 impl Geo {
     /// How far the page scrolled (down = negative) since the measurement.
     fn drift(&self, sh: &ScrollHandle) -> f32 {
-        f32::from(sh.offset().y) - self.at
+        // A wheel or touchpad delta is added to the offset before layout clamps it,
+        // so at render time it can run past the ends; the page won't move that far.
+        let max = f32::from(sh.max_offset().y).max(0.);
+        f32::from(sh.offset().y).clamp(-max, 0.) - self.at
     }
 }
 
@@ -880,6 +884,7 @@ impl Tarn {
         self.set.sec = id;
         let g = self.set.geo.borrow();
         if let Some(b) = g.secs.get(id) {
+            crate::smooth::stop("main");
             let vb = self.main_scroll.bounds();
             let off = -f32::from(self.main_scroll.offset().y);
             let max = f32::from(self.main_scroll.max_offset().y);
@@ -1053,6 +1058,7 @@ impl Tarn {
         let mut list = div()
             .id("dd-menu")
             .track_scroll(&d.scroll)
+            .smooth_scroll("dd", &d.scroll, cx.entity_id())
             .overflow_y_scroll()
             .max_h(px(max_h))
             .p(px(6.))

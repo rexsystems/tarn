@@ -14,6 +14,7 @@ use gpui::{
 use serde_json::json;
 use tarn_lib::models::Track;
 
+use crate::smooth::SmoothScroll;
 use crate::app::Tarn;
 use crate::covers::{CoverState, Covers};
 use crate::i18n::tr;
@@ -1024,7 +1025,7 @@ impl Tarn {
                     .text_color(c)
                     .when(center, |d| d.text_center());
                 if kara {
-                    base.child(karaoke_np(&text, st.progress, c, t, glow, center)).into_any_element()
+                    base.child(karaoke_np(&text, st.progress, c, t, glow, center, sz, lh)).into_any_element()
                 } else {
                     base.child(text.clone()).into_any_element()
                 }
@@ -1110,6 +1111,7 @@ impl Tarn {
             .h_full()
             .overflow_y_scroll()
             .track_scroll(&self.np.ly_scroll)
+            .smooth_scroll("np-ly", &self.np.ly_scroll, cx.entity_id())
             .on_hover(cx.listener(|this, on: &bool, _, _| this.np.ly_hover = *on))
             .on_scroll(cx.listener(|this, _, _, _| this.np.ly_anim = None))
             .child(col)
@@ -1291,6 +1293,7 @@ impl Tarn {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&sc)
+                    .smooth_scroll("np-q", &sc, cx.entity_id())
                     .pt(px(4.))
                     .px(px(6.))
                     .pb(px(14.))
@@ -1804,7 +1807,8 @@ pub fn np_cover(src: Option<&str>, vid: &str, disp: f32, radius: f32, cx: &mut g
 }
 
 /// `.np-lyrics .kc`: letters fill (white) and lift as the line is sung.
-pub fn karaoke_np(text: &str, p: f64, on: Hsla, t: &Theme, glow: bool, center: bool) -> AnyElement {
+#[allow(clippy::too_many_arguments)]
+pub fn karaoke_np(text: &str, p: f64, on: Hsla, t: &Theme, glow: bool, center: bool, size: f32, lh: f32) -> AnyElement {
     let text = text.trim();
     let words: Vec<Vec<char>> = text.split_whitespace().map(|w| w.chars().collect()).collect();
     let n = (words.iter().map(|w| w.len() + 1).sum::<usize>()).saturating_sub(1).max(1) as f64;
@@ -1816,12 +1820,14 @@ pub fn karaoke_np(text: &str, p: f64, on: Hsla, t: &Theme, glow: bool, center: b
         for (ci, ch) in w.iter().enumerate() {
             let i = (off + ci) as f64;
             let c = ((p * (n + 5.) - i) / 5.).clamp(0., 1.) as f32;
-            let mut el = div().relative().top(px((1. - c) * 3.)).text_color(mix(on, dim, c)).child(ch.to_string());
-            let g = c * (1. - c) * 88.;
-            if glow && g > 0.5 {
-                el = el.shadow(vec![ui::shadow(0., 0., g, t.accent_a(0.95 * 0.3))]);
-            }
-            word = word.child(el);
+            let b = c * (1. - c);
+            // text-shadow: 0 0 calc(c*(1-c)*88px) rgba(accent, 0.95); scale(1 + c*(1-c)*0.4)
+            let g = glow.then(|| (b * 88., t.accent_a(0.95 * crate::panel::GLOW_INK)));
+            // while the shadow's blur is small it is a near-sharp accent copy under the
+            // see-through letter (at c = 0 it is exactly that)
+            let ua = 0.95 * (1. - b * 88. / 10.).max(0.);
+            let under = (glow && ua > 0.02).then(|| t.accent_a(ua));
+            word = word.child(crate::panel::kchar(*ch, c, mix(on, dim, c), size, lh, 3., g, 1. + b * 0.4, under));
         }
         if wi + 1 < words.len() {
             word = word.child(div().child("\u{a0}"));
