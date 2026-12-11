@@ -610,6 +610,9 @@ impl GlobalSearch {
         let a = t.bg_active;
         div()
             .id(id)
+            // The scrolling body must not squeeze rows below their content
+            // (CSS: min-height auto), e.g. the 92px top result.
+            .flex_none()
             .flex()
             .items_center()
             .gap(px(12.))
@@ -632,7 +635,7 @@ impl GlobalSearch {
                 .px(px(12.))
                 .pt(px(10.))
                 .pb(px(5.))
-                .child(txt(11., 14., 600., t.text_3).child(SharedString::from(tr(s).to_uppercase())))
+                .child(txt(11., 20., 600., t.text_3).child(SharedString::from(tr(s).to_uppercase())))
         };
         let mut body = div().id("gs-body").flex().flex_col().p(px(6.)).overflow_y_scroll().track_scroll(&self.body_scroll);
         let vh = f32::from(window.viewport_size().height);

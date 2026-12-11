@@ -86,6 +86,8 @@ impl Tarn {
             .bottom_0()
             .left(px((vw - center_w) / 2.))
             .w(px(center_w))
+            // 35px above the bottom border: WebKit snaps the 1.5px offset down to 2.
+            .when(!self.np_layer && !float, |d| d.pt(px(1.)))
             .flex()
             .items_center()
             .justify_center()
