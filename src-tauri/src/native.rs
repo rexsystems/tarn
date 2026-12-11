@@ -79,3 +79,8 @@ pub fn offline_cover(url: &str) -> Option<std::path::PathBuf> {
 }
 
 pub use crate::models;
+
+/// Folder of the background-video cache (`bg_video` answers name a file in it).
+pub fn bg_video_dir() -> std::path::PathBuf {
+    crate::bgvideo::dir()
+}

@@ -192,6 +192,7 @@ pub struct NpUi {
     q_tw: Tw,
     /// Full-stage lyric styles.
     pub lyx: crate::lyx::LyxUi,
+    pub bgv: crate::bgv::BgvUi,
 }
 
 impl Tarn {
@@ -303,6 +304,7 @@ impl Tarn {
             ll_pick: None,
             q_tw: Tw::new(false),
             lyx: Default::default(),
+            bgv: Default::default(),
         }
     }
 
@@ -340,6 +342,7 @@ impl Tarn {
                     this.np_show = true;
                     this.np.idle = Tw::new(false);
                     this.np_viz_set(false, cx);
+                    this.bgv_sync(cx);
                     cx.notify();
                 }
             });
@@ -536,6 +539,9 @@ impl Tarn {
             .size_0(),
         );
 
+        self.bgv_sync(cx);
+        // Video showing: the backdrop and the veil step aside (.7s ease).
+        let vk = self.np.bgv.fade.k_by(700., ease_css);
         if let Some(track) = self.player.track.clone() {
             // ---- blurred backdrop (.np-bg: 144% box, blur 56px, saturate 1.08, opacity .48) ----
             if let Some(src) = self.now_cover() {
@@ -549,13 +555,17 @@ impl Tarn {
                             .left(px(w / 2. - full / 2.))
                             .top(px(h / 2. - full / 2.))
                             .size(px(full))
-                            .opacity(0.48)
+                            .opacity(0.48 * (1. - vk))
                             .child(img(p.to_path_buf()).size_full().object_fit(ObjectFit::Fill)),
                     );
                 }
             }
+            // ---- music video (BgVideo) ----
+            if let Some(v) = self.render_bgv(h, window) {
+                root = root.child(v);
+            }
             // ---- shade ----
-            root = root.child(div().absolute().inset_0().bg(rgba8(12, 11, 10, 0.46)).opacity(ent(0., 500.)));
+            root = root.child(div().absolute().inset_0().bg(rgba8(12, 11, 10, 0.46)).opacity(ent(0., 500.) * (1. - vk)));
             // ---- visualizer ----
             if viz_wanted {
                 self.np_viz_tick(window, cx);
@@ -671,7 +681,25 @@ impl Tarn {
                     animating = true;
                 }
             } else {
-                let main = self.np_main(&track, &l, ik, ent(0., 580.), ent(50., 580.), ly_on, lyrics_mode, &t, window, cx);
+                // Video showing, no lyrics, wide window: the cover shrinks and
+                // slides left so the video is not hidden behind it.
+                let aside = !ly_on && w > 820. && self.np.bgv.shown();
+                self.np.bgv.aside.set(aside, 600.);
+                let mk = self.np.bgv.aside.k(600.);
+                if self.np.bgv.aside.running(600.) {
+                    animating = true;
+                }
+                let mut l2 = l.clone();
+                if !ly_on && w > 820. {
+                    l2.art = lerp(l.art, (0.28 * vmin).min(240.), mk);
+                    l2.art_r = lerp(l.art_r, 18., mk);
+                    if aside {
+                        // max-width: none -> min(280px, 30vw) does not interpolate.
+                        l2.meta_maxw = l.meta_maxw.min((0.3 * w).min(280.));
+                    }
+                }
+                let main = self.np_main(&track, &l2, ik, ent(0., 580.), ent(50., 580.), ly_on, lyrics_mode, &t, window, cx);
+                let main = div().relative().left(px(-0.27 * w * mk)).child(main);
                 if ly_on {
                     inner = inner.items_stretch().child(div().flex().flex_none().items_center().child(main));
                     inner = inner.child(self.np_lyrics(&l, h, &t, window, cx));
@@ -1673,6 +1701,7 @@ impl Tarn {
 }
 
 /// Numbers for one `.np-in` state, eased between the visible and idle ends.
+#[derive(Clone)]
 pub struct NpLayout {
     /// top, bottom, left, right
     pub pad: (f32, f32, f32, f32),

@@ -21,6 +21,8 @@ mod panel;
 mod menus;
 mod mini;
 mod np;
+mod bgv;
+mod mp4d;
 mod lyx;
 mod llook;
 mod pages;
