@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnimationExt, canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, quad, svg,
     AnyElement, App, Bounds, Corners, Div, ElementId, FontWeight, Hsla, ObjectFit, Pixels,
-    SharedString, Stateful, Svg, Transformation,
+    SharedString, Stateful, Transformation,
 };
 
 use crate::assets;
@@ -25,16 +25,53 @@ pub fn theme(cx: &App) -> Theme {
 }
 
 /// `<Hi icon size>`: a Hugeicons stroke icon tinted by the text color.
-pub fn icon(name: &str, size: f32) -> Svg {
-    svg().path(assets::icon_path(name, size)).size(px(size)).flex_none()
+pub fn icon(name: &str, size: f32) -> Icon {
+    Icon { path: assets::icon_path(name, size), size, color: None, rot: None }
 }
 
-pub fn icon_sw(name: &str, size: f32, stroke: f32) -> Svg {
-    svg().path(assets::icon_path_stroke(name, size, stroke)).size(px(size)).flex_none()
+pub fn icon_sw(name: &str, size: f32, stroke: f32) -> Icon {
+    Icon { path: assets::icon_path_stroke(name, size, stroke), size, color: None, rot: None }
 }
 
-pub fn icon_c(name: &str, size: f32, color: Hsla) -> Svg {
+pub fn svg_icon(path: impl Into<SharedString>, size: f32) -> Icon {
+    Icon { path: path.into(), size, color: None, rot: None }
+}
+
+pub fn icon_c(name: &str, size: f32, color: Hsla) -> Icon {
     icon(name, size).text_color(color)
+}
+
+/// An SVG icon that, like CSS `currentColor`, takes the parent's text color
+/// unless one is set.
+#[derive(IntoElement)]
+pub struct Icon {
+    path: SharedString,
+    size: f32,
+    color: Option<Hsla>,
+    rot: Option<f32>,
+}
+
+impl Icon {
+    pub fn text_color(mut self, c: Hsla) -> Self {
+        self.color = Some(c);
+        self
+    }
+    /// Rotation in turns (0..1).
+    pub fn rotate(mut self, turns: f32) -> Self {
+        self.rot = Some(turns);
+        self
+    }
+}
+
+impl RenderOnce for Icon {
+    fn render(self, window: &mut gpui::Window, _cx: &mut App) -> impl IntoElement {
+        let c = self.color.unwrap_or_else(|| window.text_style().color);
+        let mut s = svg().path(self.path).size(px(self.size)).flex_none().text_color(c);
+        if let Some(r) = self.rot {
+            s = s.with_transformation(Transformation::rotate(gpui::percentage(r)));
+        }
+        s
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -420,4 +457,32 @@ pub fn playlist_cover(id: &str, name: &str, src: Option<&str>, covers: &[String]
     }
     let s = src.filter(|c| !c.contains("playlist-empty-state")).map(String::from).or(tiles.first().cloned());
     cover_box(s.as_deref(), size, size, radius, cx)
+}
+
+
+/// Native-looking tooltip for `title="…"`.
+pub struct Tip(SharedString);
+
+impl Render for Tip {
+    fn render(&mut self, _w: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let t = theme(cx);
+        div()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(6.))
+            .bg(crate::theme::mix(t.bg_elev, crate::theme::hex(0x000000), 0.92))
+            .border_1()
+            .border_color(t.line)
+            .shadow(vec![shadow(0., 4., 14., crate::theme::black_a(0.3))])
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .font_family(FONT)
+            .text_color(t.text)
+            .child(self.0.clone())
+    }
+}
+
+pub fn tooltip(text: impl Into<SharedString>) -> impl Fn(&mut gpui::Window, &mut App) -> gpui::AnyView + 'static {
+    let text: SharedString = text.into();
+    move |_w, cx| cx.new(|_| Tip(text.clone())).into()
 }

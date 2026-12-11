@@ -551,7 +551,7 @@ impl Render for GlobalSearch {
                 .rounded(px(5.))
                 .border_1()
                 .border_color(t.line)
-                .bg(with_alpha(t.bg_active, 0.7))
+                .bg(crate::theme::fade(t.bg_active, 0.7))
                 .text_size(px(11.))
                 .font_weight(ui::fw(560.))
                 .line_height(px(11.))

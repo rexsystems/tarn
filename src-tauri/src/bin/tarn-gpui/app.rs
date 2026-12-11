@@ -492,7 +492,7 @@ pub struct Tarn {
     pub coll_menu: Option<CollMenu>,
     pub acct_menu: Option<(f32, f32, bool)>,
     pub focus: gpui::FocusHandle,
-    pub side_filter: Option<Entity<crate::input::TextInput>>,
+    pub side_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub off: Off,
     pub toasts: Vec<Toast>,
     toast_seq: u64,
@@ -602,6 +602,15 @@ impl Tarn {
         };
         let weak = cx.entity().downgrade();
         me.search = Some(cx.new(|cx| crate::search::GlobalSearch::new(weak, window, cx)));
+        let sf = cx.new(|cx| crate::widgets::FilterBar::new(tr("Filter playlists"), true, window, cx));
+        cx.subscribe(&sf, |this: &mut Self, _, ev: &crate::widgets::FilterEvent, cx| match ev {
+            crate::widgets::FilterEvent::Changed(q) => {
+                this.side_q = q.clone();
+                cx.notify();
+            }
+        })
+        .detach();
+        me.side_filter = Some(sf);
         me._events = Some(me.listen_events(cx));
         me.boot(cx);
         me

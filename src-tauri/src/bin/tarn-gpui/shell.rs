@@ -138,7 +138,7 @@ impl Tarn {
                 .text_color(if close { t.text } else { t.text_2 })
                 .hover(move |s| s.bg(h).text_color(tx))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(gpui::svg().path(path).size(px(12.)))
+                .child(crate::ui::svg_icon(path, 12.))
         };
         let btns = div()
             .flex()
@@ -298,7 +298,7 @@ impl Tarn {
         } else {
             let pls = self.side_playlists();
             if self.auth.signed_in && (!pls.is_empty() || !self.side_q.is_empty() || (!self.off.offline && lib_pls > 0)) {
-                let mut head = label();
+                let mut head = div().flex().flex_col().child(label());
                 if lib_pls > 7 {
                     if let Some(f) = self.side_filter.clone() {
                         head = head.child(f);

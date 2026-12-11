@@ -158,6 +158,10 @@ impl TextInput {
         window.focus(&self.focus_handle, cx);
     }
 
+    pub fn handle(&self) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+
     pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();
         self.selection_reversed = false;

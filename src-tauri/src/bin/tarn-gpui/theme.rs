@@ -249,3 +249,8 @@ impl gpui::Global for Theme {}
 pub fn rgba_u32(c: u32) -> Hsla {
     rgba(c).into()
 }
+
+/// `color-mix(in srgb, c k%, transparent)`: scales the alpha.
+pub fn fade(c: Hsla, k: f32) -> Hsla {
+    Hsla { a: c.a * k, ..c }
+}
