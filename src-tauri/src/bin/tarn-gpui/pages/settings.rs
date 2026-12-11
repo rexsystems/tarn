@@ -1484,7 +1484,7 @@ impl Tarn {
             if nav_on {
                 let bg = t.bg;
                 wrap = wrap
-                    .child(div().relative().h(px(58.)).mb(px(18.)).child(slot_probe))
+                    .child(div().relative().h(px(58.)).mb(px(25.)).child(slot_probe))
                     .child(body)
                     .child(
                         div()
@@ -1531,7 +1531,7 @@ impl Tarn {
     fn row(&self, tiny: bool, label: Div, ctl: impl IntoElement) -> Div {
         let r = div().flex().min_h(px(56.)).py(px(14.)).gap(px(20.));
         let r = if tiny { r.flex_col().items_start().gap(px(10.)) } else { r.flex_row().items_center() };
-        r.child(label.flex_1().min_w_0()).child(div().flex_none().when(tiny, |d| d.w_full()).flex().justify_end().child(ctl))
+        r.child(label.flex_1().min_w_0().when(tiny, |d| d.w_full())).child(div().flex_none().when(tiny, |d| d.w_full()).flex().justify_end().child(ctl))
     }
 
     fn tog(&self, id: &'static str, on: bool, disabled: bool, f: impl Fn(&mut Tarn, bool, &mut Context<Tarn>) + 'static, cx: &mut Context<Self>) -> AnyElement {
