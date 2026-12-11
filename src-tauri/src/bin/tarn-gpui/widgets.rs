@@ -17,6 +17,10 @@ pub struct FilterBar {
     pub input: Entity<TextInput>,
     pub compact: bool,
     pub count: String,
+    /// Library header: the input keeps its intrinsic width (the `.lib-tools
+    /// .fb` override in app.css is a dead `:global()` rule), so the bar is
+    /// content sized.
+    pub lib: bool,
     value: String,
     _sub: gpui::Subscription,
 }
@@ -43,7 +47,7 @@ impl FilterBar {
             }
             _ => {}
         });
-        Self { input, compact, count: String::new(), value: String::new(), _sub: sub }
+        Self { input, compact, lib: false, count: String::new(), value: String::new(), _sub: sub }
     }
 
     pub fn value(&self) -> &str {
@@ -131,7 +135,7 @@ impl Render for FilterBar {
                 window.focus(&h, cx);
             })
             .child(div().flex().flex_none().child(icon("Search01Icon", if compact { 15. } else { 17. })))
-            .child(div().flex_1().min_w_0().child(self.input.clone()));
+            .child(if self.lib { div().flex_none().w(px(185.)) } else { div().flex_1().min_w_0() }.child(self.input.clone()));
         if !self.value.is_empty() {
             if !self.count.is_empty() {
                 root = root.child(ui::txt(12., 16., 400., t.text_2).whitespace_nowrap().child(self.count.clone()));

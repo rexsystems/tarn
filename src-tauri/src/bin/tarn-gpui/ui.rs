@@ -546,7 +546,7 @@ pub fn text_btn_ex(id: impl Into<gpui::ElementId>, ico: Option<&str>, label: imp
         .whitespace_nowrap()
         .cursor_pointer();
     if let Some(i) = ico {
-        b = b.child(icon(i, 18.));
+        b = b.child(icon(i, if sm { 16. } else { 18. }));
     }
     b = b.child(label.into());
     b = if sm { b.h(px(32.)) } else { b.min_h(px(40.)) };

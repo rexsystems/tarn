@@ -476,3 +476,21 @@ impl Tarn {
             .into_any_element()
     }
 }
+
+impl Tarn {
+    /// LibShelf.svelte: a titled carousel of cards with prev/next arrows.
+    pub fn lib_shelf(&mut self, key: &str, title: String, cards: Vec<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+        let h = self.row_handle(key);
+        let head = self.shelf_head(key, None, title, Some(h.clone()), cx);
+        let row = div()
+            .id(SharedString::from(format!("{key}-row")))
+            .flex()
+            .gap(px(12.))
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&h)
+            .child(overflow_watch(key.to_string(), h.clone(), cx.entity().downgrade()))
+            .children(cards);
+        div().mb(px(32.)).child(head).child(row).into_any_element()
+    }
+}

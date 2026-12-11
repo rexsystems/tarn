@@ -499,6 +499,8 @@ pub struct Tarn {
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
     pub rows: std::collections::HashMap<String, ScrollHandle>,
+    pub confirm_rm: Option<String>,
+    pub lib_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub tables: std::collections::HashMap<String, crate::pages::tracktable::TableState>,
     pub win_h: f32,
     pub acct_menu: Option<(f32, f32, bool)>,
@@ -597,6 +599,8 @@ impl Tarn {
             main_hover: false,
             shelf_tracks_mode: false,
             rows: Default::default(),
+            confirm_rm: None,
+            lib_filter: None,
             tables: Default::default(),
             win_h: 820.,
             acct_menu: None,
@@ -633,6 +637,19 @@ impl Tarn {
         })
         .detach();
         me.side_filter = Some(sf);
+        let lf = cx.new(|cx| {
+            let mut f = crate::widgets::FilterBar::new(tr("Search your library  (Ctrl+F)"), false, window, cx);
+            f.lib = true;
+            f
+        });
+        cx.subscribe(&lf, |this: &mut Self, _, ev: &crate::widgets::FilterEvent, cx| match ev {
+            crate::widgets::FilterEvent::Changed(q) => {
+                this.filter_q = q.clone();
+                cx.notify();
+            }
+        })
+        .detach();
+        me.lib_filter = Some(lf);
         me._events = Some(me.listen_events(cx));
         me.start_popovers(cx);
         me.boot(cx);
@@ -1241,6 +1258,10 @@ impl Tarn {
         }
         if self.view != v {
             self.filter_q.clear();
+            if let Some(f) = self.lib_filter.clone() {
+                f.update(cx, |f, cx| f.clear(cx));
+            }
+            self.confirm_rm = None;
             self.liked_all = false;
         }
         self.view = v;
