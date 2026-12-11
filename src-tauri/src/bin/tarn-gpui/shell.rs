@@ -59,9 +59,11 @@ impl Tarn {
                 .text_color(t.text_2)
                 .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(h).text_color(tx)))
                 .when(!enabled, |d| d.opacity(0.28))
+                .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(icon(ic, 16.))
         };
+        let mac = cfg!(target_os = "macos");
         let nav = div()
             .flex()
             .flex_none()
@@ -87,9 +89,9 @@ impl Tarn {
             .flex()
             .items_center()
             .justify_center()
-            .when_some(self.search.clone(), |d, s| d.child(s));
+            .when_some(self.search.clone(), |d, s| d.child(div().w_full().flex().justify_center().occlude().child(s)));
 
-        let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(2.));
+        let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(if mac { 10. } else { 2. }));
         if store::acct_top() {
             let on = self.acct_menu.is_some();
             let av: AnyElement = match self.auth.account.as_ref().and_then(|a| a.photo.clone()).filter(|_| self.auth.signed_in) {
@@ -120,6 +122,7 @@ impl Tarn {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .occlude()
                     .hover(move |s| s.bg(hov))
                     .when(on, |d| d.shadow(vec![gpui::BoxShadow { color: ring, offset: gpui::point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }]))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -132,7 +135,7 @@ impl Tarn {
         }
 
         let maximized = window.is_maximized();
-        let tb_btn = |id: &'static str, path: &'static str, close: bool, t: &Theme| {
+        let tb_btn = |id: &'static str, path: &'static str, close: bool, area: gpui::WindowControlArea, t: &Theme| {
             let (h, tx) = if close { (hex(0xe81123), gpui::white()) } else { (t.bg_hover, t.text) };
             div()
                 .id(id)
@@ -143,6 +146,9 @@ impl Tarn {
                 .justify_center()
                 .text_color(if close { t.text } else { t.text_2 })
                 .hover(move |s| s.bg(h).text_color(tx))
+                .occlude()
+                // Windows: real caption buttons (hover, snap layouts).
+                .window_control_area(area)
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(crate::ui::svg_icon(path, 12.))
         };
@@ -151,12 +157,12 @@ impl Tarn {
             .flex_none()
             .h_full()
             .when(float, |d| d.rounded_r(px(13.)).overflow_hidden())
-            .child(tb_btn("tb-min", "svg/tb-min", false, &t).on_click(|_, window, _| window.minimize_window()))
+            .child(tb_btn("tb-min", "svg/tb-min", false, gpui::WindowControlArea::Min, &t).on_click(|_, window, _| window.minimize_window()))
             .child(
-                tb_btn("tb-max", if maximized { "svg/tb-restore" } else { "svg/tb-max" }, false, &t)
+                tb_btn("tb-max", if maximized { "svg/tb-restore" } else { "svg/tb-max" }, false, gpui::WindowControlArea::Max, &t)
                     .on_click(|_, window, _| window.zoom_window()),
             )
-            .child(tb_btn("tb-close", "svg/tb-close", true, &t).on_click(cx.listener(|this, _, window, cx| this.close_window(window, cx))));
+            .child(tb_btn("tb-close", "svg/tb-close", true, gpui::WindowControlArea::Close, &t).on_click(cx.listener(|this, _, window, cx| this.close_window(window, cx))));
 
         div()
             .id("titlebar")
@@ -170,6 +176,8 @@ impl Tarn {
             // html[data-float] .tb-fade: a rounded chip above main.
             .when(float, |d| d.rounded(px(14.)).border_1().border_color(edge).bg(t.glass_surface(t.bg_player, false)).when(glass, |d| d.shadow(vec![ui::shadow(0., 10., 32., rgba8(0, 0, 0, 0.28))])))
             .when(self.np_layer, |d| d.absolute().top_0().left_0().opacity(self.np_titlebar_alpha()))
+            // Windows moves the window by hit test (start_window_move is a no-op there).
+            .window_control_area(gpui::WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
                     window.zoom_window();
@@ -177,10 +185,12 @@ impl Tarn {
                     window.start_window_move();
                 }
             })
+            // .titlebar.mac: 4px padding, the traffic lights' 78px, an 8px gap.
+            .when(mac, |d| d.child(div().flex_none().w(px(4. + 78. + 8.))))
             .child(nav)
             .child(center)
             .child(actions)
-            .child(btns)
+            .when(!mac, |d| d.child(btns))
             .into_any_element()
     }
 
@@ -628,6 +638,7 @@ impl Tarn {
             .children(np_el)
             .children(tb_over)
             .children(self.render_overlays(window, cx))
+            .children(crate::desktop::resize_handles(window))
             .into_any_element()
     }
 }

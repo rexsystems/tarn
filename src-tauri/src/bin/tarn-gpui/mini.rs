@@ -76,10 +76,15 @@ pub fn toggle_mini(at: Option<(f64, f64)>, cx: &mut App) {
         window_decorations: Some(WindowDecorations::Client),
         window_background: WindowBackgroundAppearance::Transparent,
         app_id: Some("tarn".into()),
+        app_owns_titlebar_drag: true,
         ..Default::default()
     };
     let r = root.clone();
-    let task = cx.open_window(opts, move |window, cx| cx.new(|cx| Mini::new(r, popup, window, cx)));
+    let task = cx.open_window(opts, move |window, cx| {
+        #[cfg(target_os = "macos")]
+        hide_traffic_lights(window);
+        cx.new(|cx| Mini::new(r, popup, window, cx))
+    });
     cx.spawn(async move |cx| match task.await {
         Ok(h) => cx.update(|cx| {
             let h: AnyWindowHandle = h.into();
@@ -236,7 +241,7 @@ impl Render for Mini {
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .tooltip(ui::tooltip(tip))
-                .on_mouse_down(MouseButton::Left, stop)
+                .occlude().on_mouse_down(MouseButton::Left, stop)
                 .child(ui::icon(icon, 20.))
         };
         let (te1, te2, te3) = (self.tarn.clone(), self.tarn.clone(), self.tarn.clone());
@@ -258,7 +263,7 @@ impl Render for Mini {
                     .bg(t.text)
                     .text_color(rgb(0x0c0b0a))
                     .tooltip(ui::tooltip(if playing { tr("Pause") } else { tr("Play") }))
-                    .on_mouse_down(MouseButton::Left, stop)
+                    .occlude().on_mouse_down(MouseButton::Left, stop)
                     .on_click(move |_, _, cx| te2.update(cx, |t, cx| t.toggle_play(cx)))
                     .child(ui::icon(if playing { "PauseIcon" } else { "PlayIcon" }, 20.)),
             )
@@ -301,6 +306,8 @@ impl Render for Mini {
             .border_color(t.line_2)
             .rounded(px(12.))
             .overflow_hidden()
+            // Windows moves windows by hit test (start_window_move is a no-op there).
+            .window_control_area(gpui::WindowControlArea::Drag)
             .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
             .child(cov)
             .child(mid)
@@ -319,7 +326,7 @@ impl Render for Mini {
                     .opacity(0.6)
                     .hover(move |s| s.bg(hover).opacity(1.))
                     .tooltip(ui::tooltip(tr("Close")))
-                    .on_mouse_down(MouseButton::Left, stop)
+                    .occlude().on_mouse_down(MouseButton::Left, stop)
                     .on_click(|_, window, cx| close(window, cx))
                     .child(ui::icon("Cancel01Icon", 16.)),
             )
@@ -333,5 +340,30 @@ impl Render for Mini {
                     .bg(rgba8(255, 255, 255, 0.08))
                     .child(div().h_full().w(gpui::relative(pct / 100.)).bg(accent)),
             )
+    }
+}
+
+/// The mini player is undecorated (`decorations: false`); an untitled AppKit
+/// window would still show its (disabled) traffic lights, so hide them.
+#[cfg(target_os = "macos")]
+fn hide_traffic_lights(window: &Window) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(h) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::AppKit(h) = h.as_raw() else { return };
+    let view = h.ns_view.as_ptr() as *mut AnyObject;
+    unsafe {
+        let win: *mut AnyObject = msg_send![view, window];
+        if win.is_null() {
+            return;
+        }
+        // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton
+        for kind in 0usize..3 {
+            let button: *mut AnyObject = msg_send![win, standardWindowButton: kind];
+            if !button.is_null() {
+                let _: () = msg_send![button, setHidden: true];
+            }
+        }
     }
 }

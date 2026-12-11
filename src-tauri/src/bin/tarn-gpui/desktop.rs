@@ -125,8 +125,25 @@ pub fn main_options(bounds: WindowBounds) -> WindowOptions {
         window_min_size: Some(size(px(MIN_W), px(MIN_H))),
         window_decorations: Some(WindowDecorations::Client),
         app_id: Some("tarn".into()),
-        titlebar: None,
+        titlebar: main_titlebar(),
+        // The title bar is ours: we move the window from it ourselves.
+        app_owns_titlebar_drag: true,
         ..Default::default()
+    }
+}
+
+/// macOS keeps its traffic lights over our title bar (tauri.macos.conf.json:
+/// Overlay title bar, hidden title, lights at 16,12). Elsewhere the window is
+/// undecorated and the title bar draws its own buttons.
+fn main_titlebar() -> Option<gpui::TitlebarOptions> {
+    if cfg!(target_os = "macos") {
+        Some(gpui::TitlebarOptions {
+            title: Some("Tarn".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(16.), px(12.))),
+        })
+    } else {
+        None
     }
 }
 
@@ -713,4 +730,47 @@ mod tray {
             self.inner.apply(&now, &last);
         }
     }
+}
+
+// ---- resize edges (Linux) ------------------------------------------------------------
+
+/// The undecorated window has no frame to grab on Linux; tao gave the Tauri
+/// window a 5px resize border, so do the same with client-side handles.
+pub fn resize_handles(window: &Window) -> Option<gpui::AnyElement> {
+    use gpui::{div, CursorStyle, InteractiveElement as _, IntoElement as _, MouseButton, ParentElement as _, ResizeEdge, Styled as _};
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let gpui::Decorations::Client { tiling } = window.window_decorations() else {
+        return None;
+    };
+    if window.is_maximized() || window.is_fullscreen() || tiling.is_tiled() {
+        return None;
+    }
+    const E: f32 = 5.;
+    let handle = |id: &'static str, edge: ResizeEdge, cursor: CursorStyle| {
+        div()
+            .id(id)
+            .absolute()
+            .occlude()
+            .cursor(cursor)
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
+                window.start_window_resize(edge);
+            })
+    };
+    Some(
+        div()
+            .absolute()
+            .inset_0()
+            .child(handle("rz-t", ResizeEdge::Top, CursorStyle::ResizeUpDown).top_0().left(px(E)).right(px(E)).h(px(E)))
+            .child(handle("rz-b", ResizeEdge::Bottom, CursorStyle::ResizeUpDown).bottom_0().left(px(E)).right(px(E)).h(px(E)))
+            .child(handle("rz-l", ResizeEdge::Left, CursorStyle::ResizeLeftRight).left_0().top(px(E)).bottom(px(E)).w(px(E)))
+            .child(handle("rz-r", ResizeEdge::Right, CursorStyle::ResizeLeftRight).right_0().top(px(E)).bottom(px(E)).w(px(E)))
+            .child(handle("rz-tl", ResizeEdge::TopLeft, CursorStyle::ResizeUpLeftDownRight).top_0().left_0().size(px(E)))
+            .child(handle("rz-br", ResizeEdge::BottomRight, CursorStyle::ResizeUpLeftDownRight).bottom_0().right_0().size(px(E)))
+            .child(handle("rz-tr", ResizeEdge::TopRight, CursorStyle::ResizeUpRightDownLeft).top_0().right_0().size(px(E)))
+            .child(handle("rz-bl", ResizeEdge::BottomLeft, CursorStyle::ResizeUpRightDownLeft).bottom_0().left_0().size(px(E)))
+            .into_any_element(),
+    )
 }

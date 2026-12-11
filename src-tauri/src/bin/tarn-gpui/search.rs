@@ -499,7 +499,7 @@ impl Render for GlobalSearch {
         let field_bg = if glass {
             mix(t.bg_elev, gpui::transparent_black(), if lit { 0.86 } else { 0.78 })
         } else if lit {
-            mix(t.bg_elev, gpui::white(), 0.06)
+            mix(t.bg_elev, gpui::white(), 0.94)
         } else if light {
             black_a(0.05)
         } else {
@@ -521,7 +521,7 @@ impl Render for GlobalSearch {
                 .child(ui::spinner_plain(14., 2., t.text_2, with_alpha(t.text, 0.14), 750))
                 .into_any_element()
         } else if !self.value.is_empty() {
-            let (h, tx) = (mix(t.bg_active, gpui::white(), 0.12), t.text);
+            let (h, tx) = (mix(mix(t.bg_active, gpui::white(), 70. / 82.), gpui::transparent_black(), 0.82), t.text);
             div()
                 .id("gs-clear")
                 .absolute()
@@ -644,7 +644,7 @@ impl GlobalSearch {
             for q in self.recent(cx) {
                 let on = is_on(&HitKind::Recent(q.clone()));
                 let (q1, q2) = (q.clone(), q.clone());
-                let hov = mix(t.bg_hover, gpui::white(), 0.08);
+                let hov = mix(mix(t.bg_hover, gpui::white(), 40. / 48.), gpui::transparent_black(), 0.48);
                 let tx = t.text;
                 body = body.child(
                     div()
@@ -902,7 +902,7 @@ impl GlobalSearch {
             .flex()
             .flex_col()
             .max_h(px((vh * 0.7).min(560.)))
-            .bg(if t.glass > 0 { mix(t.bg_elev, gpui::transparent_black(), 0.92) } else { mix(t.bg_elev, hex(0x000000), 0.03) })
+            .bg(if t.glass > 0 { mix(t.bg_elev, gpui::transparent_black(), 0.92) } else { mix(t.bg_elev, hex(0x000000), 0.97) })
             .border_1()
             .border_color(if t.is_light() { black_a(0.08) } else { white_a(0.08) })
             .rounded(px(14.))

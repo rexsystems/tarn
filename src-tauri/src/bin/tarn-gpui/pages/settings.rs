@@ -1104,6 +1104,7 @@ impl Tarn {
         }
         let menu = div()
             .id("dd-float")
+            .occlude()
             .absolute()
             .top(px(top + dy))
             .right(px(right))
@@ -1275,6 +1276,7 @@ impl Tarn {
         let geo2 = self.set.geo.clone();
         let boxed = div()
             .id("set-picker")
+            .occlude()
             .absolute()
             .left(px(left))
             .top(px(top))
