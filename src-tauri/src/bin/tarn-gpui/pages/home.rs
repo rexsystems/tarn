@@ -165,3 +165,112 @@ impl Tarn {
             .into_any_element()
     }
 }
+
+impl Tarn {
+    pub fn render_explore(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let mut d = div().child(self.page_title(tr("Explore"), cx));
+        let (hov, elev) = (t.bg_active, t.bg_elev);
+        let link = |id: &'static str, ic: &'static str, label: String| {
+            div()
+                .id(id)
+                .flex_grow(1.)
+                .flex_basis(px(180.))
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .h(px(64.))
+                .px(px(20.))
+                .rounded(px(12.))
+                .bg(elev)
+                .text_color(t.text)
+                .text_size(px(16.))
+                .font_family(ui::fam(16.))
+                .line_height(px(20.))
+                .font_weight(ui::fw(650.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hov))
+                .child(ui::icon(ic, 24.))
+                .child(label)
+        };
+        d = d.child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(12.))
+                .mb(px(28.))
+                .child(link("ex-new", "Album02Icon", tr("New releases")).on_click(cx.listener(|this, _, _, cx| this.go(crate::app::View::NewReleases, cx))))
+                .child(link("ex-charts", "MusicNote01Icon", tr("Charts")).on_click(cx.listener(|this, _, _, cx| this.go(crate::app::View::Charts, cx))))
+                .child(link("ex-moods", "Compass01Icon", tr("Moods & genres")).on_click(cx.listener(|this, _, _, cx| this.scroll_to_anchor("moods", cx)))),
+        );
+        let ex = self.explore.clone();
+        if self.loading && ex.is_none() {
+            d = d.child(crate::pages::skeleton::skeleton(crate::pages::skeleton::Skel::Explore, t.is_light()));
+        }
+        if let Some(ex) = ex {
+            for (i, s) in ex.shelves.iter().enumerate() {
+                if s.kind == "moods" || s.title.to_lowercase().contains("mood") {
+                    continue;
+                }
+                d = d.child(self.render_shelf(&format!("ex:{i}:{}", s.title), s, cx));
+            }
+            if !ex.moods.is_empty() {
+                let head = self.shelf_head("ex-moods", None, tr("Moods & genres"), None, cx);
+                let grid = self.render_mood_grid("exm", ex.moods.iter().map(|m| (m.title.clone(), m.color.clone(), Some(m.clone()))).collect(), cx);
+                d = d.child(div().relative().mb(px(32.)).child(ui::anchor("moods")).child(head).child(grid));
+            }
+        }
+        d.into_any_element()
+    }
+
+    /// `scrollIntoView({behavior: 'smooth'})` for an element marked with `ui::anchor`.
+    pub fn scroll_to_anchor(&mut self, key: &'static str, cx: &mut Context<Self>) {
+        let (Some((_, top, _, _)), Some((_, ptop, _, _))) = (ui::anchor_rect(key), ui::anchor_rect("page")) else { return };
+        let h = self.main_scroll.clone();
+        let max = f32::from(h.max_offset().y);
+        let from = f32::from(h.offset().y);
+        let to = (-(top - ptop)).clamp(-max, 0.);
+        cx.spawn(async move |this, cx| {
+            let start = Instant::now();
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(8)).await;
+                let k = (start.elapsed().as_secs_f32() / 0.45).min(1.);
+                let y = from + (to - from) * cubic_bezier(0.25, 0.1, 0.25, 1., k);
+                h.set_offset(point(px(0.), px(y)));
+                if this.update(cx, |_, cx| cx.notify()).is_err() || k >= 1. {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn render_charts(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let charts = self.view == crate::app::View::Charts;
+        let mut d = div().child(self.page_title(if charts { tr("Charts") } else { tr("New releases") }, cx));
+        let data = if charts { self.charts.clone() } else { self.releases.clone() };
+        if self.loading && data.is_none() {
+            d = d.child(crate::pages::skeleton::skeleton(crate::pages::skeleton::Skel::Home, t.is_light()));
+        }
+        for (i, s) in data.map(|h| h.shelves).unwrap_or_default().iter().enumerate() {
+            d = d.child(self.render_shelf_ex(&format!("ch{}:{i}:{}", charts as u8, s.title), s, charts, cx));
+        }
+        d.into_any_element()
+    }
+
+    pub fn render_genre(&mut self, title: Option<String>, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let mut d = div();
+        let g = self.genre.clone();
+        if self.loading && g.is_none() {
+            d = d.child(crate::pages::skeleton::skeleton(crate::pages::skeleton::Skel::Page, t.is_light()));
+        }
+        let name = g.as_ref().map(|g| g.name.clone()).filter(|n| !n.is_empty()).or(title).unwrap_or_default();
+        d = d.child(self.page_title(name, cx));
+        for (i, s) in g.map(|g| g.sections).unwrap_or_default().iter().enumerate() {
+            d = d.child(self.render_shelf(&format!("g:{i}:{}", s.title), s, cx));
+        }
+        d.into_any_element()
+    }
+}

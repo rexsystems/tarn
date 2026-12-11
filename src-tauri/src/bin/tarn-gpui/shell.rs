@@ -522,8 +522,13 @@ impl Tarn {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .id("main-wrap")
+            .on_hover(cx.listener(|this, on: &bool, _, cx| {
+                this.main_hover = *on;
+                cx.notify();
+            }))
             .child(scroll)
-            .child(crate::scrollbar::Scrollbar::new("main-sb", self.main_scroll.clone()).render(&ui::theme(cx)))
+            .child(crate::scrollbar::Scrollbar::new("main-sb", self.main_scroll.clone()).reveal(self.main_hover).render(&ui::theme(cx)))
             .into_any_element()
     }
 

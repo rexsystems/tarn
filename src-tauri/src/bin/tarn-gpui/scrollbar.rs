@@ -11,6 +11,7 @@ use crate::theme::Theme;
 pub struct Scrollbar {
     id: ElementId,
     handle: ScrollHandle,
+    reveal: bool,
 }
 
 #[derive(Default)]
@@ -25,7 +26,13 @@ thread_local! {
 
 impl Scrollbar {
     pub fn new(id: impl Into<ElementId>, handle: ScrollHandle) -> Self {
-        Self { id: id.into(), handle }
+        Self { id: id.into(), handle, reveal: true }
+    }
+
+    /// Thumb shows only while the scroller is hovered (`.main:hover`).
+    pub fn reveal(mut self, on: bool) -> Self {
+        self.reveal = on;
+        self
     }
 
     pub fn render(self, t: &Theme) -> AnyElement {
@@ -34,11 +41,12 @@ impl Scrollbar {
         let h2 = self.handle.clone();
         let h3 = self.handle.clone();
         let thumb = t.scroll_thumb();
-        let thumb_hi = crate::theme::with_alpha(thumb, (thumb.a * 1.6).min(0.5));
+        let thumb_hi = crate::theme::with_alpha(thumb, (thumb.a * 1.8).min(0.5));
         let d1 = drag.clone();
         let d2 = drag.clone();
         let d3 = drag.clone();
         let id = self.id.clone();
+        let reveal = self.reveal;
         let hov = HOVER.with(|m| m.borrow().get(&id).copied().unwrap_or(false));
         let id2 = id.clone();
         div()
@@ -47,7 +55,7 @@ impl Scrollbar {
             .top_0()
             .bottom_0()
             .right_0()
-            .w(px(10.))
+            .w(px(6.))
             .on_hover(move |on, _, cx| {
                 HOVER.with(|m| m.borrow_mut().insert(id2.clone(), *on));
                 cx.refresh_windows();
@@ -105,12 +113,15 @@ impl Scrollbar {
                         let th = (vh * vh / (vh + max)).max(32.);
                         let top = off / max * (vh - th);
                         let dragging = drag.from_y.get().is_some();
-                        let w = if dragging || hov { 8. } else { 6. };
+                        if !reveal && !dragging {
+                            return;
+                        }
+                        let w = 4.;
                         let r = Bounds::new(
-                            point(b.origin.x + px(10. - w - 1.), b.origin.y + px(top + 1.)),
+                            point(b.origin.x + px(1.), b.origin.y + px(top + 1.)),
                             gpui::size(px(w), px(th - 2.)),
                         );
-                        let c = if dragging { thumb_hi } else { thumb };
+                        let c = if dragging || hov { thumb_hi } else { thumb };
                         window.paint_quad(quad(r, Corners::all(px(w / 2.)), c, gpui::Edges::default(), gpui::transparent_black(), Default::default()));
                     },
                 )

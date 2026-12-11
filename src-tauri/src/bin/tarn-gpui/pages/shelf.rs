@@ -46,6 +46,32 @@ pub fn tracks_of(items: &[ShelfItem]) -> Vec<Track> {
     items.iter().filter(|i| is_track(i)).map(item_to_track).collect()
 }
 
+thread_local! {
+    /// `max_offset().x` each row had when it was last rendered.
+    static ROW_SEEN: std::cell::RefCell<std::collections::HashMap<String, f32>> = Default::default();
+}
+
+/// ResizeObserver stand-in: after layout, re-render when the row's overflow
+/// changed since the render that drew its arrows.
+pub fn overflow_watch(key: String, h: ScrollHandle, me: gpui::WeakEntity<Tarn>) -> gpui::Canvas<()> {
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, _window, cx| {
+            let now = f32::from(h.max_offset().x);
+            let seen = ROW_SEEN.with(|m| m.borrow().get(&key).copied());
+            if seen.map(|s| (s - now).abs() > 0.5).unwrap_or(true) {
+                ROW_SEEN.with(|m| m.borrow_mut().insert(key.clone(), now));
+                let me = me.clone();
+                cx.defer(move |cx| {
+                    let _ = me.update(cx, |_, cx| cx.notify());
+                });
+            }
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// Width the page content gets (`.page` box minus its 32px side padding).
 pub fn page_w() -> f32 {
     ui::anchor_rect("page").map(|(l, _, r, _)| (r - l - 64.).max(200.)).unwrap_or(900.)
@@ -162,6 +188,7 @@ impl Tarn {
         l = l.child(ui::spaced(title, 22., 28., 650., t.text, -0.02, cx));
         let mut head = div().flex().items_center().justify_between().gap(px(12.)).mb(px(14.)).child(l);
         if let Some(h) = nav {
+            ROW_SEEN.with(|m| m.borrow_mut().insert(key.to_string(), f32::from(h.max_offset().x)));
             let max = -f32::from(h.max_offset().x);
             let x = f32::from(h.offset().x);
             let overflow = -max > 4.;
@@ -205,14 +232,15 @@ impl Tarn {
         head
     }
 
-    fn play_shelf_item(&mut self, items: &[ShelfItem], item: &ShelfItem, i: usize, cx: &mut Context<Self>) {
+    fn play_shelf_item(&mut self, items: &[ShelfItem], item: &ShelfItem, i: usize, tracks_mode: bool, cx: &mut Context<Self>) {
         if is_track(item) {
             let ts = tracks_of(items);
             let idx = ts.iter().position(|t| t.id == item.id).unwrap_or(i);
-            if ts.is_empty() {
-                self.play_song(&[item_to_track(item)], 0, cx);
+            let (ts, idx) = if ts.is_empty() { (vec![item_to_track(item)], 0) } else { let n = ts.len(); (ts, idx.min(n - 1)) };
+            if tracks_mode {
+                self.play_tracks(&ts, idx, None, cx);
             } else {
-                self.play_song(&ts, idx.min(ts.len() - 1), cx);
+                self.play_song(&ts, idx, cx);
             }
             return;
         }
@@ -221,6 +249,11 @@ impl Tarn {
 
     /// `<ShelfRow>`; `play_tracks` = charts (`playTracks`) instead of `playSong`.
     pub fn render_shelf(&mut self, key: &str, shelf: &Shelf, cx: &mut Context<Self>) -> AnyElement {
+        self.render_shelf_ex(key, shelf, false, cx)
+    }
+
+    pub fn render_shelf_ex(&mut self, key: &str, shelf: &Shelf, tracks_mode: bool, cx: &mut Context<Self>) -> AnyElement {
+        self.shelf_tracks_mode = tracks_mode;
         let t = ui::theme(cx);
         let items = shelf.items.clone();
         let all_tracks = !items.is_empty() && items.iter().all(is_track);
@@ -236,6 +269,7 @@ impl Tarn {
         } else {
             let mut row = div().id(SharedString::from(format!("{key}-row"))).flex().gap(px(12.)).overflow_x_scroll().restrict_scroll_to_axis().track_scroll(&h);
             let artist_shelf = shelf.kind != "albums" && shelf.kind != "playlists" && !shelf.title.to_lowercase().contains("album");
+            row = row.child(overflow_watch(key.to_string(), h.clone(), cx.entity().downgrade()));
             for (i, item) in items.iter().enumerate() {
                 row = row.child(self.render_card(key, &items, item, i, item.kind == "artist" && artist_shelf, &t, cx));
             }
@@ -250,6 +284,7 @@ impl Tarn {
         let hov = t.bg_hover;
         for (i, item) in items.iter().enumerate() {
             let (all, it, it2) = (items.to_vec(), item.clone(), item.clone());
+            let tm = self.shelf_tracks_mode;
             let cov = div()
                 .relative()
                 .flex_none()
@@ -273,7 +308,7 @@ impl Tarn {
                     .rounded(px(8.))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
-                    .on_click(cx.listener(move |this, _, _, cx| this.play_shelf_item(&all, &it, i, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.play_shelf_item(&all, &it, i, tm, cx)))
                     .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.context_item(e.position, it2.clone(), cx)))
                     .child(cov)
                     .child(
@@ -293,6 +328,7 @@ impl Tarn {
         let (cw, aw) = if artist { (148., 132.) } else { (168., 152.) };
         let hov = t.bg_hover;
         let (all, it) = (items.to_vec(), item.clone());
+        let tm = self.shelf_tracks_mode;
         let art = div()
             .id(SharedString::from(format!("{key}-a{i}")))
             .relative()
@@ -305,7 +341,7 @@ impl Tarn {
             .tooltip(ui::tooltip(tr("Play")))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.play_shelf_item(&all, &it, i, cx)
+                this.play_shelf_item(&all, &it, i, tm, cx)
             }))
             .child(ui::cover(
                 CoverOpts { src: item.cover.as_deref(), w: aw, h: aw, radius: if artist { aw / 2. } else { 8. }, round: artist, video_id: if is_track(item) { Some(&item.id) } else { None } },
@@ -331,7 +367,7 @@ impl Tarn {
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
                 if is_track(&it2) {
-                    this.play_shelf_item(&all2, &it2, i, cx)
+                    this.play_shelf_item(&all2, &it2, i, tm, cx)
                 } else {
                     this.open_item(&it2, cx)
                 }
