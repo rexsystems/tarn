@@ -467,6 +467,8 @@ impl Tarn {
         let h = self.row_handle(key);
         div()
             .id(SharedString::from(format!("row-{key}")))
+            .w_full()
+            .min_w_0()
             .flex()
             .gap(px(12.))
             .overflow_x_scroll()
