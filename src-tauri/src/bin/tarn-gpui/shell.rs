@@ -549,7 +549,7 @@ impl Tarn {
             .flex_col()
             .bg(t.bg)
             .text_color(t.text)
-            .font_family(ui::FONT)
+            .font_family(ui::FONT).font_features(ui::features())
             .text_size(px(14.))
             .line_height(px(20.))
             .child(titlebar)

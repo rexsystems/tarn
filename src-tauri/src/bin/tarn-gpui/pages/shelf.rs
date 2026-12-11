@@ -409,3 +409,70 @@ pub fn play_ov(size: f32, radius: f32, group: &'static str) -> gpui::Div {
         .group_hover(group, |s| s.opacity(1.))
         .child(icon("PlayIcon", size))
 }
+
+pub type Act = std::rc::Rc<dyn Fn(&mut Tarn, &mut Context<Tarn>)>;
+
+impl Tarn {
+    /// A `.card` that isn't a ShelfItem (search, library, artist pages): the
+    /// art plays, the caption opens.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plain_card(&mut self, id: String, artist: bool, art: AnyElement, title: String, sub: Option<String>, on_play: Act, on_open: Act, t: &Theme, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let (cw, aw) = if artist { (148., 132.) } else { (168., 152.) };
+        let r = if artist { aw / 2. } else { 8. };
+        let hov = t.bg_hover;
+        let artbox = div()
+            .id(SharedString::from(format!("{id}-a")))
+            .relative()
+            .flex_none()
+            .size(px(aw))
+            .rounded(px(r))
+            .overflow_hidden()
+            .bg(t.bg_elev)
+            .cursor_pointer()
+            .tooltip(ui::tooltip(tr("Play")))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                on_play(this, cx)
+            }))
+            .child(art)
+            .child(play_ov(if artist { 28. } else { 36. }, r, "card"));
+        let tc = t.text;
+        let mut ca = div()
+            .id(SharedString::from(format!("{id}-t")))
+            .group("ca")
+            .w_full()
+            .min_w_0()
+            .mt(px(10.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| on_open(this, cx)))
+            .child(ui::clamp2(ui::txt(13., 18., 600., tc)).group_hover("ca", |s| s.underline()).child(title));
+        if let Some(sub) = sub {
+            ca = ca.child(ui::one_line(ui::txt(12., 16., 400., t.text_2)).mt(px(2.)).child(sub));
+        }
+        div()
+            .id(SharedString::from(id))
+            .group("card")
+            .flex_none()
+            .w(px(cw))
+            .overflow_hidden()
+            .p(px(8.))
+            .rounded(px(12.))
+            .hover(move |s| s.bg(hov))
+            .child(artbox)
+            .child(ca)
+    }
+
+    /// `.row`: a horizontal strip that scrolls sideways, no scrollbar.
+    pub fn plain_row(&mut self, key: &str, children: Vec<AnyElement>) -> AnyElement {
+        let h = self.row_handle(key);
+        div()
+            .id(SharedString::from(format!("row-{key}")))
+            .flex()
+            .gap(px(12.))
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&h)
+            .children(children)
+            .into_any_element()
+    }
+}

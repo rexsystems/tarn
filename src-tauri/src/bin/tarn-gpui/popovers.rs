@@ -416,7 +416,7 @@ impl Tarn {
             .border_color(t.line_2)
             .bg(mix(t.bg_elev, hex(0x0c0b0a), 0.96))
             .shadow(vec![ui::shadow(0., 12., 40., t.shadow_color())])
-            .font_family(ui::FONT)
+            .font_family(ui::FONT).font_features(ui::features())
             .text_color(t.text)
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

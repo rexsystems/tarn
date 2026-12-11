@@ -3,6 +3,8 @@
 pub mod home;
 pub mod shelf;
 pub mod skeleton;
+pub mod search_page;
+pub mod tracktable;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 
@@ -42,6 +44,7 @@ impl Tarn {
             View::Explore => self.render_explore(cx),
             View::Charts | View::NewReleases => self.render_charts(cx),
             View::Genre { title, .. } => self.render_genre(title, cx),
+            View::Search => self.render_search(cx),
             v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()

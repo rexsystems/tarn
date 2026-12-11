@@ -115,7 +115,7 @@ impl Tarn {
             .border_color(t.line_2)
             .bg(if light { gpui::white() } else { crate::theme::hex(0x1c1b19) })
             .shadow(vec![crate::ui::shadow(0., 12., 40., t.shadow_color())])
-            .font_family(crate::ui::FONT)
+            .font_family(crate::ui::FONT).font_features(crate::ui::features())
             .flex()
             .flex_col()
             .occlude()

@@ -476,7 +476,7 @@ impl Render for Tip {
             .shadow(vec![shadow(0., 4., 14., crate::theme::black_a(0.3))])
             .text_size(px(12.))
             .line_height(px(16.))
-            .font_family(FONT)
+            .font_family(FONT).font_features(features())
             .text_color(t.text)
             .child(self.0.clone())
     }
@@ -524,6 +524,11 @@ pub enum BtnStyle {
 }
 
 pub fn text_btn(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, style: BtnStyle, sm: bool, t: &Theme) -> gpui::Stateful<Div> {
+    text_btn_ex(id, None, label, style, sm, t)
+}
+
+/// `.btn` with a leading `<Hi size=18>` icon.
+pub fn text_btn_ex(id: impl Into<gpui::ElementId>, ico: Option<&str>, label: impl Into<SharedString>, style: BtnStyle, sm: bool, t: &Theme) -> gpui::Stateful<Div> {
     let light = t.is_light();
     let mut b = div()
         .id(id)
@@ -537,9 +542,13 @@ pub fn text_btn(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, 
         .text_size(px(if sm { 13. } else { 14. }))
         .line_height(px(20.))
         .font_weight(fw(600.))
+        .font_family(fam(if sm { 13. } else { 14. }))
         .whitespace_nowrap()
-        .cursor_pointer()
-        .child(label.into());
+        .cursor_pointer();
+    if let Some(i) = ico {
+        b = b.child(icon(i, 18.));
+    }
+    b = b.child(label.into());
     b = if sm { b.h(px(32.)) } else { b.min_h(px(40.)) };
     match style {
         BtnStyle::Primary => {
@@ -554,40 +563,100 @@ pub fn text_btn(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, 
     }
 }
 
-/// One line of text with CSS `letter-spacing` (GPUI has none): shaped once for
-/// kerning, then each glyph shifted by `ls` per preceding character. Width is
-/// the advance sum plus `ls` after every character, like the browser.
-pub fn spaced(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32, color: Hsla, ls_em: f32, cx: &App) -> gpui::Canvas<()> {
-    let text: SharedString = text.into();
-    let font = gpui::Font { weight: fw(weight), ..gpui::font(fam(size)) };
-    let ls = ls_em * size;
-    let ts = cx.text_system();
-    let fid = ts.resolve_font(&font);
-    let n = text.chars().count() as f32;
-    let adv: f32 = text.chars().map(|c| ts.advance(fid, px(size), c).map(|s| f32::from(s.width)).unwrap_or(size * 0.5)).sum();
-    let w = (adv + ls * n).max(0.);
-    canvas(
-        |_, _, _| {},
-        move |b, _, window, _cx| {
-            let run = gpui::TextRun { len: text.len(), font: font.clone(), color, background_color: None, underline: None, strikethrough: None };
-            let line = window.text_system().shape_line(text.clone(), px(size), &[run], None);
-            let base = b.origin.y + (px(line_h) - (line.ascent + line.descent)) / 2. + line.ascent;
-            for r in line.runs.iter() {
-                for g in r.glyphs.iter() {
-                    let k = text[..g.index.min(text.len())].chars().count() as f32;
-                    let o = gpui::point(b.origin.x + g.position.x + px(ls * k), base);
-                    let _ = window.paint_glyph(o, r.font_id, g.id, px(size), color);
-                }
+/// The body's `font-feature-settings: 'cv11', 'ss01', 'tnum'`.
+pub fn features() -> gpui::FontFeatures {
+    thread_local!(static F: gpui::FontFeatures = gpui::FontFeatures(std::sync::Arc::new(vec![("cv11".into(), 1), ("ss01".into(), 1), ("tnum".into(), 1)])));
+    F.with(|f| f.clone())
+}
+
+/// One line of text with CSS `letter-spacing` (GPUI has none): shaped for
+/// kerning, then each glyph shifted by `ls` per preceding character. Its
+/// width is the shaped width plus `ls` after every character, like WebKit.
+pub fn spaced(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32, color: Hsla, ls_em: f32, _cx: &App) -> Spaced {
+    Spaced {
+        text: text.into(),
+        size,
+        line_h,
+        font: gpui::Font { weight: fw(weight), features: features(), ..gpui::font(fam(size)) },
+        color,
+        ls: ls_em * size,
+        underline: false,
+        style: gpui::StyleRefinement::default(),
+    }
+}
+
+pub struct Spaced {
+    text: SharedString,
+    size: f32,
+    line_h: f32,
+    font: gpui::Font,
+    color: Hsla,
+    ls: f32,
+    underline: bool,
+    style: gpui::StyleRefinement,
+}
+
+impl Spaced {
+    pub fn underlined(mut self, on: bool) -> Self {
+        self.underline = on;
+        self
+    }
+    fn shape(&self, window: &mut gpui::Window) -> gpui::ShapedLine {
+        let run = gpui::TextRun { len: self.text.len(), font: self.font.clone(), color: self.color, background_color: None, underline: None, strikethrough: None };
+        window.text_system().shape_line(self.text.clone(), px(self.size), &[run], None)
+    }
+}
+
+impl gpui::Styled for Spaced {
+    fn style(&mut self) -> &mut gpui::StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl gpui::Element for Spaced {
+    type RequestLayoutState = gpui::Style;
+    type PrepaintState = ();
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+    fn request_layout(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, window: &mut gpui::Window, cx: &mut App) -> (gpui::LayoutId, gpui::Style) {
+        use gpui::Refineable as _;
+        let line = self.shape(window);
+        let n = self.text.chars().count() as f32;
+        let w = (f32::from(line.width) + self.ls * n).max(0.);
+        let mut style = gpui::Style::default();
+        style.refine(&self.style);
+        style.size.width = px(w.ceil()).into();
+        style.size.height = px(self.line_h).into();
+        style.flex_shrink = 0.;
+        let id = window.request_layout(style.clone(), [], cx);
+        (id, style)
+    }
+    fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut gpui::Style, _: &mut gpui::Window, _: &mut App) {}
+    fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, b: gpui::Bounds<gpui::Pixels>, _: &mut gpui::Style, _: &mut (), window: &mut gpui::Window, _: &mut App) {
+        let line = self.shape(window);
+        let base = b.origin.y + (px(self.line_h) - (line.ascent + line.descent)) / 2. + line.ascent;
+        let size = px(self.size);
+        for r in line.runs.iter() {
+            for g in r.glyphs.iter() {
+                let k = self.text[..g.index.min(self.text.len())].chars().count() as f32;
+                let o = gpui::point(b.origin.x + g.position.x + px(self.ls * k), base);
+                let _ = window.paint_glyph(o, r.font_id, g.id, size, self.color);
             }
-        },
-    )
-    .w(px(w.ceil()))
-    .h(px(line_h))
-    .flex_none()
+        }
+        if self.underline {
+            let th = px((self.size / 14.).max(1.).round());
+            window.paint_quad(gpui::fill(gpui::Bounds::new(gpui::point(b.origin.x, base + px(3.)), gpui::size(b.size.width, th)), self.color));
+        }
+    }
 }
 
 /// Family for `size` px: InterVariable's opsz axis follows the font size
-/// (14..32) in the webview, so larger text gets narrower display instances.
+/// (14..32) in WebView2 / WKWebView, so larger text gets narrower display
+/// instances there. WebKitGTK (Linux) always renders the opsz 14 default.
 pub fn fam(size: f32) -> &'static str {
     const L: [(f32, &str); 9] = [
         (14., FONT),
@@ -600,6 +669,9 @@ pub fn fam(size: f32) -> &'static str {
         (28., "Tarn Inter 28"),
         (32., "Tarn Inter 32"),
     ];
+    if cfg!(target_os = "linux") {
+        return FONT;
+    }
     let s = size.clamp(14., 32.);
     let mut best = L[0];
     for e in L {
