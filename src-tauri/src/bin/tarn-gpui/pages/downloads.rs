@@ -50,7 +50,7 @@ fn empty_ico_bg(rgb: [u8; 3]) -> Arc<gpui::Image> {
 
 impl Tarn {
     /// `<div class="lib-filter"><FilterBar …/></div>`.
-    fn page_filter_el(&mut self, placeholder: String, count: String, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn page_filter_el(&mut self, placeholder: String, count: String, cx: &mut Context<Self>) -> AnyElement {
         let Some(fb) = self.page_filter.clone() else { return div().into_any_element() };
         fb.update(cx, |f, cx| {
             f.count = count;

@@ -1,6 +1,7 @@
 //! One module per `view.id` of App.svelte.
 
 pub mod artist;
+pub mod collection;
 pub mod downloads;
 pub mod home;
 pub mod library;
@@ -55,6 +56,7 @@ impl Tarn {
             View::History => self.render_history(cx),
             View::Stats => self.render_stats(cx),
             View::Artist { .. } => self.render_artist(cx),
+            View::Album { .. } | View::Playlist { .. } => self.render_collection(cx),
             v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()
