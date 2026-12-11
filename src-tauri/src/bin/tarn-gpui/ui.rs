@@ -598,6 +598,21 @@ pub fn spaced(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32
     }
 }
 
+/// `spaced` in a given family (lyrics fonts).
+pub fn spaced_in(text: impl Into<SharedString>, family: SharedString, size: f32, line_h: f32, weight: f32, color: Hsla, ls_em: f32) -> Spaced {
+    Spaced {
+        text: text.into(),
+        size,
+        line_h,
+        font: gpui::Font { weight: fw(weight), features: features(), ..gpui::font(family) },
+        color,
+        ls: ls_em * size,
+        underline: false,
+        grad: None,
+        style: gpui::StyleRefinement::default(),
+    }
+}
+
 pub struct Spaced {
     text: SharedString,
     size: f32,

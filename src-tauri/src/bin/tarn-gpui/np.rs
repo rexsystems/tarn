@@ -19,7 +19,7 @@ use crate::covers::{CoverState, Covers};
 use crate::i18n::tr;
 use crate::panel::{gap_dots, QVariant};
 use crate::slider::{fmt_pct, fmt_time, Slider, SliderEvent, SliderLook};
-use crate::theme::{black_a, mix, rgba8, with_alpha, Theme};
+use crate::theme::{black_a, mix, rgba8, white_a, with_alpha, Theme};
 use crate::ui::{self, fw, Btn, IconBtn};
 
 /// `npReveal` (open / close fade).
@@ -190,6 +190,8 @@ pub struct NpUi {
     pub ll_pick: Option<crate::llook::Pick>,
     /// Lyrics rail shown (for the `.np-queue` slide-in).
     q_tw: Tw,
+    /// Full-stage lyric styles.
+    pub lyx: crate::lyx::LyxUi,
 }
 
 impl Tarn {
@@ -300,6 +302,7 @@ impl Tarn {
             ll_open: false,
             ll_pick: None,
             q_tw: Tw::new(false),
+            lyx: Default::default(),
         }
     }
 
@@ -607,7 +610,66 @@ impl Tarn {
                 .justify_center()
                 .gap(px(l.gap));
             if immersive {
-                inner = inner.child(self.render_lyx(&track, &t, w, h, window, cx));
+                // `.np.has-lyrics.lyx-on .np-in`: a column, header over the stage.
+                let side = (0.05 * w).clamp(24., 80.);
+                let right = if q_on { (0.36 * w).min(340.) } else { side };
+                let (pt, pb) = (lerp(TB + 14., 28., ik), lerp(DOCK + 8., 32., ik));
+                let head_k = 1. - ik;
+                let trk = track.clone();
+                let cover = self.now_cover();
+                let head = div()
+                    .id("lyx-head")
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .min_w_0()
+                    .max_w(px((w - side - right - 72.).max(0.)))
+                    .h(px(52. * head_k))
+                    .overflow_hidden()
+                    .opacity(head_k)
+                    .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                        this.context_track(e.position, trk.clone(), cx);
+                    }))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(52.))
+                            .rounded(px(10.))
+                            .overflow_hidden()
+                            .bg(t.bg_elev)
+                            .shadow(vec![ui::shadow(0., 8., 24., black_a(0.4))])
+                            .child(np_cover(cover.as_deref(), &track.id, 52., 10., cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .child(div().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(fw(700.)).text_color(gpui::white()).child(track.title.clone()))
+                            .child(div().truncate().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.62)).child(track.artists.join(", "))),
+                    );
+                inner = div()
+                    .absolute()
+                    .top_0()
+                    .h(px(h))
+                    .left(px(dx))
+                    .w(px(w))
+                    .opacity(op)
+                    .pt(px(pt))
+                    .pb(px(pb))
+                    .pl(px(side))
+                    .pr(px(right))
+                    .flex()
+                    .flex_col()
+                    .items_stretch()
+                    .justify_start()
+                    .gap(px((0.016 * h).clamp(10., 18.)))
+                    .child(head)
+                    .child(self.render_lyx(&track, &t, w, h, window, cx));
+                if self.np.idle.running(600.) {
+                    animating = true;
+                }
             } else {
                 let main = self.np_main(&track, &l, ik, ent(0., 580.), ent(50., 580.), ly_on, lyrics_mode, &t, window, cx);
                 if ly_on {
