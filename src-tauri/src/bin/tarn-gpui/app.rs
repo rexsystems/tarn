@@ -515,6 +515,7 @@ pub struct Tarn {
     pub pui: crate::player::PlayerUi,
     pub pop: crate::popovers::PopUi,
     pub dlg: crate::dialogs::DialogUi,
+    pub pnl: crate::panel::PanelUi,
     pub win_w: f32,
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
@@ -623,6 +624,7 @@ impl Tarn {
             pui: Tarn::init_player_ui(cx),
             pop: Tarn::init_popovers(cx),
             dlg: Tarn::init_dialogs(cx),
+            pnl: Tarn::init_panel(cx),
             win_w: 1240.,
             main_hover: false,
             shelf_tracks_mode: false,
@@ -1197,6 +1199,16 @@ impl Tarn {
     pub fn set_player(&mut self, p: PlayerState, cx: &mut Context<Self>) {
         let accent_changed = p.accent != self.player.accent;
         let track_changed = p.track.as_ref().map(|t| &t.id) != self.player.track.as_ref().map(|t| &t.id);
+        if p.position != self.player.position || p.playing != self.player.playing || track_changed {
+            let (pos, playing) = (p.position, p.playing);
+            self.ly_clock(pos, playing);
+        }
+        if p.queue.len() != self.player.queue.len() || p.queue.iter().zip(&self.player.queue).any(|(a, b)| a.id != b.id) {
+            // Backend caught up: fall back to the authoritative list.
+            if self.pnl.drag.is_none() {
+                self.pnl.local = None;
+            }
+        }
         self.player = p;
         if accent_changed && self.settings.accent_color.is_none() {
             self.apply_theme(cx);
@@ -1889,56 +1901,117 @@ impl Tarn {
         cx.notify();
     }
 
-    /// openPanel: toggles the side panel tab (or focuses it when another is open).
+    /// openPanel: player chrome toggles. Side panel: exclusive tabs; fullscreen:
+    /// queue and lyrics can both stay open.
     pub fn open_panel(&mut self, tab: &'static str, cx: &mut Context<Self>) {
-        let on = match tab {
-            "queue" => self.queue_on,
-            "lyrics" => self.lyrics_on,
-            _ => self.related_on,
-        };
-        let cur = self.side_panel_view();
-        if on && cur == Some(tab) {
-            self.close_panels(cx);
+        if tab == "lyrics" && self.lyrics_ready && !self.lyrics_ok && !self.lyrics_on {
             return;
         }
-        self.apply_side_panel(tab);
-        store::save_side_panel(Some(tab));
+        if self.expanded {
+            match tab {
+                "queue" => {
+                    self.queue_on = !self.queue_on;
+                    if self.queue_on {
+                        self.panel_focus = Some("queue");
+                    }
+                }
+                "lyrics" => {
+                    self.lyrics_on = !self.lyrics_on;
+                    if self.lyrics_on {
+                        self.panel_focus = Some("lyrics");
+                    }
+                }
+                _ => {
+                    self.related_on = !self.related_on;
+                    if self.related_on {
+                        self.queue_on = false;
+                        self.lyrics_on = false;
+                        self.panel_focus = Some("related");
+                    } else {
+                        self.panel_focus = if self.queue_on { Some("queue") } else if self.lyrics_on { Some("lyrics") } else { None };
+                    }
+                }
+            }
+            let any = self.side_panel_on();
+            let save = if tab == "related" { self.panel_focus } else if any { self.panel_focus.or(Some(tab)) } else { None };
+            store::save_side_panel(save);
+        } else {
+            let on = match tab {
+                "queue" => self.queue_on,
+                "lyrics" => self.lyrics_on,
+                _ => self.related_on,
+            };
+            let next = if on { "" } else { tab };
+            self.apply_side_panel(next);
+            store::save_side_panel(if on { None } else { Some(tab) });
+        }
         self.panel_track_changed(cx);
         cx.notify();
     }
 
-    /// Lyrics / related for the playing track when their panel is open.
+    /// Lyrics for every track (the Lyrics tab's disabled state needs them);
+    /// related only while its panel is open.
     pub fn panel_track_changed(&mut self, cx: &mut Context<Self>) {
-        let Some(t) = self.player.track.clone() else { return };
-        if (self.lyrics_on || self.expanded) && self.lyrics_for != t.id {
-            self.lyrics_for = t.id.clone();
+        let id = self.player.track.as_ref().map(|t| t.id.clone()).unwrap_or_default();
+        if id.is_empty() {
+            // Keep the panel mode across brief track gaps (next/crossfade).
+            self.lyrics = None;
+            self.lyrics_for.clear();
+            self.lyrics_ok = false;
+            self.lyrics_ready = false;
+            self.related = None;
+            self.related_for.clear();
+            return;
+        }
+        if self.lyrics_for != id {
+            self.lyrics_for = id.clone();
             self.lyrics = None;
             self.lyrics_ok = false;
             self.lyrics_ready = false;
-            let want = t.id.clone();
-            self.call::<Lyrics>("get_lyrics", json!({ "id": t.id }), cx, move |this, r, _| {
-                if this.lyrics_for != want {
-                    return;
-                }
+            let want = id.clone();
+            let fail = |this: &mut Self| {
+                this.lyrics = Some(Lyrics { source: None, lines: vec![], synced: false });
+                this.lyrics_ok = false;
                 this.lyrics_ready = true;
-                match r {
-                    Ok(l) => {
-                        this.lyrics_ok = !l.lines.is_empty();
-                        this.lyrics = Some(l);
+            };
+            if self.off.offline {
+                fail(self);
+            } else {
+                self.call::<Lyrics>("get_lyrics", json!({ "id": id }), cx, move |this, r, _| {
+                    if this.lyrics_for != want {
+                        return;
                     }
-                    Err(_) => this.lyrics_ok = false,
-                }
-            });
+                    match r {
+                        Ok(l) => {
+                            this.lyrics_ok = !l.lines.is_empty();
+                            this.lyrics = Some(l);
+                            this.lyrics_ready = true;
+                        }
+                        Err(_) => fail(this),
+                    }
+                });
+            }
         }
-        if self.related_on && self.related_for != t.id {
-            self.related_for = t.id.clone();
+        if self.related_on && self.related_for != id {
+            self.related_for = id.clone();
             self.related = None;
-            let want = t.id.clone();
-            self.call::<Related>("get_related", json!({ "id": t.id }), cx, move |this, r, _| {
-                if this.related_for == want {
-                    this.related = r.ok();
-                }
-            });
+            if self.off.offline {
+                self.related = Some(Related::default());
+            } else {
+                let want = id.clone();
+                self.call::<Related>("get_related", json!({ "id": id }), cx, move |this, r, _| {
+                    if this.related_for == want {
+                        this.related = Some(match r {
+                            Ok(mut r) => {
+                                r.tracks = crate::actions::dedupe_tracks(&r.tracks);
+                                r.versions = crate::actions::dedupe_tracks(&r.versions);
+                                r
+                            }
+                            Err(_) => Related::default(),
+                        });
+                    }
+                });
+            }
         }
     }
 

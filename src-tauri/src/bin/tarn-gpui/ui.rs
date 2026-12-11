@@ -254,6 +254,11 @@ pub fn shimmer(radius: f32, light: bool) -> gpui::Canvas<()> {
 
 static SHIMMER_EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
+/// Seconds since start (shared clock for looping animations).
+pub fn epoch_secs() -> f64 {
+    SHIMMER_EPOCH.elapsed().as_secs_f64()
+}
+
 /// `<Cover>`: picture, shimmer while loading, "?" when there's none.
 pub struct CoverOpts<'a> {
     pub src: Option<&'a str>,

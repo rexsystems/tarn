@@ -21,7 +21,7 @@ fn sh(w: Option<f32>, h: f32, r: f32, light: bool) -> Div {
     }
 }
 
-fn track(light: bool) -> Div {
+pub fn track(light: bool) -> Div {
     div()
         .flex()
         .items_center()

@@ -112,6 +112,8 @@ fn inline_svg(name: &str) -> Option<&'static str> {
         "tb-max" => r##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" stroke="#000" stroke-width="1.35" fill="none"/></svg>"##,
         "tb-restore" => r##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M3.5 3h6v6H8.5" stroke="#000" stroke-width="1.35" stroke-linejoin="round" fill="none"/><rect x="1.5" y="4" width="6.5" height="6.5" stroke="#000" stroke-width="1.35" fill="none"/></svg>"##,
         "tb-close" => r##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="#000" stroke-width="1.45" stroke-linecap="round" fill="none"/></svg>"##,
+        // WebKitGTK's `input[type=search]` cancel button (edit-clear).
+        "search-clear" => r##"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="10" viewBox="0 0 14 10"><defs><mask id="m"><rect width="14" height="10" fill="#fff"/><path d="M6.9 2.9l3.2 3.2M10.1 2.9l-3.2 3.2" stroke="#000" stroke-width="1.3" stroke-linecap="round"/></mask></defs><path d="M0.5 5L5 0.5h8.5v9H5z" fill="#000" mask="url(#m)"/></svg>"##,
         _ => return None,
     })
 }

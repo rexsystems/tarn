@@ -522,7 +522,7 @@ impl Tarn {
             .restrict_scroll_to_axis()
             .track_scroll(&self.main_scroll)
             .child(page);
-        div()
+        let main = div()
             .relative()
             .flex_1()
             .min_h_0()
@@ -533,8 +533,8 @@ impl Tarn {
                 cx.notify();
             }))
             .child(scroll)
-            .child(crate::scrollbar::Scrollbar::new("main-sb", self.main_scroll.clone()).reveal(self.main_hover).render(&ui::theme(cx)))
-            .into_any_element()
+            .child(crate::scrollbar::Scrollbar::new("main-sb", self.main_scroll.clone()).reveal(self.main_hover).render(&ui::theme(cx)));
+        self.with_side_panel(main, window, cx)
     }
 
     pub fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

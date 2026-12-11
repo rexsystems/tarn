@@ -19,6 +19,15 @@ pub enum Dialog {
     ImportPlaylist(Imp),
     /// EditPlaylist.svelte.
     EditPlaylist(EditPl),
+    /// `window.prompt()`: one text field, OK / Cancel.
+    Prompt(PromptDlg),
+}
+
+pub type PromptCb = Rc<dyn Fn(&mut Tarn, String, &mut Context<Tarn>)>;
+
+pub struct PromptDlg {
+    pub title: String,
+    pub cb: PromptCb,
 }
 
 pub struct NewPl {
@@ -69,6 +78,7 @@ pub struct DialogUi {
     pub ep_desc: Entity<TextInput>,
     pub imp_name: Entity<TextInput>,
     pub imp_text: Entity<TextInput>,
+    pub prompt: Entity<TextInput>,
     /// The dialog box itself (keys when no field has focus).
     pub fh: FocusHandle,
     /// Field to focus on the next frame (`autofocus`).
@@ -314,6 +324,7 @@ impl Tarn {
             ep_desc: mk(tr("Add a description"), true, 3, 14., cx),
             imp_name: mk(tr("Playlist name"), false, 1, 13., cx),
             imp_text: mk("Imran Khan - Imaginary\nTussin - Uber".into(), true, 9, 13., cx),
+            prompt: mk(String::new(), false, 1, 14., cx),
             fh: cx.focus_handle(),
             focus: None,
             focus_box: false,
@@ -328,6 +339,8 @@ impl Tarn {
             InputEvent::Submit => {
                 if matches!(self.dialog, Some(Dialog::NewPlaylist(_))) && *src == self.dlg.np_name {
                     self.np_submit(cx);
+                } else if matches!(self.dialog, Some(Dialog::Prompt(_))) {
+                    self.prompt_ok(cx);
                 }
             }
             InputEvent::CtrlSubmit => {
@@ -349,6 +362,43 @@ impl Tarn {
         if self.dialog.take().is_some() {
             cx.notify();
         }
+    }
+
+    pub fn open_prompt(&mut self, title: String, value: String, cb: impl Fn(&mut Tarn, String, &mut Context<Tarn>) + 'static, cx: &mut Context<Self>) {
+        self.close_menu(cx);
+        self.dlg.prompt.update(cx, |i, cx| i.set_value(&value, cx));
+        self.dlg.focus = Some(self.dlg.prompt.clone());
+        self.dialog = Some(Dialog::Prompt(PromptDlg { title, cb: Rc::new(cb) }));
+        cx.notify();
+    }
+
+    fn prompt_ok(&mut self, cx: &mut Context<Self>) {
+        let Some(Dialog::Prompt(p)) = self.dialog.take() else { return };
+        let v = self.dlg.prompt.read(cx).value().to_string();
+        cx.notify();
+        if !v.is_empty() {
+            (p.cb)(self, v, cx);
+        }
+    }
+
+    fn render_prompt(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(Dialog::Prompt(p)) = &self.dialog else { return div().into_any_element() };
+        let title = p.title.clone();
+        let f = self.dlg.prompt.clone();
+        let ff = f.read(cx).is_focused(window);
+        self.dlg_box(360., 20., t, cx)
+            .child(h(title, 16., t).mb(px(12.)))
+            .child(field(&f, ff, 10., 12., t.bg_active, hex(0x444444), None, false))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.))
+                    .mt(px(14.))
+                    .child(ui::text_btn("pr-cancel", tr("Cancel"), BtnStyle::Ghost, false, t).on_click(cx.listener(|this, _, _, cx| this.close_dialog(cx))))
+                    .child(ui::text_btn("pr-ok", tr("OK"), BtnStyle::Primary, false, t).on_click(cx.listener(|this, _, _, cx| this.prompt_ok(cx)))),
+            )
+            .into_any_element()
     }
 
     pub fn open_new_playlist(&mut self, add: Option<String>, cx: &mut Context<Self>) {
@@ -792,11 +842,13 @@ impl Tarn {
             Dialog::NewPlaylist(_) => self.render_np(&t, window, cx),
             Dialog::EditPlaylist(_) => self.render_ep(&t, window, cx),
             Dialog::ImportPlaylist(_) => self.render_imp(&t, window, cx),
+            Dialog::Prompt(_) => self.render_prompt(&t, window, cx),
         };
         let (a, close_on_down) = match self.dialog.as_ref()? {
             Dialog::NewPlaylist(_) => (0.5, false),
             Dialog::EditPlaylist(_) => (0.55, false),
             Dialog::ImportPlaylist(i) => (0.55, i.phase != ImpPhase::Running),
+            Dialog::Prompt(_) => (0.5, false),
         };
         let is_imp = matches!(self.dialog, Some(Dialog::ImportPlaylist(_)));
         let scrim = div()
@@ -849,7 +901,7 @@ impl Tarn {
                 cx.listener(|this, _, w, cx| {
                     cx.stop_propagation();
                     // A click on the box (not a field) moves focus to the box.
-                    let fields = [&this.dlg.np_name, &this.dlg.np_desc, &this.dlg.ep_title, &this.dlg.ep_desc, &this.dlg.imp_name, &this.dlg.imp_text];
+                    let fields = [&this.dlg.np_name, &this.dlg.np_desc, &this.dlg.ep_title, &this.dlg.ep_desc, &this.dlg.imp_name, &this.dlg.imp_text, &this.dlg.prompt];
                     if !fields.iter().any(|f| f.read(cx).is_focused(w)) {
                         w.focus(&this.dlg.fh, cx);
                     }
