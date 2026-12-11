@@ -5218,6 +5218,7 @@
                 wheel
                 showTip
                 scrubTip={false}
+                tipPortal
                 format={(v) => `${Math.round(v * 100)}%`}
                 oninput={(v) => setVolumePrecise(v)}
               />
@@ -5398,6 +5399,7 @@
               wheel
               showTip
               scrubTip={false}
+              tipPortal
               format={(v) => `${Math.round(v * 100)}%`}
               oninput={(v) => setVolumePrecise(v)}
             />

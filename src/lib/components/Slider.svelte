@@ -8,6 +8,8 @@
     showTip = false,
     /** Tip follows cursor on hover (seek). Off = tip sticks to the real value (volume). */
     scrubTip = true,
+    /** Draw the tip in the app root so a clipping player bar can't cut it off. */
+    tipPortal = false,
     /** Absolute wheel/keyboard step. Defaults to 5% of max for wheel, 2% for keys. */
     step = 0,
     format = (v: number) => String(v),
@@ -26,6 +28,7 @@
     wheel?: boolean;
     showTip?: boolean;
     scrubTip?: boolean;
+    tipPortal?: boolean;
     step?: number;
     format?: (v: number) => string;
     /** Seconds (or same unit as max) already downloaded ahead. */
@@ -62,6 +65,18 @@
       : preview ?? (tipHold ? shown : hovering && max > 0 ? (hoverPct / 100) * max : shown),
   );
   let tipVisible = $derived(showTip && max > 0 && (hovering || dragging || tipHold));
+  let tipPos = $derived.by(() => {
+    if (!tipPortal || !tipVisible || !root) return null;
+    const r = root.getBoundingClientRect();
+    const pct = Math.max(8, Math.min(92, tipPct));
+    return { x: r.left + (r.width * pct) / 100, y: r.top };
+  });
+
+  function portal(node: HTMLElement) {
+    (document.querySelector('.app') ?? document.body).appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
   let bufPct = $derived.by(() => {
     if (!max || max <= 0 || !isFinite(max) || !buffered) return 0;
     return Math.max(0, Math.min(100, (buffered / max) * 100));
@@ -216,7 +231,9 @@
     <div class="sbar-fill" style="width:{fillPct}%"></div>
   </div>
   <div class="sbar-thumb" style="left:{fillPct}%"></div>
-  {#if tipVisible}
+  {#if tipPos}
+    <div class="sbar-tip sbar-tip-float" use:portal style="left:{tipPos.x}px;top:{tipPos.y}px">{format(tipVal)}</div>
+  {:else if tipVisible && !tipPortal}
     <div class="sbar-tip" style="left:{Math.max(8, Math.min(92, tipPct))}%">{format(tipVal)}</div>
   {/if}
 </div>

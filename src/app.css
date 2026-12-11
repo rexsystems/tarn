@@ -1616,6 +1616,12 @@ html[data-glass='1'] .sug {
   box-shadow: 0 2px 8px rgba(0,0,0,0.4);
   z-index: 30;
 }
+.sbar-tip.sbar-tip-float {
+  position: fixed;
+  bottom: auto;
+  transform: translate(-50%, calc(-100% - 6px));
+  z-index: 1000;
+}
 .seek,
 .ctrls,
 .player-in {
