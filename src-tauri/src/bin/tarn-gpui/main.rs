@@ -138,6 +138,11 @@ fn main() {
         tarn_lib::login_helper();
         return;
     }
+    // Renews a device-bound Google session in the sign-in profile, hidden.
+    if std::env::args().nth(1).as_deref() == Some("--refresh-helper") {
+        tarn_lib::refresh_helper();
+        return;
+    }
     env_logger::init();
     // Closest match to WebKit's grayscale text weight.
     if std::env::var_os("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST").is_none() {

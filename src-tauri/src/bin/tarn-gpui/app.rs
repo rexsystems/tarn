@@ -1118,6 +1118,13 @@ impl Tarn {
     }
 
     fn on_auth_event(&mut self, payload: Value, cx: &mut Context<Self>) {
+        // The backend could not renew the session: YouTube answers as
+        // signed out, so the library would just look empty. Ask for a new
+        // sign-in instead.
+        if payload.get("expired").and_then(|b| b.as_bool()) == Some(true) {
+            self.auth_prompt("expired", cx);
+            return;
+        }
         if payload.get("error").and_then(|e| e.as_str()).is_some_and(|e| !e.is_empty()) {
             self.toast(
                 tr("Sign-in didn't work: YouTube Music still sees you as signed out. Close the sign-in window and try again; if it keeps failing, send the diagnostics."),
@@ -1158,6 +1165,11 @@ impl Tarn {
                 this.home_boot = true;
             }
             if a.signed_in {
+                // Signed in with a live account again: an old "session
+                // expired" prompt no longer applies.
+                if a.account.is_some() {
+                    this.toasts.retain(|t| t.kind != ToastKind::Auth);
+                }
                 this.load_library(Some(if was { 2 } else { 4 }), None, cx);
                 this.load_home(None, cx);
                 if this.view == View::Explore {

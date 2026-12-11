@@ -625,7 +625,13 @@
       }
     }).then((u) => unsubs.push(u));
     api.exportStatus().then((s) => { exp = s; }).catch(() => {});
-    listen<{ error?: string }>('auth', (ev) => {
+    listen<{ error?: string; expired?: boolean }>('auth', (ev) => {
+      // The session could not be renewed: ask for a new sign-in instead of
+      // showing an empty library.
+      if (ev.payload?.expired) {
+        authPrompt('expired');
+        return;
+      }
       if (ev.payload?.error) {
         toast(tr("Sign-in didn't work: YouTube Music still sees you as signed out. Close the sign-in window and try again; if it keeps failing, send the diagnostics."), 'error', 9000);
       }

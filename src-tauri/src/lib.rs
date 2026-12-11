@@ -588,16 +588,46 @@ async fn restore_session(app: &App, handle: &Host) {
         .store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Seconds to wait before refreshing a signed-out session again after
+/// `failed` refreshes in a row did not bring it back: 1, 2, 4, 8 minutes,
+/// then every 15. Each try may open a hidden browser window, and retrying
+/// every minute forever helps nobody.
+fn stale_retry_secs(failed: u32) -> u64 {
+    const FIRST: u64 = 60;
+    const MAX: u64 = 15 * 60;
+    (FIRST << failed.min(4)).min(MAX)
+}
+
 /// Copy renewed cookies out of the sign-in webview profile (see
 /// `login::refresh_from_profile`). True when a session was applied.
 async fn refresh_session_from_webview(app: &App, handle: &Host) -> bool {
     use crate::auth::health;
     let before = app.ytm.cookie_header().unwrap_or_default();
-    // Only the desktop app has the sign-in webview profile.
-    let Some(tauri_handle) = handle.tauri() else {
-        return false;
+    // Only the desktop app has the sign-in webview profile. The Tauri app
+    // opens the hidden window itself; the native (GPUI) app has no webview,
+    // so a small `--refresh-helper` process does it. Without that helper a
+    // device-bound session was never renewed in the native app and Google
+    // signed it out a while after every sign-in.
+    let fresh = if let Some(tauri_handle) = handle.tauri() {
+        login::refresh_from_profile(tauri_handle).await
+    } else {
+        #[cfg(desktop)]
+        {
+            // A plain jar renews itself through RotateCookies; only a
+            // device-bound or signed-out one needs the browser profile.
+            if !handle.is_desktop()
+                || (!crate::auth::is_device_bound(&before) && !health::get().stale)
+            {
+                return false;
+            }
+            refresh_via_helper().await
+        }
+        #[cfg(not(desktop))]
+        {
+            return false;
+        }
     };
-    match login::refresh_from_profile(tauri_handle).await {
+    match fresh {
         Ok(Some(header)) => {
             let changed = crate::auth::changed_cookie_names(&before, &header);
             crate::diag::log(format!(
@@ -2547,6 +2577,106 @@ pub fn login_helper() {
     }
 }
 
+/// Runs `<this exe> --refresh-helper` and reads its answer: `HDR <cookie
+/// header>` with the renewed session, or `NONE` when the sign-in profile
+/// has no usable session. Cookie values are never logged.
+#[cfg(desktop)]
+async fn refresh_via_helper() -> anyhow::Result<Option<String>> {
+    use std::process::Stdio;
+    use std::sync::atomic::Ordering;
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    // The sign-in window owns the profile while it is open.
+    if LOGIN_HELPER.load(Ordering::SeqCst) {
+        crate::diag::log("session refresh: skipped, sign-in window is open");
+        return Ok(None);
+    }
+    let exe = std::env::current_exe()?;
+    let mut child = tokio::process::Command::new(exe)
+        .arg("--refresh-helper")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("refresh helper: {e}"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("refresh helper: no pipe"))?;
+    let read = async {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Some(line) = lines.next_line().await? {
+            if let Some(header) = line.strip_prefix("HDR ") {
+                return Ok::<_, std::io::Error>(Some(header.to_string()));
+            }
+            if line.trim() == "NONE" {
+                return Ok(None);
+            }
+        }
+        Ok(None)
+    };
+    // The helper gives up after ~30s on its own; this only guards a hang.
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(75), read).await;
+    let _ = child.start_kill();
+    let _ = child.wait().await;
+    match answer {
+        Ok(Ok(header)) => Ok(header.filter(|h| auth::session_complete_from_header(h))),
+        Ok(Err(e)) => Err(anyhow::anyhow!("refresh helper: {e}")),
+        Err(_) => Err(anyhow::anyhow!("refresh helper timed out")),
+    }
+}
+
+/// `tarn-gpui --refresh-helper`: loads music.youtube.com once, hidden, in
+/// the sign-in webview profile so the browser renews a device-bound
+/// session, prints the renewed cookie header on stdout and exits.
+#[cfg(desktop)]
+pub fn refresh_helper() {
+    use std::io::Write;
+
+    let mut ctx = context();
+    ctx.config_mut().app.windows.clear();
+    ctx.config_mut().app.tray_icon = None;
+    let app = tauri::Builder::default()
+        .setup(|app| {
+            // No Dock icon for a window nobody sees.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let line = match login::refresh_from_profile(&handle).await {
+                    Ok(Some(header)) => format!("HDR {header}"),
+                    Ok(None) => "NONE".to_string(),
+                    Err(e) => {
+                        crate::diag::log(format!("session refresh: {e}"));
+                        "NONE".to_string()
+                    }
+                };
+                {
+                    let mut out = std::io::stdout().lock();
+                    let _ = writeln!(out, "{line}");
+                    let _ = out.flush();
+                }
+                handle.exit(0);
+            });
+            Ok(())
+        })
+        .build(ctx);
+    match app {
+        // Closing the hidden window must not end the process before the
+        // answer is written; only the explicit exit above does.
+        Ok(app) => app.run(|_, ev| {
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = ev {
+                api.prevent_exit();
+            }
+        }),
+        Err(e) => {
+            eprintln!("refresh helper: {e}");
+            println!("NONE");
+        }
+    }
+}
+
 async fn apply_session(app: &App, header: String) -> anyhow::Result<()> {
     let complete = crate::auth::session_complete_from_header(&header);
     crate::diag::log(format!(
@@ -3315,19 +3445,29 @@ pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>)
     tauri::async_runtime::spawn(async move {
         use crate::auth::health;
         const PERIOD: u64 = 8 * 60;
-        const STALE_RETRY: u64 = 60;
+        // Refreshes in a row that left YouTube answering as signed out.
+        let mut failed_in_row: u32 = 0;
+        // The UI was told the session ended (once per episode).
+        let mut told_expired = false;
+        // When this loop last tried, whether or not a refresh was recorded
+        // (a host without a sign-in profile records none).
+        let mut last_try: u64 = 0;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             if !app_rotate.auth.lock().signed_in || is_mock() {
+                failed_in_row = 0;
+                told_expired = false;
                 continue;
             }
             let h = health::get();
-            let since = health::now().saturating_sub(h.last_refresh_at);
-            let due = h.last_refresh_at == 0 || since >= PERIOD;
-            let urgent = h.stale && since >= STALE_RETRY;
+            let since = health::now().saturating_sub(h.last_refresh_at.max(last_try));
+            let due = last_try == 0 || since >= PERIOD;
+            let retry = stale_retry_secs(failed_in_row);
+            let urgent = h.stale && since >= retry;
             if !due && !urgent {
                 continue;
             }
+            last_try = health::now();
             crate::diag::log(format!(
                 "session refresh: start ({})",
                 if urgent { format!("stale: {}", h.stale_reason) } else { "periodic".into() }
@@ -3350,6 +3490,8 @@ pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>)
                 health::summary()
             ));
             if let Some(acc) = acc {
+                failed_in_row = 0;
+                told_expired = false;
                 let had = app_rotate.auth.lock().account.is_some();
                 app_rotate.auth.lock().account = Some(acc);
                 if !had || urgent {
@@ -3357,6 +3499,21 @@ pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>)
                     let _ = handle_rotate.emit(
                         "auth",
                         serde_json::json!({ "signed_in": true }),
+                    );
+                }
+            } else if health::get().stale {
+                failed_in_row = failed_in_row.saturating_add(1);
+                // Two refreshes could not bring the account back: Google
+                // ended this session. Say so instead of showing an empty
+                // library as if the user had no playlists.
+                if failed_in_row >= 2 && !told_expired {
+                    told_expired = true;
+                    crate::diag::log(
+                        "session refresh: still signed out after refresh - asking the user to sign in again",
+                    );
+                    let _ = handle_rotate.emit(
+                        "auth",
+                        serde_json::json!({ "signed_in": true, "expired": true }),
                     );
                 }
             }
@@ -3864,5 +4021,19 @@ mod settings_tests {
         assert!(!s.notifications);
         assert!(s.notifications_migrated);
         let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod session_refresh_tests {
+    use super::stale_retry_secs;
+
+    #[test]
+    fn stale_retry_backs_off_to_fifteen_minutes() {
+        assert_eq!(stale_retry_secs(0), 60);
+        assert_eq!(stale_retry_secs(1), 120);
+        assert_eq!(stale_retry_secs(3), 480);
+        assert_eq!(stale_retry_secs(4), 900);
+        assert_eq!(stale_retry_secs(40), 900);
     }
 }
