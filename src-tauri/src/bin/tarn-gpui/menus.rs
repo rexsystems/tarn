@@ -54,6 +54,12 @@ impl Tarn {
         if let Some(p) = self.render_popovers(window, cx) {
             out.push(p);
         }
+        if let Some(t) = self.render_toasts(window, cx) {
+            out.push(t);
+        }
+        if let Some(d) = self.render_dialog(window, cx) {
+            out.push(d);
+        }
         if let Some(m) = self.render_menu(window, cx) {
             out.push(m);
         }

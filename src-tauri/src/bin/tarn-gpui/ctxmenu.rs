@@ -370,6 +370,18 @@ impl Tarn {
 
     /// `changePlaylistCover`: pick an image, centre-crop it to 400×400 JPEG.
     pub fn change_playlist_cover(&mut self, id: String, cx: &mut Context<Self>) {
+        self.pick_cover_image(cx, move |this, res, cx| match res {
+            Ok(bytes) => {
+                store::set_custom_cover(&id, &bytes);
+                crate::ui::bump_custom_covers(cx);
+                this.info(tr("Cover changed (on this device)"), 2400, cx);
+            }
+            Err(e) => this.fail(&e, "Couldn't use this image", cx),
+        });
+    }
+
+    /// File picker + centre-crop to a 400×400 JPEG (`fileToCover`).
+    pub fn pick_cover_image(&mut self, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, Result<Vec<u8>, String>, &mut Context<Self>) + 'static) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
@@ -385,14 +397,7 @@ impl Tarn {
                 image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 86).encode_image(&sq).map_err(|e| e.to_string())?;
                 Ok(out)
             })();
-            let _ = this.update(cx, |this, cx| match res {
-                Ok(bytes) => {
-                    store::set_custom_cover(&id, &bytes);
-                    crate::ui::bump_custom_covers(cx);
-                    this.info(tr("Cover changed (on this device)"), 2400, cx);
-                }
-                Err(e) => this.fail(&e, "Couldn't use this image", cx),
-            });
+            let _ = this.update(cx, |this, cx| done(this, res, cx));
         })
         .detach();
     }

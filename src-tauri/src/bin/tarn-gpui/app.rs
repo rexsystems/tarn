@@ -514,6 +514,7 @@ pub struct Tarn {
     pub dialog: Option<crate::dialogs::Dialog>,
     pub pui: crate::player::PlayerUi,
     pub pop: crate::popovers::PopUi,
+    pub dlg: crate::dialogs::DialogUi,
     pub win_w: f32,
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
@@ -621,6 +622,7 @@ impl Tarn {
             dialog: None,
             pui: Tarn::init_player_ui(cx),
             pop: Tarn::init_popovers(cx),
+            dlg: Tarn::init_dialogs(cx),
             win_w: 1240.,
             main_hover: false,
             shelf_tracks_mode: false,
@@ -1742,7 +1744,7 @@ impl Tarn {
                     this.after(350 + attempt as u64 * 250, cx, move |this, cx| this.library_full(retries, attempt + 1, cx));
                     return;
                 }
-                this.library = Some(l);
+                this.library = Some(this.with_pending(l));
                 if let Some(id) = this.player.track.as_ref().map(|t| t.id.clone()) {
                     if this.known_liked_id(&id) {
                         this.player.liked = true;

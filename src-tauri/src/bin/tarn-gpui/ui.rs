@@ -303,8 +303,9 @@ pub fn cover(o: CoverOpts, cx: &mut App) -> AnyElement {
             .justify_center()
             .text_color(t.text_3)
             .font_weight(fw(600.))
-            .text_size(px((o.w.min(o.h) * 0.4).clamp(12., 28.)))
-            .line_height(px((o.w.min(o.h) * 0.4).clamp(12., 28.)))
+            // `clamp(12px, 40%, 28px)`: the 40% is of the parent's font size (14px), so 12px.
+            .text_size(px(12.))
+            .line_height(px(12.))
             .child("?")
             .into_any_element(),
     }
