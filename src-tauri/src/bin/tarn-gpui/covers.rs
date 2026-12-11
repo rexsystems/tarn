@@ -120,7 +120,7 @@ pub fn yt_thumb(id: &str) -> String {
     format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg")
 }
 
-fn is_video_id(id: &str) -> bool {
+pub fn is_video_id(id: &str) -> bool {
     id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
@@ -173,6 +173,7 @@ impl Covers {
         self.inner.lock().map.insert(key.clone(), CoverState::Loading);
         let me = self.clone();
         let bridge = cx.global::<Bridge>().clone();
+        let http = bridge.http.clone();
         let src = src.to_string();
         let vid = video_id.map(|s| s.to_string());
         let task = bridge.run(async move {
@@ -195,7 +196,7 @@ impl Covers {
                 if file.is_file() {
                     return Some(file);
                 }
-                let Ok(resp) = bridge.http.get(&url).send().await else { continue };
+                let Ok(resp) = http.get(&url).send().await else { continue };
                 if !resp.status().is_success() {
                     continue;
                 }

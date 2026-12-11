@@ -1,0 +1,423 @@
+//! Small building blocks shared by every screen: icons, covers, buttons,
+//! shimmer, spinner, text helpers. Each mirrors a Svelte component or a CSS
+//! class of `src/app.css` (named in the comments).
+
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AnimationExt, canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, quad, svg,
+    AnyElement, App, Bounds, Corners, Div, ElementId, FontWeight, Hsla, ObjectFit, Pixels,
+    SharedString, Stateful, Svg, Transformation,
+};
+
+use crate::assets;
+use crate::covers::{CoverState, Covers};
+use crate::theme::{hex, white_a, Theme};
+
+pub const FONT: &str = "Tarn Inter";
+
+pub fn fw(w: f32) -> FontWeight {
+    FontWeight(w)
+}
+
+pub fn theme(cx: &App) -> Theme {
+    cx.global::<Theme>().clone()
+}
+
+/// `<Hi icon size>`: a Hugeicons stroke icon tinted by the text color.
+pub fn icon(name: &str, size: f32) -> Svg {
+    svg().path(assets::icon_path(name, size)).size(px(size)).flex_none()
+}
+
+pub fn icon_sw(name: &str, size: f32, stroke: f32) -> Svg {
+    svg().path(assets::icon_path_stroke(name, size, stroke)).size(px(size)).flex_none()
+}
+
+pub fn icon_c(name: &str, size: f32, color: Hsla) -> Svg {
+    icon(name, size).text_color(color)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Btn {
+    Md,
+    Lg,
+    Xl,
+}
+
+/// `.ibtn` (IconBtn.svelte). `round` = the player's circle hover.
+pub struct IconBtn {
+    pub id: ElementId,
+    pub icon: &'static str,
+    pub alt: Option<&'static str>,
+    pub show_alt: bool,
+    pub size: f32,
+    pub btn: Btn,
+    pub on: bool,
+    pub danger: bool,
+    pub disabled: bool,
+    pub spinning: bool,
+    pub round: bool,
+}
+
+impl IconBtn {
+    pub fn new(id: impl Into<ElementId>, icon: &'static str, size: f32) -> Self {
+        Self {
+            id: id.into(),
+            icon,
+            alt: None,
+            show_alt: false,
+            size,
+            btn: Btn::Md,
+            on: false,
+            danger: false,
+            disabled: false,
+            spinning: false,
+            round: false,
+        }
+    }
+    pub fn alt(mut self, alt: &'static str, show: bool) -> Self {
+        self.alt = Some(alt);
+        self.show_alt = show;
+        self
+    }
+    pub fn btn(mut self, b: Btn) -> Self {
+        self.btn = b;
+        self
+    }
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.disabled = d;
+        self
+    }
+    pub fn spinning(mut self, s: bool) -> Self {
+        self.spinning = s;
+        self
+    }
+    pub fn round(mut self) -> Self {
+        self.round = true;
+        self
+    }
+
+    pub fn render(self, t: &Theme) -> Stateful<Div> {
+        let d = match self.btn {
+            Btn::Md => 40.,
+            Btn::Lg => 44.,
+            Btn::Xl => 56.,
+        };
+        let xl = self.btn == Btn::Xl;
+        let color = if xl {
+            hex(0x141312)
+        } else if self.on && self.danger {
+            t.danger
+        } else if self.on {
+            t.accent
+        } else {
+            t.text_2
+        };
+        let name = if self.show_alt { self.alt.unwrap_or(self.icon) } else { self.icon };
+        let radius = if xl || self.round { d / 2. } else { 10. };
+        let mut el = div()
+            .id(self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(d))
+            .rounded(px(radius))
+            .text_color(color)
+            .cursor_pointer();
+        if xl {
+            el = el.bg(t.text).hover(|s| s.bg(gpui::white()));
+        } else if !self.disabled {
+            let (h, a, hc) = (t.bg_hover, t.bg_active, if self.on { color } else { t.text });
+            el = el.hover(move |s| s.bg(h).text_color(hc)).active(move |s| s.bg(a));
+        }
+        if self.disabled {
+            el = el.opacity(0.35).cursor_default();
+        }
+        if self.spinning {
+            el.child(if xl { spinner(22., 3., color) } else { spinner(18., 2.5, color) })
+        } else {
+            el.child(icon(name, self.size))
+        }
+    }
+}
+
+/// `.ibtn-spin` / `.spin`: a ring with one bright quarter, 0.7s per turn.
+pub fn spinner(size: f32, stroke: f32, color: Hsla) -> AnyElement {
+    let ring = div()
+        .absolute()
+        .inset_0()
+        .rounded_full()
+        .border(px(stroke))
+        .border_color(crate::theme::with_alpha(color, 0.28));
+    let arc = svg()
+        .path(SharedString::from(format!("svg/arc/{size}/{stroke}")))
+        .size(px(size))
+        .text_color(color)
+        .with_animation(
+            "spin",
+            gpui::Animation::new(Duration::from_millis(700)).repeat(),
+            |s, d| s.with_transformation(Transformation::rotate(gpui::percentage(d))),
+        );
+    div().relative().size(px(size)).flex_none().child(ring).child(arc).into_any_element()
+}
+
+/// `.shimmer`: 1200px gradient band sweeping 1.5s, per element.
+pub fn shimmer(radius: f32, light: bool) -> gpui::Canvas<()> {
+    let (base, hi) = if light { (hex(0xe9e5df), hex(0xf6f3ee)) } else { (hex(0x181715), hex(0x2a2926)) };
+    let start = *SHIMMER_EPOCH;
+    canvas(
+        |_, _, _| (),
+        move |b: Bounds<Pixels>, _, window, _| {
+            let r = Corners::all(px(radius));
+            window.paint_quad(quad(b, r, base, gpui::Edges::default(), gpui::transparent_black(), Default::default()));
+            let t = start.elapsed().as_secs_f32() % 1.5 / 1.5;
+            let p = -600. + 1200. * t;
+            window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
+                for k in -1..=1 {
+                    let peak = b.origin.x + px(p + 540. + 1200. * k as f32);
+                    // 20% .. 45% .. 70% of 1200px: 300px ramps either side.
+                    let left = Bounds::new(point(peak - px(300.), b.origin.y), gpui::size(px(300.), b.size.height));
+                    let right = Bounds::new(point(peak, b.origin.y), gpui::size(px(300.), b.size.height));
+                    if left.right() < b.left() || left.left() > b.right() {
+                    } else {
+                        window.paint_quad(quad(
+                            left,
+                            Corners::default(),
+                            linear_gradient(90., linear_color_stop(base, 0.), linear_color_stop(hi, 1.)),
+                            gpui::Edges::default(),
+                            gpui::transparent_black(),
+                            Default::default(),
+                        ));
+                    }
+                    if !(right.right() < b.left() || right.left() > b.right()) {
+                        window.paint_quad(quad(
+                            right,
+                            Corners::default(),
+                            linear_gradient(90., linear_color_stop(hi, 0.), linear_color_stop(base, 1.)),
+                            gpui::Edges::default(),
+                            gpui::transparent_black(),
+                            Default::default(),
+                        ));
+                    }
+                }
+            });
+            window.request_animation_frame();
+        },
+    )
+}
+
+static SHIMMER_EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+
+/// `<Cover>`: picture, shimmer while loading, "?" when there's none.
+pub struct CoverOpts<'a> {
+    pub src: Option<&'a str>,
+    pub w: f32,
+    pub h: f32,
+    pub radius: f32,
+    pub round: bool,
+    pub video_id: Option<&'a str>,
+}
+
+pub fn cover_box(src: Option<&str>, w: f32, h: f32, radius: f32, cx: &mut App) -> AnyElement {
+    cover(CoverOpts { src, w, h, radius, round: false, video_id: None }, cx)
+}
+
+pub fn cover(o: CoverOpts, cx: &mut App) -> AnyElement {
+    let t = theme(cx);
+    let radius = if o.round { o.w.max(o.h) / 2. } else { o.radius };
+    let state = match o.src.filter(|s| !s.is_empty()) {
+        Some(s) => {
+            let covers = cx.global::<Covers>().clone();
+            covers.get(s, o.w, o.h, o.video_id, cx)
+        }
+        None => match o.video_id {
+            Some(v) if crate::covers::is_video_id(v) => {
+                let covers = cx.global::<Covers>().clone();
+                covers.get(&crate::covers::yt_thumb(v), o.w, o.h, None, cx)
+            }
+            _ => CoverState::Failed,
+        },
+    };
+    let base = div().relative().flex_none().w(px(o.w)).h(px(o.h)).rounded(px(radius)).overflow_hidden();
+    match state {
+        CoverState::Ready(p) => base
+            .child(
+                img(p.to_path_buf())
+                    .size_full()
+                    .rounded(px(radius))
+                    .object_fit(ObjectFit::Cover)
+                    .with_fallback(move || div().size_full().into_any_element()),
+            )
+            .into_any_element(),
+        CoverState::Loading => base.child(shimmer(radius, t.is_light()).size_full()).into_any_element(),
+        CoverState::Failed => base
+            .bg(t.bg_elev)
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(t.text_3)
+            .font_weight(fw(600.))
+            .text_size(px((o.w.min(o.h) * 0.4).clamp(12., 28.)))
+            .line_height(px((o.w.min(o.h) * 0.4).clamp(12., 28.)))
+            .child("?")
+            .into_any_element(),
+    }
+}
+
+/// Text block helpers (`.t-1` .. `.t-meta`).
+pub fn txt(size: f32, line: f32, weight: f32, color: Hsla) -> Div {
+    div().text_size(px(size)).line_height(px(line)).font_weight(fw(weight)).text_color(color)
+}
+
+/// One-line clamp with ellipsis.
+pub fn one_line(d: Div) -> Div {
+    d.min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis()
+}
+
+pub fn clamp2(d: Div) -> Div {
+    d.min_w_0().overflow_hidden().line_clamp(2)
+}
+
+/// Hairline.
+pub fn hline(t: &Theme) -> Div {
+    div().h(px(1.)).w_full().bg(t.line)
+}
+
+pub fn fmt_time(secs: f64) -> String {
+    if !secs.is_finite() || secs < 0. {
+        return "0:00".into();
+    }
+    let s = secs.floor() as u64;
+    let (h, m, s) = (s / 3600, (s / 60) % 60, s % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
+pub fn artists_line(a: &[String]) -> String {
+    a.join(", ")
+}
+
+/// Plain white-alpha helper used by many CSS rules.
+pub fn wa(a: f32) -> Hsla {
+    white_a(a)
+}
+
+/// A ring spinner with its own track color and speed (`.gs-spin`, `.spin`).
+pub fn spinner_plain(size: f32, stroke: f32, color: Hsla, track: Hsla, ms: u64) -> AnyElement {
+    let ring = div().absolute().inset_0().rounded_full().border(px(stroke)).border_color(track);
+    let arc = svg()
+        .path(SharedString::from(format!("svg/arc/{size}/{stroke}")))
+        .size(px(size))
+        .text_color(color)
+        .with_animation(
+            "spin",
+            gpui::Animation::new(Duration::from_millis(ms)).repeat(),
+            |s, d| s.with_transformation(Transformation::rotate(gpui::percentage(d))),
+        );
+    div().relative().size(px(size)).flex_none().child(ring).child(arc).into_any_element()
+}
+
+/// CSS `box-shadow: x y blur color`.
+pub fn shadow(x: f32, y: f32, blur: f32, color: Hsla) -> gpui::BoxShadow {
+    gpui::BoxShadow { color, offset: point(px(x), px(y)), blur_radius: px(blur), spread_radius: px(0.), inset: false }
+}
+
+fn cover_key(u: &str) -> String {
+    if let Some(vi) = u.split("/vi/").nth(1) {
+        let id = vi.split('/').next().unwrap_or("");
+        if id.len() == 11 {
+            return id.into();
+        }
+    }
+    let base = u.split('?').next().unwrap_or(u);
+    if let Some(eq) = base.rfind('=') {
+        if eq > 0 && (base.contains("googleusercontent") || base.contains("ggpht") || base.contains("yt3.")) {
+            return base[..eq].into();
+        }
+    }
+    base.into()
+}
+
+/// PlaylistCover.svelte: Liked / Episodes tiles, custom cover, 2x2 mosaic, or the cover.
+pub fn playlist_cover(id: &str, name: &str, src: Option<&str>, covers: &[String], size: f32, radius: f32, cx: &mut App) -> AnyElement {
+    let t = theme(cx);
+    let pid = id.strip_prefix("VL").unwrap_or(id);
+    let n = name.to_lowercase();
+    let icon_size = (size * 0.42).round().max(14.);
+    let special = |icon_name: &'static str, a: u32, b: u32| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(size))
+            .rounded(px(radius))
+            .bg(linear_gradient(135., linear_color_stop(hex(a), 0.), linear_color_stop(hex(b), 1.)))
+            .text_color(gpui::white())
+            .child(icon(icon_name, icon_size))
+            .into_any_element()
+    };
+    if pid == "LM" || n == "liked music" || n == "liked songs" {
+        // #4a148c -> #c2185b -> #ec407a (two stops: the ends carry the look)
+        return special("ThumbsUpIcon", 0x4a148c, 0xe03070);
+    }
+    if pid == "SE" || n.contains("episodes for later") {
+        return special("Bookmark02Icon", 0x0d47a1, 0x00838f);
+    }
+    if let Some(p) = crate::store::custom_cover(id) {
+        return div()
+            .flex_none()
+            .size(px(size))
+            .rounded(px(radius))
+            .overflow_hidden()
+            .child(img(p).size_full().object_fit(ObjectFit::Cover))
+            .into_any_element();
+    }
+    let mut tiles: Vec<String> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for u in covers {
+        if u.is_empty() || u.contains("/mixart") || u.contains("music.youtube.com/image/") || u.contains("playlist-empty-state") {
+            continue;
+        }
+        if !seen.insert(cover_key(u)) {
+            continue;
+        }
+        tiles.push(u.clone());
+        if tiles.len() == 4 {
+            break;
+        }
+    }
+    if tiles.len() >= 2 {
+        let cell = (size - 1.) / 2.;
+        let mut grid = div()
+            .flex()
+            .flex_none()
+            .flex_wrap()
+            .gap(px(1.))
+            .size(px(size))
+            .rounded(px(radius))
+            .overflow_hidden()
+            .bg(t.bg_elev);
+        for i in 0..4 {
+            grid = grid.child(match tiles.get(i) {
+                Some(u) => cover_box(Some(u), cell, cell, 0., cx),
+                None => div().w(px(cell)).h(px(cell)).bg(t.bg_elev).into_any_element(),
+            });
+        }
+        return grid.into_any_element();
+    }
+    let s = src.filter(|c| !c.contains("playlist-empty-state")).map(String::from).or(tiles.first().cloned());
+    cover_box(s.as_deref(), size, size, radius, cx)
+}

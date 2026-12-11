@@ -39,15 +39,18 @@ required-features = ["native"]
 
 [features]
 server = ["dep:axum", "dep:rust-embed"]
-native = ["dep:gpui", "dep:gpui_platform", "dep:futures"]
+native = ["dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 gpui = { version = "0.3", optional = true }
-gpui_platform = { version = "0.3", optional = true }
+gpui_platform = { version = "0.3", optional = true, features = ["x11", "wayland"] }
 futures = { version = "0.3", optional = true }
+env_logger = { version = "0.11", optional = true }
+unicode-segmentation = { version = "1", optional = true }
+unicode-normalization = { version = "0.1", optional = true }
 tauri = { version = "2", features = [] }
 axum = { version = "0.8", features = ["ws"], optional = true }
 rust-embed = { version = "8", features = ["mime-guess"], optional = true }

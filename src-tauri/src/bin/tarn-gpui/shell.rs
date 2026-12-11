@@ -1,0 +1,585 @@
+//! App frame: title bar (TitleBar.svelte), sidebar, main scroller and the
+//! grid from `.app` in app.css.
+
+use gpui::{
+    AnimationExt, div, prelude::*, px, AnyElement, Context, FocusHandle, MouseButton, SharedString, Window,
+};
+use tarn_lib::models::PlaylistCard;
+
+use crate::app::{Tarn, View};
+use crate::i18n::tr;
+use crate::store;
+use crate::theme::{hex, with_alpha, Theme};
+use crate::ui::{self, cover, fw, icon, one_line, txt, CoverOpts};
+
+pub const TITLEBAR: f32 = 36.;
+pub const SIDE: f32 = 240.;
+pub const PLAYER: f32 = 104.;
+
+impl Tarn {
+    pub fn nav_on(&self, id: &str) -> bool {
+        self.view.id() == id
+    }
+
+    pub fn side_playlists(&self) -> Vec<PlaylistCard> {
+        let all = self.library.as_ref().map(|l| l.playlists.clone()).unwrap_or_default();
+        let f = crate::filter::filter_named(&all, &self.side_q, |p: &PlaylistCard| p.name.clone());
+        let f: Vec<PlaylistCard> = if self.off.offline {
+            let ids = self.off_src_ids();
+            f.into_iter().filter(|p| ids.contains(&p.id)).collect()
+        } else {
+            f
+        };
+        store::with_pinned_first(&f, |p| p.id.clone())
+    }
+
+    pub fn off_src_ids(&self) -> std::collections::HashSet<String> {
+        self.off.status.as_ref().map(|s| s.sources.iter().map(|x| x.id.clone()).collect()).unwrap_or_default()
+    }
+
+    pub fn dl_busy(&self) -> bool {
+        self.off.status.as_ref().is_some_and(|s| s.queued + s.active.len() as u64 > 0)
+    }
+
+    // ---- title bar ---------------------------------------------------------------------
+
+    fn render_titlebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let can_back = !self.back_stack.is_empty();
+        let can_fwd = !self.fwd_stack.is_empty();
+        let nav_btn = |id: &'static str, ic: &'static str, enabled: bool, t: &Theme| {
+            let (h, tx) = (t.bg_hover, t.text);
+            div()
+                .id(id)
+                .size(px(28.))
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(t.text_2)
+                .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(h).text_color(tx)))
+                .when(!enabled, |d| d.opacity(0.28))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(icon(ic, 16.))
+        };
+        let nav = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.))
+            .pl(px(8.))
+            .pr(px(4.))
+            .child(nav_btn("tb-back", "ArrowLeft01Icon", can_back, &t).on_click(cx.listener(|this, _, _, cx| this.go_back(cx))))
+            .child(nav_btn("tb-fwd", "ArrowRight01Icon", can_fwd, &t).on_click(cx.listener(|this, _, _, cx| this.go_fwd(cx))));
+
+        let vw = f32::from(window.viewport_size().width);
+        let center_w = (vw - 320.).min(460.).max(180.);
+        let center = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px((vw - center_w) / 2.))
+            .w(px(center_w))
+            .flex()
+            .items_center()
+            .justify_center()
+            .when_some(self.search.clone(), |d, s| d.child(s));
+
+        let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(2.));
+        if store::acct_top() {
+            let on = self.acct_menu.is_some();
+            let av: AnyElement = match self.auth.account.as_ref().and_then(|a| a.photo.clone()).filter(|_| self.auth.signed_in) {
+                Some(p) => cover(CoverOpts { src: Some(&p), w: 26., h: 26., radius: 13., round: true, video_id: None }, cx),
+                None => div()
+                    .size(px(26.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(t.bg_active)
+                    .text_color(t.text_2)
+                    .child(icon("UserCircle02Icon", 18.))
+                    .into_any_element(),
+            };
+            let hov = t.bg_hover;
+            let ring = with_alpha(t.text, 0.3);
+            actions = actions.child(
+                div()
+                    .id("tb-acct")
+                    .size(px(32.))
+                    .ml(px(2.))
+                    .mr(px(6.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .when(on, |d| d.border_2().border_color(ring))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, _, cx| {
+                        let p = e.position();
+                        this.toggle_acct_menu(f32::from(p.x), f32::from(p.y), true, cx);
+                    }))
+                    .child(av),
+            );
+        }
+
+        let maximized = window.is_maximized();
+        let tb_btn = |id: &'static str, path: &'static str, close: bool, t: &Theme| {
+            let (h, tx) = if close { (hex(0xe81123), gpui::white()) } else { (t.bg_hover, t.text) };
+            div()
+                .id(id)
+                .w(px(if close { 52. } else { 46. }))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(if close { t.text } else { t.text_2 })
+                .hover(move |s| s.bg(h).text_color(tx))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(gpui::svg().path(path).size(px(12.)))
+        };
+        let btns = div()
+            .flex()
+            .flex_none()
+            .h_full()
+            .child(tb_btn("tb-min", "svg/tb-min", false, &t).on_click(|_, window, _| window.minimize_window()))
+            .child(
+                tb_btn("tb-max", if maximized { "svg/tb-restore" } else { "svg/tb-max" }, false, &t)
+                    .on_click(|_, window, _| window.zoom_window()),
+            )
+            .child(tb_btn("tb-close", "svg/tb-close", true, &t).on_click(cx.listener(|this, _, window, cx| this.close_window(window, cx))));
+
+        div()
+            .id("titlebar")
+            .relative()
+            .flex_none()
+            .h(px(TITLEBAR))
+            .w_full()
+            .flex()
+            .items_center()
+            .bg(t.bg_side)
+            .border_b_1()
+            .border_color(t.line)
+            .on_mouse_down(MouseButton::Left, |e, window, _| {
+                if e.click_count == 2 {
+                    window.zoom_window();
+                } else {
+                    window.start_window_move();
+                }
+            })
+            .child(nav)
+            .child(center)
+            .child(actions)
+            .child(btns)
+            .into_any_element()
+    }
+
+    pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send("save_session_now", serde_json::json!({}), cx);
+        if self.settings.close_to_tray && self.settings.tray_icon {
+            crate::desktop::hide_to_tray(window, cx);
+        } else {
+            cx.quit();
+        }
+    }
+
+    pub fn toggle_acct_menu(&mut self, x: f32, y: f32, top: bool, cx: &mut Context<Self>) {
+        self.acct_menu = if self.acct_menu.is_some() { None } else { Some((x, y, top)) };
+        cx.notify();
+    }
+
+    // ---- sidebar -----------------------------------------------------------------------
+
+    fn nav_item(&self, id: &'static str, ic: &'static str, label: &str, on: bool, compact: bool, t: &Theme) -> gpui::Stateful<gpui::Div> {
+        let (h, tx) = (t.bg_hover, t.text);
+        let hgt = if compact { 34. } else { 38. };
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .h(px(hgt))
+            .px(px(10.))
+            .w_full()
+            .rounded(px(9.))
+            .text_size(px(13.5))
+            .line_height(px(18.))
+            .font_weight(fw(550.))
+            .cursor_pointer()
+            .when(on, |d| d.bg(t.accent_dim).text_color(t.accent))
+            .when(!on, |d| d.text_color(t.text_2).hover(move |s| s.bg(h).text_color(tx)))
+            .child(div().w(px(22.)).flex_none().flex().items_center().justify_center().child(icon(ic, 20.)))
+            .child(SharedString::from(tr(label)))
+    }
+
+    fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let vh = f32::from(window.viewport_size().height);
+        let compact = vh <= 740.;
+        let v = self.view.clone();
+        let explore_on = matches!(v, View::Explore | View::Charts | View::NewReleases | View::Genre { .. });
+        let brand = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.))
+            .when(compact, |d| d.pt(px(10.)).pb(px(6.)).px(px(14.)))
+            .when(!compact, |d| d.pt(px(14.)).pb(px(10.)).px(px(16.)))
+            .child(gpui::img("logo.png").size(px(if compact { 30. } else { 36. })).flex_none())
+            .child(
+                div()
+                    .text_size(px(if compact { 18. } else { 20. }))
+                    .line_height(px(if compact { 22. } else { 24. }))
+                    .font_weight(fw(700.))
+                    .text_color(t.text)
+                    .child("Tarn"),
+            );
+        let dl_busy = self.dl_busy();
+        let accent = t.accent;
+        let nav = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .pt(px(2.))
+            .px(px(10.))
+            .pb(px(6.))
+            .gap(px(1.))
+            .child(
+                self.nav_item("nav-home", "Home01Icon", "Home", self.nav_on("home"), compact, &t)
+                    .on_click(cx.listener(|this, _, _, cx| this.go_home(cx))),
+            )
+            .child(
+                self.nav_item("nav-explore", "Compass01Icon", "Explore", explore_on, compact, &t)
+                    .on_click(cx.listener(|this, _, _, cx| this.go(View::Explore, cx))),
+            )
+            .child(
+                self.nav_item("nav-lib", "LibraryIcon", "Library", self.nav_on("library") || self.nav_on("history"), compact, &t)
+                    .on_click(cx.listener(|this, _, _, cx| this.go(View::Library, cx))),
+            )
+            .child(
+                self.nav_item("nav-dl", "Download04Icon", "Downloads", self.nav_on("downloads"), compact, &t)
+                    .on_click(cx.listener(|this, _, _, cx| this.go(View::Downloads, cx)))
+                    .when(dl_busy, |d| {
+                        d.child(div().ml_auto().size(px(7.)).rounded_full().bg(accent).with_animation(
+                            "dl-dot",
+                            gpui::Animation::new(std::time::Duration::from_millis(1400)).repeat(),
+                            |s, p| s.opacity(0.45 + 0.55 * (1. - (p * 2. - 1.).abs())),
+                        ))
+                    }),
+            );
+
+        let mut scroll = div().flex().flex_col().flex_1().min_h_0().overflow_hidden().pt(px(6.)).pr(px(6.)).pb(px(8.)).pl(px(10.));
+        let label = || {
+            div()
+                .flex_none()
+                .pr(px(4.))
+                .child(txt(10., 14., 650., t.text_3).px(px(10.)).pt(px(10.)).pb(px(6.)).child(SharedString::from(tr("Playlists").to_uppercase())))
+        };
+        let lib_pls = self.library.as_ref().map(|l| l.playlists.len()).unwrap_or(0);
+        if self.auth.signed_in && !self.off.offline && lib_pls == 0 && self.lib_loading && !self.lib_partial {
+            let mut list = div().flex().flex_col();
+            for (i, w) in [0.70, 0.55, 0.80, 0.62, 0.48, 0.74, 0.58].iter().enumerate() {
+                list = list.child(
+                    div()
+                        .id(("side-sk", i))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .px(px(8.))
+                        .py(px(4.))
+                        .min_h(px(44.))
+                        .child(ui::shimmer(6., t.is_light()).size(px(32.)).flex_none())
+                        .child(div().flex_1().child(div().w(gpui::relative(*w)).h(px(12.)).child(ui::shimmer(6., t.is_light()).size_full()))),
+                );
+            }
+            scroll = scroll.child(label()).child(list);
+        } else {
+            let pls = self.side_playlists();
+            if self.auth.signed_in && (!pls.is_empty() || !self.side_q.is_empty() || (!self.off.offline && lib_pls > 0)) {
+                let mut head = label();
+                if lib_pls > 7 {
+                    if let Some(f) = self.side_filter.clone() {
+                        head = head.child(f);
+                    }
+                }
+                let mut list = div()
+                    .id("side-pls")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .pr(px(2.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.side_scroll);
+                let cur_pl = match &self.view {
+                    View::Playlist { playlist_id } => Some(playlist_id.clone()),
+                    _ => None,
+                };
+                for (i, p) in pls.iter().enumerate() {
+                    let id = p.id.clone();
+                    let (h, tx) = (t.bg_hover, t.text);
+                    let _ = &cur_pl;
+                    let p2 = p.clone();
+                    let delay = (i.min(12) as u64) * 28;
+                    list = list.child(
+                        div()
+                            .id(SharedString::from(format!("side-pl-{}", p.id)))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(10.))
+                            .min_h(px(if compact { 36. } else { 40. }))
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(9.))
+                            .w_full()
+                            .text_color(t.text_2)
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .font_weight(fw(500.))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(h).text_color(tx))
+                            .on_click(cx.listener(move |this, _, _, cx| this.go(View::Playlist { playlist_id: id.clone() }, cx)))
+                            .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                                this.ctx_coll(
+                                    e.position,
+                                    crate::app::CollTarget {
+                                        kind: "playlist".into(),
+                                        id: p2.id.clone(),
+                                        title: p2.name.clone(),
+                                        cover: p2.cover.clone(),
+                                        subtitle: None,
+                                    },
+                                    cx,
+                                )
+                            }))
+                            .child(ui::playlist_cover(&p.id, &p.name, p.cover.as_deref(), &p.covers, 32., 6., cx))
+                            .child(one_line(div().flex_1()).child(SharedString::from(p.name.clone())))
+                            .with_animation(
+                                SharedString::from(format!("pl-in-{}", p.id)),
+                                gpui::Animation::new(std::time::Duration::from_millis(320 + delay)),
+                                move |s, d| {
+                                    let total = 320. + delay as f32;
+                                    let k = ((d * total - delay as f32) / 320.).clamp(0., 1.);
+                                    let e = 1. - (1f32 - k).powi(3);
+                                    s.opacity(e).mt(px(4. * (1. - e))).mb(px(-4. * (1. - e)))
+                                },
+                            ),
+                    );
+                }
+                scroll = scroll.child(head).child(list);
+            }
+        }
+
+        let mut side = div()
+            .id("sidebar")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(SIDE))
+            .h_full()
+            .min_h_0()
+            .overflow_hidden()
+            .bg(t.bg_side)
+            .border_r_1()
+            .border_color(t.line)
+            .child(brand)
+            .child(nav)
+            .child(scroll);
+
+        if !store::acct_top() {
+            side = side.child(self.render_side_foot(&t, cx));
+        }
+        side.into_any_element()
+    }
+
+    fn render_side_foot(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.acct_menu.is_some();
+        let (h, a) = (t.bg_hover, t.bg_active);
+        let av_box = |c: AnyElement| c;
+        let content: AnyElement = if self.auth.signed_in {
+            let acc = self.auth.account.clone();
+            let av = match acc.as_ref().and_then(|a| a.photo.clone()) {
+                Some(p) => av_box(cover(CoverOpts { src: Some(&p), w: 32., h: 32., radius: 16., round: true, video_id: None }, cx)),
+                None => div()
+                    .size(px(32.))
+                    .rounded_full()
+                    .bg(t.bg_elev)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(t.text_2)
+                    .child(icon("UserCircle02Icon", 20.))
+                    .into_any_element(),
+            };
+            let name = acc.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| tr("Signed in"));
+            let handle = acc.as_ref().and_then(|a| a.handle.clone());
+            let mut nm = one_line(txt(13., 16., 600., t.text).flex().items_center()).child(SharedString::from(name));
+            if self.auth.mock {
+                nm = nm.child(badge(&tr("Preview"), t));
+            }
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .min_w_0()
+                .child(av)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .child(nm)
+                        .when_some(handle, |d, hd| d.child(txt(11., 14., 400., t.text_3).child(SharedString::from(hd)))),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .size(px(32.))
+                        .rounded_full()
+                        .bg(t.bg_elev)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(t.text_2)
+                        .child(icon("Login03Icon", 20.)),
+                )
+                .child(txt(13., 16., 600., t.text).child(SharedString::from(tr("Sign in"))))
+                .into_any_element()
+        };
+        let set_on = self.nav_on("settings");
+        let (sh, stx) = (t.bg_hover, t.text);
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .border_t_1()
+            .border_color(t.line)
+            .pt(px(8.))
+            .px(px(10.))
+            .pb(px(10.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id("acct")
+                            .flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .min_h(px(44.))
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(10.))
+                            .cursor_pointer()
+                            .when(on, |d| d.bg(a))
+                            .hover(move |s| s.bg(if on { a } else { h }))
+                            .on_click(cx.listener(|this, e: &gpui::ClickEvent, _, cx| {
+                                let p = e.position();
+                                this.toggle_acct_menu(f32::from(p.x), f32::from(p.y), false, cx);
+                            }))
+                            .child(content),
+                    )
+                    .child(
+                        div()
+                            .id("acct-set")
+                            .flex_none()
+                            .size(px(36.))
+                            .rounded(px(9.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .when(set_on, |d| d.text_color(t.text).bg(a))
+                            .when(!set_on, |d| d.text_color(t.text_3).hover(move |s| s.bg(sh).text_color(stx)))
+                            .on_click(cx.listener(|this, _, _, cx| this.go(View::Settings, cx)))
+                            .child(icon("Settings02Icon", 18.)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    // ---- main --------------------------------------------------------------------------
+
+    fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let page = self.render_page(window, cx);
+        let scroll = div()
+            .id("main")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.main_scroll)
+            .child(page);
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(scroll)
+            .child(crate::scrollbar::Scrollbar::new("main-sb", self.main_scroll.clone()).render(&ui::theme(cx)))
+            .into_any_element()
+    }
+
+    pub fn render_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let t = ui::theme(cx);
+        let titlebar = self.render_titlebar(window, cx);
+        let side = self.render_sidebar(window, cx);
+        let main = self.render_main(window, cx);
+        let player = self.render_player(window, cx);
+        let focus: FocusHandle = self.focus.clone();
+        div()
+            .id("app")
+            .key_context("Tarn")
+            .track_focus(&focus)
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(t.bg)
+            .text_color(t.text)
+            .font_family(ui::FONT)
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .child(titlebar)
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(side)
+                    .child(div().flex().flex_col().flex_1().min_w_0().child(main).child(player)),
+            )
+            .children(self.render_overlays(window, cx))
+            .into_any_element()
+    }
+}
+
+pub fn badge(text: &str, t: &Theme) -> gpui::Div {
+    div()
+        .ml(px(6.))
+        .px(px(5.))
+        .py(px(1.))
+        .rounded(px(4.))
+        .bg(t.accent_dim)
+        .text_color(t.accent)
+        .text_size(px(10.))
+        .line_height(px(14.))
+        .font_weight(fw(650.))
+        .child(SharedString::from(text.to_uppercase()))
+}
+
+impl gpui::Render for Tarn {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render_frame(window, cx)
+    }
+}

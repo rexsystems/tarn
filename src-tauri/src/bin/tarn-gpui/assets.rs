@@ -62,6 +62,21 @@ impl AssetSource for Assets {
             let stroke: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(1.75);
             return Ok(icon_svg(name, size, stroke).map(|s| Cow::Owned(s.into_bytes())));
         }
+        if let Some(rest) = path.strip_prefix("svg/arc/") {
+            // Spinner's bright quarter (`border-top-color` on a round border).
+            let mut it = rest.split('/');
+            let size: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(18.0);
+            let sw: f32 = it.next().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+            let c = size / 2.0;
+            let r = (size - sw) / 2.0;
+            let a0 = (-135f32).to_radians();
+            let a1 = (-45f32).to_radians();
+            let svg = format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}"><path d="M{} {} A{r} {r} 0 0 1 {} {}" stroke="#000" stroke-width="{sw}" fill="none"/></svg>"##,
+                c + r * a0.cos(), c + r * a0.sin(), c + r * a1.cos(), c + r * a1.sin()
+            );
+            return Ok(Some(Cow::Owned(svg.into_bytes())));
+        }
         if let Some(name) = path.strip_prefix("svg/") {
             return Ok(inline_svg(name).map(|s| Cow::Borrowed(s.as_bytes())));
         }
