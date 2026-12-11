@@ -435,13 +435,6 @@ pub struct CollTarget {
     pub subtitle: Option<String>,
 }
 
-#[derive(Clone, Debug)]
-pub struct CollMenu {
-    pub x: f32,
-    pub y: f32,
-    pub target: CollTarget,
-}
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum HomeAnim {
     Idle,
@@ -508,7 +501,6 @@ pub struct Tarn {
     pub related: Option<Related>,
     pub related_for: String,
     pub ctx: Option<CtxTarget>,
-    pub coll_menu: Option<CollMenu>,
     pub menu: Option<crate::menus::Menu>,
     pub menu_kind: Option<&'static str>,
     pub dialog: Option<crate::dialogs::Dialog>,
@@ -623,7 +615,6 @@ impl Tarn {
             related: None,
             related_for: String::new(),
             ctx: None,
-            coll_menu: None,
             menu: None,
             menu_kind: None,
             dialog: None,
@@ -1290,7 +1281,6 @@ impl Tarn {
 
     fn fill_view(&mut self, cx: &mut Context<Self>) {
         self.ctx = None;
-        self.coll_menu = None;
         match self.view.clone() {
             View::Home if self.home.is_none() => self.load_home(None, cx),
             View::Explore if self.explore.is_none() => self.load_explore(cx),

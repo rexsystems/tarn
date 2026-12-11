@@ -121,6 +121,7 @@ impl Backend {
     pub fn shutdown(&self, geom: Option<crate::persist::WinGeom>) {
         self.save_session(geom);
         self.app.stats.flush();
+        crate::close_login_helper();
     }
 
     /// `invoke(cmd, args)` exactly like the frontend.

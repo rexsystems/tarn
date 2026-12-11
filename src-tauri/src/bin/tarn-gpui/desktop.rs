@@ -190,7 +190,7 @@ fn attach(window: &mut Window, root: &Entity<Tarn>, cx: &mut App) {
 #[cfg(windows)]
 fn native_hwnd(window: &Window) -> Option<usize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match window.window_handle().ok()?.as_raw() {
+    match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         RawWindowHandle::Win32(h) => Some(h.hwnd.get() as usize),
         _ => None,
     }
