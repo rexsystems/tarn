@@ -232,7 +232,7 @@ impl Tarn {
 
     // ---- phone remote ----------------------------------------------------------
 
-    fn remote_set(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(crate) fn remote_set(&mut self, on: bool, cx: &mut Context<Self>) {
         self.pop.remote_busy = true;
         cx.notify();
         if on {
@@ -303,7 +303,7 @@ impl Tarn {
 
     // ---- listen together -------------------------------------------------------
 
-    fn jam_start(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn jam_start(&mut self, cx: &mut Context<Self>) {
         self.pop.jam_busy = true;
         self.pop.prefs.save();
         let server = self.pop.prefs.target();
@@ -347,11 +347,11 @@ impl Tarn {
         });
     }
 
-    fn jam_leave(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn jam_leave(&mut self, cx: &mut Context<Self>) {
         self.call::<serde_json::Value>("jam_leave", json!({}), cx, |this, _, cx| this.refresh_jam(cx));
     }
 
-    fn copy_flag(&mut self, which: u8, cx: &mut Context<Self>) {
+    pub(crate) fn copy_flag(&mut self, which: u8, cx: &mut Context<Self>) {
         match which {
             0 => self.pop.remote_copied = true,
             1 => self.pop.jam_copied = true,
@@ -724,7 +724,7 @@ trait Pipe: Sized {
 }
 impl<T> Pipe for T {}
 
-fn hash(s: &str) -> u64 {
+pub(crate) fn hash(s: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     s.hash(&mut h);

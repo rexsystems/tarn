@@ -29,12 +29,14 @@ mod pages;
 mod player;
 mod popovers;
 mod scrollbar;
+mod scrobble;
 mod search;
 mod shell;
 mod slider;
 mod store;
 mod theme;
 mod ui;
+mod updater;
 mod widgets;
 
 use std::borrow::Cow;

@@ -10,6 +10,7 @@ pub mod skeleton;
 pub mod stats;
 pub mod wrapped;
 pub mod search_page;
+pub mod settings;
 pub mod tracktable;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
@@ -20,6 +21,9 @@ use crate::ui::{self, icon, txt, BtnStyle};
 
 impl Tarn {
     pub fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.view != View::Settings {
+            self.set_leave();
+        }
         let t = ui::theme(cx);
         let mut page = div().relative().pt(px(28.)).px(px(32.)).pb(px(48.)).w_full().child(ui::anchor("page"));
         if self.off.offline {
@@ -57,6 +61,7 @@ impl Tarn {
             View::Stats => self.render_stats(cx),
             View::Artist { .. } => self.render_artist(cx),
             View::Album { .. } | View::Playlist { .. } => self.render_collection(cx),
+            View::Settings => self.render_settings(window, cx),
             v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()

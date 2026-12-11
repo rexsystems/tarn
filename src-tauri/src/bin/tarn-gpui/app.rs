@@ -517,6 +517,9 @@ pub struct Tarn {
     pub dlg: crate::dialogs::DialogUi,
     pub pnl: crate::panel::PanelUi,
     pub np: crate::np::NpUi,
+    pub set: crate::pages::settings::SetUi,
+    pub scrob: crate::scrobble::Scrobbler,
+    pub upd: crate::updater::UpdUi,
     pub win_w: f32,
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
@@ -627,6 +630,9 @@ impl Tarn {
             dlg: Tarn::init_dialogs(cx),
             pnl: Tarn::init_panel(cx),
             np: Tarn::init_np(cx),
+            set: crate::pages::settings::SetUi::new(cx),
+            scrob: Default::default(),
+            upd: Default::default(),
             win_w: 1240.,
             main_hover: false,
             shelf_tracks_mode: false,
@@ -1212,6 +1218,10 @@ impl Tarn {
             }
         }
         self.player = p;
+        {
+            let b = cx.global::<crate::bridge::Bridge>().clone();
+            self.scrob.update(self.player.track.as_ref(), self.player.position, self.player.duration, self.player.playing, &b);
+        }
         if accent_changed && self.settings.accent_color.is_none() {
             self.apply_theme(cx);
         }
@@ -1224,6 +1234,12 @@ impl Tarn {
 
     /// Effects keyed on the current track (lyrics/related panels, waveform).
     fn on_track_change(&mut self, cx: &mut Context<Self>) {
+        self.refresh_wave(cx);
+        self.panel_track_changed(cx);
+    }
+
+    /// The waveform `$effect` (track id and the setting).
+    pub fn refresh_wave(&mut self, cx: &mut Context<Self>) {
         let id = self.player.track.as_ref().map(|t| t.id.clone()).unwrap_or_default();
         if self.settings.seek_waveform && !id.is_empty() && id != self.wave_for {
             self.wave_for = id.clone();
@@ -1238,7 +1254,6 @@ impl Tarn {
             self.wave = None;
             self.wave_for.clear();
         }
-        self.panel_track_changed(cx);
     }
 
     // ---- navigation ------------------------------------------------------------------

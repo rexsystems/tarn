@@ -57,6 +57,12 @@ impl Tarn {
         if let Some(p) = self.render_llook(window, cx) {
             out.push(p);
         }
+        if let Some(d) = self.render_set_dd(window, cx) {
+            out.push(d);
+        }
+        if let Some(d) = self.render_set_picker(window, cx) {
+            out.push(d);
+        }
         if let Some(t) = self.render_toasts(window, cx) {
             out.push(t);
         }

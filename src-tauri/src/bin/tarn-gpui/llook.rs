@@ -34,6 +34,8 @@ pub struct Pick {
     pub v: f32,
     /// 1 = dragging the square, 2 = dragging the hue strip.
     pub drag: u8,
+    /// 0 = lyrics colour, 1 = accent colour (settings page).
+    pub which: u8,
 }
 
 pub fn hsv_rgb(h: f32, s: f32, v: f32) -> [u8; 3] {
@@ -315,7 +317,7 @@ impl Tarn {
                 } else {
                     let cur = this.settings.lyrics_color.as_deref().and_then(crate::theme::parse_hex).unwrap_or([0xff, 0x4f, 0xa3]);
                     let (h, s, v) = rgb_hsv(cur);
-                    this.np.ll_pick = Some(Pick { h, s, v, drag: 0 });
+                    this.np.ll_pick = Some(Pick { h, s, v, drag: 0, which: 0 });
                 }
                 cx.notify();
             }));
@@ -399,7 +401,7 @@ impl Tarn {
     }
 
     /// Saturation/value square + hue strip; the colour is saved on release.
-    fn ll_picker(&mut self, p: Pick, mono: SharedString, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn ll_picker(&mut self, p: Pick, mono: SharedString, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let cur = hsv_rgb(p.h, p.s, p.v);
         let hue = hsv_rgb(p.h, 1., 1.);
         let hue_c = rgba8(hue[0], hue[1], hue[2], 1.);
@@ -561,7 +563,7 @@ impl Tarn {
             .into_any_element()
     }
 
-    fn ll_pick_at(&mut self, part: u8, b: Bounds<Pixels>, pos: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+    pub(crate) fn ll_pick_at(&mut self, part: u8, b: Bounds<Pixels>, pos: gpui::Point<Pixels>, cx: &mut Context<Self>) {
         let Some(mut p) = self.np.ll_pick else { return };
         let fx = ((f32::from(pos.x) - f32::from(b.origin.x)) / f32::from(b.size.width)).clamp(0., 1.);
         let fy = ((f32::from(pos.y) - f32::from(b.origin.y)) / f32::from(b.size.height)).clamp(0., 1.);
@@ -574,11 +576,17 @@ impl Tarn {
         p.drag = part;
         self.np.ll_pick = Some(p);
         // live preview, saved on release (`onchange`)
-        self.settings.lyrics_color = Some(to_hex(hsv_rgb(p.h, p.s, p.v)));
+        let c = Some(to_hex(hsv_rgb(p.h, p.s, p.v)));
+        if p.which == 1 {
+            self.settings.accent_color = c;
+            self.apply_theme(cx);
+        } else {
+            self.settings.lyrics_color = c;
+        }
         cx.notify();
     }
 
-    fn ll_pick_release(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn ll_pick_release(&mut self, cx: &mut Context<Self>) {
         if let Some(mut p) = self.np.ll_pick {
             if p.drag != 0 {
                 p.drag = 0;

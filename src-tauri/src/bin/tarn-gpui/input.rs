@@ -64,6 +64,8 @@ pub struct TextInput {
     /// wraps and scrolls vertically inside `rows` lines.
     pub multiline: bool,
     pub rows: usize,
+    /// `type=password`: shown as bullets, no copy / cut.
+    pub masked: bool,
     scroll_y: Pixels,
     /// (start byte, laid-out hard line, top y in content coordinates)
     last_wrapped: Option<Vec<(usize, gpui::WrappedLine, Pixels)>>,
@@ -140,8 +142,28 @@ impl TextInput {
             scroll_x: px(0.),
             multiline: false,
             rows: 2,
+            masked: false,
             scroll_y: px(0.),
             last_wrapped: None,
+        }
+    }
+
+    /// Content byte index -> index in the shaped text (bullets when masked).
+    fn disp_ix(&self, ix: usize) -> usize {
+        if self.masked {
+            self.content[..ix.min(self.content.len())].chars().count() * '•'.len_utf8()
+        } else {
+            ix
+        }
+    }
+
+    /// Shaped-text index -> content byte index.
+    fn content_ix(&self, ix: usize) -> usize {
+        if self.masked {
+            let n = ix / '•'.len_utf8();
+            self.content.char_indices().nth(n).map(|(i, _)| i).unwrap_or(self.content.len())
+        } else {
+            ix
         }
     }
 
@@ -407,14 +429,14 @@ impl TextInput {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.masked {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
         }
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.selected_range.is_empty() && !self.masked {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -456,7 +478,7 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left() + self.scroll_x)
+        self.content_ix(line.closest_index_for_x(position.x - bounds.left() + self.scroll_x))
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
@@ -777,8 +799,9 @@ impl Element for TextElement {
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
         let content = input.content.clone();
-        let selected_range = input.selected_range.clone();
-        let cursor = input.cursor_offset();
+        let selected_range = input.disp_ix(input.selected_range.start)..input.disp_ix(input.selected_range.end);
+        let cursor = input.disp_ix(input.cursor_offset());
+        let masked = input.masked;
         let mut style = window.text_style();
         style.font_family = input.family.clone();
         style.font_weight = FontWeight(input.weight);
@@ -788,6 +811,8 @@ impl Element for TextElement {
 
         let (display_text, text_color) = if content.is_empty() {
             (input.placeholder.clone(), input.placeholder_color)
+        } else if masked {
+            (SharedString::from("•".repeat(content.chars().count())), input.color)
         } else {
             (content.clone(), input.color)
         };
@@ -800,7 +825,7 @@ impl Element for TextElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = if let Some(marked_range) = input.marked_range.as_ref() {
+        let runs = if let Some(marked_range) = input.marked_range.as_ref().filter(|_| !masked) {
             vec![
                 TextRun {
                     len: marked_range.start,

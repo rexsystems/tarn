@@ -815,7 +815,8 @@ impl Tarn {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(12.))
+                    // 12px, clipped by the art's own corners (overflow: hidden).
+                    .rounded(px(l.art_r.max(12.)))
                     .flex()
                     .items_center()
                     .justify_center()

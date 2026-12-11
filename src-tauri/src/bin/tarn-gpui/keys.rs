@@ -109,6 +109,10 @@ impl Tarn {
     /// Window `keydown`: runs after menus, dialogs and fields had their turn.
     pub fn app_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
+        if self.set_rec_key(k, cx) || self.set_dd_key(k.key.as_str(), cx) {
+            cx.stop_propagation();
+            return;
+        }
         let typing = window.context_stack().iter().any(|c| c.contains("TextInput"));
         let combo = app_combo(k);
         let map = app_shortcuts(&self.settings.shortcuts);
