@@ -145,10 +145,6 @@ pub fn remove_search(q: &str) -> Vec<String> {
     list
 }
 
-pub fn clear_search_history() -> Vec<String> {
-    set::<Vec<String>>(SEARCH_HIST_KEY, &vec![]);
-    vec![]
-}
 
 pub fn load_side_panel() -> Option<String> {
     get::<String>(SIDE_PANEL_KEY).filter(|v| matches!(v.as_str(), "queue" | "lyrics" | "related"))

@@ -419,11 +419,6 @@ pub struct CtxTarget {
     pub item: Option<ShelfItem>,
     pub album_id: Option<String>,
     pub artist_id: Option<String>,
-    pub playlist_id: Option<String>,
-    /// Index in the open playlist (remove from playlist).
-    pub pl_index: Option<usize>,
-    /// Index in the queue (queue menu).
-    pub queue_index: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -540,20 +535,12 @@ pub struct Tarn {
     pub jam: Option<JamInfo>,
     pub wave: Option<Vec<f32>>,
     wave_for: String,
-    pub app_version: String,
-    pub cache_used: u64,
-    pub cache_max: u64,
     pub playlist_seq: u64,
     pub main_scroll: ScrollHandle,
     pub side_scroll: ScrollHandle,
     pub search: Option<Entity<crate::search::GlobalSearch>>,
-    pub maximized: bool,
     _events: Option<Task<()>>,
     lib_refresh: Option<Task<()>>,
-}
-
-pub fn args(v: Value) -> Value {
-    v
 }
 
 impl Tarn {
@@ -651,14 +638,10 @@ impl Tarn {
             jam: None,
             wave: None,
             wave_for: String::new(),
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-            cache_used: 0,
-            cache_max: 1024 * 1024 * 1024,
             playlist_seq: 0,
             main_scroll: ScrollHandle::new(),
             side_scroll: ScrollHandle::new(),
             search: None,
-            maximized: false,
             _events: None,
             lib_refresh: None,
         };

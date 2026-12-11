@@ -67,7 +67,6 @@ pub struct PanelUi {
 /// Lyrics timing derived from the smooth clock (App.svelte lyGaps etc).
 #[derive(Clone, Default)]
 pub struct LyState {
-    pub ms: f64,
     pub active: Option<usize>,
     pub gaps: Vec<Option<(f64, f64)>>,
     pub gap_now: Option<usize>,
@@ -81,7 +80,7 @@ fn sung_ms(text: &str) -> f64 {
 }
 
 pub fn ly_state(l: Option<&Lyrics>, ms: f64, dots: bool) -> LyState {
-    let mut s = LyState { ms, ..Default::default() };
+    let mut s = LyState::default();
     let Some(l) = l.filter(|l| l.synced) else { return s };
     for (i, ln) in l.lines.iter().enumerate() {
         if ln.start_ms.is_some_and(|st| st as f64 <= ms) {

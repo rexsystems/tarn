@@ -420,22 +420,6 @@ impl Tarn {
         cx.notify();
     }
 
-    pub fn queue_add(&mut self, tracks: Vec<Track>, next: bool, cx: &mut Context<Self>) {
-        if tracks.is_empty() {
-            return;
-        }
-        let n = tracks.len();
-        self.send_or_fail("queue_add", json!({ "tracks": tracks, "next": next }), "Couldn't add to the queue", cx);
-        let m = if next {
-            if n == 1 { tr("Playing next") } else { crate::i18n::trf("{n} songs play next", &[("n", &n.to_string())]) }
-        } else if n == 1 {
-            tr("Added to queue")
-        } else {
-            crate::i18n::trf("Added {n} songs to queue", &[("n", &n.to_string())])
-        };
-        self.info(m, 2000, cx);
-    }
-
     pub fn jam_joined(&self) -> bool {
         self.jam.as_ref().is_some_and(|j| j.mode == "joined")
     }

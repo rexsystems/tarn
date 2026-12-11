@@ -5,6 +5,9 @@
 //! Every screen mirrors the Svelte UI in `src/`; the backend is the same
 //! command dispatcher (`server_api::dispatch`) the webview calls.
 
+// No console window behind the app on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod actions;
 mod app;
 mod assets;

@@ -6,7 +6,6 @@
 //! of the real backend (screenshots, layout work); see scripts/gpui-ref.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use futures::channel::oneshot;
 use serde::de::DeserializeOwned;
@@ -130,4 +129,3 @@ impl Bridge {
     }
 }
 
-pub type Shared<T> = Arc<T>;

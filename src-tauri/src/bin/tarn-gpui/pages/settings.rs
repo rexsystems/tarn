@@ -322,7 +322,6 @@ pub struct SetUi {
     pub jam_code: Entity<TextInput>,
     pub jam_server: Entity<TextInput>,
     pub jam_pw: Entity<TextInput>,
-    pub jam_busy: bool,
     pub copied: bool,
     pub picker: Option<u8>,
     pub mono: SharedString,
@@ -439,7 +438,6 @@ impl SetUi {
             jam_code,
             jam_server,
             jam_pw,
-            jam_busy: false,
             copied: false,
             picker: None,
             mono: SharedString::from(crate::ui::FONT),
@@ -512,7 +510,6 @@ impl Tarn {
         cx.subscribe(&e, move |this: &mut Self, _, ev: &SliderEvent, cx| match ev {
             SliderEvent::Input(v) => this.slide(id, *v, false, cx),
             SliderEvent::Change(v) => this.slide(id, *v, true, cx),
-            _ => {}
         })
         .detach();
         self.set.sl.insert(id, e.clone());
@@ -1117,7 +1114,7 @@ impl Tarn {
             .bg(if light { gpui::white() } else { hex(0x1c1b19) })
             .shadow(vec![ui::shadow(0., 12., 32., crate::theme::black_a(t.shadow_a))])
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(list);
         let ent = cx.entity().downgrade();
         let catcher = canvas(

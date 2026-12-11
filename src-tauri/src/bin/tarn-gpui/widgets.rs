@@ -54,10 +54,6 @@ impl FilterBar {
         Self { input, compact, lib: false, count: String::new(), value: String::new(), blur: false, _sub: sub }
     }
 
-    pub fn value(&self) -> &str {
-        &self.value
-    }
-
     pub fn set_value(&mut self, v: &str, cx: &mut Context<Self>) {
         if self.value == v {
             return;

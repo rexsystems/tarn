@@ -91,6 +91,7 @@ fn json<T: serde::Serialize>(v: T) -> Value {{
 }}
 
 /// Commands the server can run.
+#[allow(dead_code)]
 pub const COMMANDS: &[&str] = &[{", ".join(repr(x).replace("'", '"') for x in sorted(seen))}];
 
 pub async fn dispatch(app: AppS, host: Host, cmd: &str, args: Value) -> Result<Value, String> {{

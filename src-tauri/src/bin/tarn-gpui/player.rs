@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::app::Tarn;
 use crate::i18n::{tr, trf};
 use crate::menus::MenuEntry;
-use crate::shell::{PLAYER, SIDE};
+use crate::shell::PLAYER;
 use crate::slider::{fmt_pct, fmt_time, Slider, SliderEvent, SliderLook};
 use crate::theme::{fade, rgba8};
 use crate::ui::{self, cover, Btn, CoverOpts, IconBtn};
@@ -546,7 +546,7 @@ impl Tarn {
             .min_w_0()
             .max_w_full()
             .pr(px(4.))
-            .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, window, cx| {
+            .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                 let dy = f32::from(e.delta.pixel_delta(window.line_height()).y);
                 this.nudge_volume(dy, e.modifiers.shift, cx);
             }))

@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::assets;
 use crate::covers::{CoverState, Covers};
-use crate::theme::{hex, white_a, Theme};
+use crate::theme::{hex, Theme};
 
 pub const FONT: &str = "Tarn Inter";
 
@@ -335,11 +335,6 @@ pub fn clamp2(d: Div) -> Div {
     d.min_w_0().overflow_hidden().line_clamp(2)
 }
 
-/// Hairline.
-pub fn hline(t: &Theme) -> Div {
-    div().h(px(1.)).w_full().bg(t.line)
-}
-
 pub fn fmt_time(secs: f64) -> String {
     if !secs.is_finite() || secs < 0. {
         return "0:00".into();
@@ -355,11 +350,6 @@ pub fn fmt_time(secs: f64) -> String {
 
 pub fn artists_line(a: &[String]) -> String {
     a.join(", ")
-}
-
-/// Plain white-alpha helper used by many CSS rules.
-pub fn wa(a: f32) -> Hsla {
-    white_a(a)
 }
 
 /// A ring spinner with its own track color and speed (`.gs-spin`, `.spin`).
@@ -630,10 +620,6 @@ pub struct Spaced {
 impl Spaced {
     pub fn gradient(mut self, angle: f32, c0: Hsla, s0: f32, c1: Hsla, s1: f32) -> Self {
         self.grad = Some((angle, c0, s0, c1, s1));
-        self
-    }
-    pub fn underlined(mut self, on: bool) -> Self {
-        self.underline = on;
         self
     }
     fn shape(&self, window: &mut gpui::Window) -> gpui::ShapedLine {

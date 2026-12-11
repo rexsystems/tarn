@@ -17,7 +17,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, SharedString, Window};
 
 use crate::app::{Tarn, View};
 use crate::i18n::tr;
-use crate::ui::{self, icon, txt, BtnStyle};
+use crate::ui::{self, icon, BtnStyle};
 
 impl Tarn {
     pub fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -62,7 +62,6 @@ impl Tarn {
             View::Artist { .. } => self.render_artist(cx),
             View::Album { .. } | View::Playlist { .. } => self.render_collection(cx),
             View::Settings => self.render_settings(window, cx),
-            v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()
     }

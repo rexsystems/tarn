@@ -39,8 +39,6 @@ pub struct Manifest {
     #[serde(default)]
     pub notes: String,
     #[serde(default)]
-    pub pub_date: String,
-    #[serde(default)]
     pub platforms: std::collections::HashMap<String, Platform>,
 }
 
@@ -48,7 +46,8 @@ pub struct Manifest {
 pub struct Update {
     pub version: String,
     pub notes: String,
-    pub date: String,
+    /// Manifest key; only the Linux installer reads it (error text).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub target: String,
     pub platform: Platform,
 }
@@ -110,7 +109,7 @@ pub async fn fetch(http: reqwest::Client) -> Result<Option<Update>, String> {
     }
     for t in targets() {
         if let Some(p) = m.platforms.get(&t) {
-            return Ok(Some(Update { version: m.version.clone(), notes: m.notes.trim().to_string(), date: m.pub_date.clone(), target: t, platform: p.clone() }));
+            return Ok(Some(Update { version: m.version.clone(), notes: m.notes.trim().to_string(), target: t, platform: p.clone() }));
         }
     }
     Ok(None)
@@ -176,6 +175,7 @@ pub fn verify(data: &[u8], sig_b64: &str, announced: &str) -> Result<(), String>
 }
 
 /// What to start once the new version is in place.
+#[allow(dead_code)] // each platform builds only some of these
 pub enum Relaunch {
     Exe(PathBuf),
     #[allow(dead_code)]
@@ -188,6 +188,7 @@ pub enum Relaunch {
 fn private_dir(base: &Path, tag: &str) -> Result<PathBuf, String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let dir = base.join(format!("tarn-{tag}-{}-{nanos}", std::process::id()));
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut b = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -198,6 +199,7 @@ fn private_dir(base: &Path, tag: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+#[cfg(not(windows))]
 fn current_exe() -> PathBuf {
     let p = std::env::current_exe().unwrap_or_default();
     // After a package upgrade Linux reports the old inode as "… (deleted)".

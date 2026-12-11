@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     canvas, div, fill, point, prelude::*, px, size, App, Bounds, Context, EventEmitter, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, ScrollWheelEvent, Window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, ScrollEvent, Window,
 };
 
 use crate::theme::{black_a, hex, rgba8, white_a, Mode};
@@ -26,7 +26,6 @@ pub enum SliderEvent {
     Input(f32),
     /// Committed value.
     Change(f32),
-    Preview(Option<f32>),
 }
 
 pub struct Slider {
@@ -113,7 +112,6 @@ impl Slider {
 
     fn apply(&mut self, v: f32, fire_live: bool, cx: &mut Context<Self>) {
         self.preview = Some(v);
-        cx.emit(SliderEvent::Preview(Some(v)));
         if fire_live {
             cx.emit(SliderEvent::Input(v));
         }
@@ -157,7 +155,6 @@ impl Slider {
             self.hovering = inside;
             if !inside {
                 self.preview = None;
-                cx.emit(SliderEvent::Preview(None));
             }
             cx.notify();
         }
@@ -175,7 +172,6 @@ impl Slider {
         }
         cx.emit(SliderEvent::Change(v));
         self.preview = None;
-        cx.emit(SliderEvent::Preview(None));
         cx.notify();
     }
 
@@ -187,7 +183,7 @@ impl Slider {
         self.finish(v, cx);
     }
 
-    fn on_wheel(&mut self, e: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_wheel(&mut self, e: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !self.wheel || self.disabled {
             return;
         }
@@ -466,7 +462,7 @@ impl Render for Slider {
             );
         }
         root.on_mouse_down(MouseButton::Left, cx.listener(Self::on_down))
-            .on_scroll_wheel(cx.listener(Self::on_wheel))
+            .on_scroll(cx.listener(Self::on_wheel))
     }
 }
 

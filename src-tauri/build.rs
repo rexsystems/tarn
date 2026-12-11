@@ -8,6 +8,15 @@ fn main() {
         println!("cargo:rustc-link-arg-cdylib=-lc++_static");
         println!("cargo:rustc-link-arg-cdylib=-lc++abi");
     }
-    tauri_build::build();
+    // The GPUI build links gpui's own Windows manifest (DPI awareness,
+    // Common Controls v6). Two MANIFEST resources fail the MSVC link
+    // (CVT1100), so Tauri leaves its manifest out when `native` is on.
+    if target.contains("windows") && std::env::var_os("CARGO_FEATURE_NATIVE").is_some() {
+        let win = tauri_build::WindowsAttributes::new_without_app_manifest();
+        tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(win))
+            .expect("tauri build");
+    } else {
+        tauri_build::build();
+    }
 }
 

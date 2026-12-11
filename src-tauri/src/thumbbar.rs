@@ -30,7 +30,7 @@ pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: Option<usize>) {
 }
 
 /// Native (GPUI) app: called on its UI thread with the main window's HWND.
-#[cfg(windows)]
+#[cfg(all(windows, feature = "native"))]
 pub fn start_native(app: Arc<crate::App>, host: Host, hwnd: Option<usize>) {
     let Some(hwnd) = hwnd else {
         eprintln!("thumbbar: no HWND");

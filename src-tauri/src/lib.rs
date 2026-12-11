@@ -21,7 +21,7 @@ pub mod host;
 pub mod netaudio;
 #[cfg(any(feature = "server", feature = "native"))]
 mod server_api;
-#[cfg(any(feature = "server", feature = "native"))]
+#[cfg(feature = "server")]
 mod server_cookies;
 #[cfg(feature = "native")]
 pub mod native;
@@ -98,7 +98,7 @@ use models::{
 };
 use parking_lot::Mutex;
 use player::{NextChoice, Player};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::Manager;
 use ytm::Ytm;
 
 use crate::auth::SessionStore;

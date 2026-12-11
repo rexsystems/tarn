@@ -23,10 +23,7 @@ impl Tarn {
             track,
             album_id: item.album_id.clone(),
             artist_id: item.artist_ids.first().cloned(),
-            playlist_id: None,
             item: Some(item),
-            pl_index: None,
-            queue_index: None,
         }, cx);
     }
 
@@ -38,9 +35,6 @@ impl Tarn {
             artist_id: t.artist_ids.first().cloned(),
             track: Some(t),
             item: None,
-            playlist_id: None,
-            pl_index: None,
-            queue_index: None,
         }, cx);
     }
 

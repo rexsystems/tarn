@@ -511,7 +511,7 @@ impl Tarn {
             .bg(t.bg)
             .text_color(t.text)
             .opacity(reveal)
-            .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, window, cx| {
+            .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                 if this.np.ly_hover || this.np.q_hover {
                     return;
                 }
@@ -1111,7 +1111,7 @@ impl Tarn {
             .overflow_y_scroll()
             .track_scroll(&self.np.ly_scroll)
             .on_hover(cx.listener(|this, on: &bool, _, _| this.np.ly_hover = *on))
-            .on_scroll_wheel(cx.listener(|this, _, _, _| this.np.ly_anim = None))
+            .on_scroll(cx.listener(|this, _, _, _| this.np.ly_anim = None))
             .child(col)
             .into_any_element()
     }
@@ -1277,7 +1277,7 @@ impl Tarn {
             ])
             .on_hover(cx.listener(|this, on: &bool, _, _| this.np.q_hover = *on))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.np.q_glide = None))
-            .on_scroll_wheel(cx.listener(|this, _, _, _| this.np.q_glide = None))
+            .on_scroll(cx.listener(|this, _, _, _| this.np.q_glide = None))
             .child(
                 div()
                     .px(px(22.))
@@ -1405,7 +1405,7 @@ impl Tarn {
                         gpui::linear_color_stop(rgba8(12, 11, 10, 0.), 1.),
                     )),
             )
-            .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, window, cx| {
+            .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                 let dy = f32::from(e.delta.pixel_delta(window.line_height()).y);
                 this.nudge_volume(dy, e.modifiers.shift, cx);
                 cx.stop_propagation();
@@ -1670,7 +1670,7 @@ impl Tarn {
                     .flex_shrink(1.)
                     .min_w_0()
                     .ml(px(4.))
-                    .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, window, cx| {
+                    .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                         let dy = f32::from(e.delta.pixel_delta(window.line_height()).y);
                         this.nudge_volume(dy, e.modifiers.shift, cx);
                         cx.stop_propagation();
