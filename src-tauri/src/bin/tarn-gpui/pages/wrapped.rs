@@ -376,10 +376,12 @@ impl Tarn {
         let blob = |color: Hsla, d: f32, alpha: f32, x: f32, y: f32, dur: f32| {
             let p = drift(dur);
             let sc = 1. + 0.12 * p;
-            let r = d / 2. * sc;
+            // One raster per blob (scale the element, not the SVG), so the
+            // drift never waits on a fresh image.
+            let r = (d / 2.).round();
             let (cx_, cy_) = (x + d / 2. + 6. * vmax / 100. * p, y + d / 2. + 4. * vmax / 100. * p);
-            let outer = r + 3. * 70.;
-            gpui::img(blob_svg(color, r.round(), 70., alpha * 0.75))
+            let outer = (r + 3. * 70.) * sc;
+            gpui::img(blob_svg(color, r, 70., alpha * 0.75))
                 .absolute()
                 .left(px(cx_ - outer))
                 .top(px(cy_ - outer))
@@ -680,15 +682,9 @@ impl Tarn {
                 );
                 let col = |h: String, items: Vec<String>, cx: &mut Context<Self>| {
                     let mut ol = div().flex().flex_col().gap(px(5.));
-                    for (i, it) in items.into_iter().enumerate() {
-                        ol = ol.child(
-                            div()
-                                .relative()
-                                .pl(px(20.))
-                                .min_w_0()
-                                .child(div().absolute().left_0().w(px(20.)).pr(px(4.)).flex().justify_end().child(ui::txt(15., 20., 700., white_a(0.5)).child(format!("{}.", i + 1))))
-                                .child(ui::one_line(ui::txt(15., 20., 600., gpui::white())).child(it)),
-                        );
+                    // The webview clips the ::marker numbers (li has overflow: hidden), so none show.
+                    for it in items {
+                        ol = ol.child(div().pl(px(20.)).min_w_0().child(ui::one_line(ui::txt(15., 20., 600., gpui::white())).child(it)));
                     }
                     div()
                         .flex_basis(px(0.))
