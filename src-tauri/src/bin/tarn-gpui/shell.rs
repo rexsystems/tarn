@@ -544,6 +544,11 @@ impl Tarn {
         let main = self.render_main(window, cx);
         let player = self.render_player(window, cx);
         let focus: FocusHandle = self.focus.clone();
+        // A blurred field leaves nothing focused; the window's keys still
+        // belong to the app (document.body in the webview).
+        if window.focused(cx).is_none() {
+            window.focus(&focus, cx);
+        }
         div()
             .id("app")
             .key_context("Tarn")
@@ -553,6 +558,10 @@ impl Tarn {
                     cx.stop_propagation();
                 }
             }))
+            .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| this.app_key(e, window, cx)))
+            // mouse back / forward buttons
+            .on_mouse_up(gpui::MouseButton::Navigate(gpui::NavigationDirection::Back), cx.listener(|this, _, _, cx| this.go_back(cx)))
+            .on_mouse_up(gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward), cx.listener(|this, _, _, cx| this.go_fwd(cx)))
             .relative()
             .size_full()
             .flex()

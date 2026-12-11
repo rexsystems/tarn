@@ -16,6 +16,7 @@ mod dialogs;
 mod filter;
 mod i18n;
 mod input;
+mod keys;
 mod menus;
 mod mini;
 mod pages;
