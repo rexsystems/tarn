@@ -39,7 +39,7 @@ required-features = ["native"]
 
 [features]
 server = ["dep:axum", "dep:rust-embed"]
-native = ["dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify"]
+native = ["dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -50,6 +50,9 @@ gpui = { version = "0.3", optional = true }
 openh264 = { version = "0.9", optional = true }
 semver = { version = "1", optional = true }
 minisign-verify = { version = "0.3", optional = true }
+base64 = { version = "0.22", optional = true }
+flate2 = { version = "1", optional = true }
+tar = { version = "0.4", optional = true }
 gpui_platform = { version = "0.3", optional = true, features = ["x11", "wayland"] }
 futures = { version = "0.3", optional = true }
 env_logger = { version = "0.11", optional = true }

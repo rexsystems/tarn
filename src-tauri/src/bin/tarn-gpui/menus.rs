@@ -69,6 +69,9 @@ impl Tarn {
         if let Some(d) = self.render_dialog(window, cx) {
             out.push(d);
         }
+        if let Some(d) = self.render_update(window, cx) {
+            out.push(d);
+        }
         if let Some(m) = self.render_menu(window, cx) {
             out.push(m);
         }
@@ -436,7 +439,7 @@ impl Tarn {
             .w(px(W))
             .p(px(6.))
             .rounded(px(14.))
-            .bg(crate::theme::mix(t.bg_elev, gpui::black(), 0.97))
+            .bg(if t.glass > 0 { crate::theme::mix(t.bg_elev, gpui::transparent_black(), 0.9) } else { crate::theme::mix(t.bg_elev, gpui::black(), 0.97) })
             .border_1()
             .border_color(border)
             .shadow(vec![crate::ui::shadow(0., 10., 28., crate::theme::black_a(0.42)), crate::ui::shadow(0., 28., 64., crate::theme::black_a(0.36))])

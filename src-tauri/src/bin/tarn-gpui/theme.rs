@@ -206,6 +206,32 @@ impl Theme {
         rgba8(r, g, b, a)
     }
 
+    /// theme.ts `paintGlass`: `--glass-mix` as 0..1 (share of the surface kept).
+    pub fn glass_mix(&self) -> f32 {
+        (90. - self.glass as f32 / 100. * 52.).max(32.).round() / 100.
+    }
+
+    /// `--glass-mix-main`.
+    pub fn glass_mix_main(&self) -> f32 {
+        ((self.glass_mix() * 100.) - 14.).max(24.) / 100.
+    }
+
+    /// `linear-gradient(--glass-wash) over color-mix(base m%, transparent)`;
+    /// the surface itself when glass is off.
+    pub fn glass_surface(&self, base: Hsla, main: bool) -> Hsla {
+        if self.glass == 0 {
+            return base;
+        }
+        let m = if main { self.glass_mix_main() } else { self.glass_mix() };
+        let b: Rgba = base.into();
+        let [ar, ag, ab] = self.accent_rgb;
+        let wa = 0.04;
+        let ba = b.a * m;
+        let a = wa + ba * (1. - wa);
+        let ch = |w: f32, x: f32| (w * wa + x * ba * (1. - wa)) / a;
+        Rgba { r: ch(ar as f32 / 255., b.r), g: ch(ag as f32 / 255., b.g), b: ch(ab as f32 / 255., b.b), a }.into()
+    }
+
     /// `--glass-edge`: color-mix(accent 18%, --line).
     pub fn glass_edge(&self) -> Hsla {
         mix(self.accent, self.line, 0.18)

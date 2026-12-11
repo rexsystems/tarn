@@ -1378,7 +1378,7 @@ impl Tarn {
             let title_hit = !q.is_empty() && format!("{title}{sub}").to_lowercase().contains(&q);
             let last_row = items.last().is_some_and(|i| i.row);
             let n = items.len();
-            let mut card = div().flex().flex_col().bg(t.bg_elev).border_1().border_color(t.line_2).rounded(px(16.)).px(px(18.)).py(px(4.)).overflow_hidden();
+            let mut card = div().flex().flex_col().bg(t.glass_surface(t.bg_elev, false)).border_1().border_color(t.line_2).rounded(px(16.)).px(px(18.)).py(px(4.)).overflow_hidden();
             let mut shown = 0;
             for (k, it) in items.into_iter().enumerate() {
                 let hit = q.is_empty() || title_hit || it.text.to_lowercase().contains(&q);
@@ -1483,6 +1483,7 @@ impl Tarn {
             let mut wrap = div().relative().mt(px(12.)).flex().flex_col();
             if nav_on {
                 let bg = t.bg;
+                let glass = t.glass > 0;
                 wrap = wrap
                     .child(div().relative().h(px(58.)).mb(px(25.)).child(slot_probe))
                     .child(body)
@@ -1492,8 +1493,9 @@ impl Tarn {
                             .top(px(shift))
                             .left_0()
                             .right_0()
-                            .bg(bg)
-                            .shadow(vec![gpui::BoxShadow { color: bg, offset: gpui::point(px(0.), px(12.)), blur_radius: px(16.), spread_radius: px(-12.), inset: false }])
+                            .when(!glass, |d| {
+                                d.bg(bg).shadow(vec![gpui::BoxShadow { color: bg, offset: gpui::point(px(0.), px(12.)), blur_radius: px(16.), spread_radius: px(-12.), inset: false }])
+                            })
                             .child(div().id("set-nav-x").overflow_x_scroll().child(nav)),
                     );
             } else {

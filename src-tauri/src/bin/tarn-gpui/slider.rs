@@ -264,7 +264,15 @@ impl Render for Slider {
             }
             _ => 4.,
         };
-        let (track_bg, buf_bg) = if light {
+        // html[data-float='1'] .seek: soft translucent track and fill.
+        let float_seek = look == SliderLook::Seek && t.floating;
+        let (track_bg, buf_bg) = if float_seek {
+            if t.glass > 0 {
+                (crate::theme::mix(t.glass_edge(), gpui::transparent_black(), 0.55), white_a(0.16))
+            } else {
+                (white_a(0.08), white_a(0.16))
+            }
+        } else if light {
             (black_a(0.14), black_a(0.24))
         } else if look == SliderLook::Seek {
             (white_a(0.12), white_a(0.38))
@@ -274,7 +282,7 @@ impl Render for Slider {
             (white_a(0.18), white_a(0.38))
         };
         let [ar, ag, ab] = t.accent_rgb;
-        let accent = rgba8(ar, ag, ab, 1.);
+        let accent = rgba8(ar, ag, ab, if float_seek { 0.78 } else { 1. });
         let track_r = match look {
             SliderLook::Seek => 0.,
             SliderLook::NpSeek => 2.,
@@ -347,8 +355,13 @@ impl Render for Slider {
                         }
                     };
                     let fx = w * fill_pct / 100.;
-                    let rest = if light { black_a(0.2) } else { white_a(0.2) };
-                    let bufc = if light { black_a(0.32) } else { white_a(0.32) };
+                    let (rest, bufc) = if float_seek {
+                        (white_a(0.14), white_a(0.24))
+                    } else if light {
+                        (black_a(0.2), black_a(0.32))
+                    } else {
+                        (white_a(0.2), white_a(0.32))
+                    };
                     paint_bars(window, fx, w, rest);
                     if buf_pct > fill_pct {
                         paint_bars(window, fx, w * buf_pct / 100., bufc);
@@ -370,6 +383,13 @@ impl Render for Slider {
                 }
                 if fill_pct > 0. {
                     let fb = Bounds::new(tb.origin, size(px(w * fill_pct / 100.), px(track_h)));
+                    if float_seek {
+                        // box-shadow: 0 0 10px accent 28%
+                        for (i, a) in [(1., 0.06), (3., 0.04), (6., 0.02)] {
+                            let g = Bounds::new(point(fb.origin.x - px(i), fb.origin.y - px(i)), size(fb.size.width + px(i * 2.), fb.size.height + px(i * 2.)));
+                            window.paint_quad(fill(g, rgba8(ar, ag, ab, a)).corner_radii(px(i + 1.)));
+                        }
+                    }
                     window.paint_quad(fill(fb, accent).corner_radii(px(track_r)));
                 }
             },
@@ -425,8 +445,8 @@ impl Render for Slider {
                 div()
                     .absolute()
                     .left(gpui::relative(p))
-                    .bottom(gpui::relative(1.))
-                    .mb(px(6.))
+                    .when(!float_seek, |d| d.bottom(gpui::relative(1.)).mb(px(6.)))
+                    .when(float_seek, |d| d.top(px(14.)))
                     .child(
                         div()
                             .relative()

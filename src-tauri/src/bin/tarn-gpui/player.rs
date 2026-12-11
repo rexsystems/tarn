@@ -366,7 +366,8 @@ impl Tarn {
         let vp = window.viewport_size();
         self.win_w = f32::from(vp.width);
         self.win_h = f32::from(vp.height);
-        let pw = self.win_w - SIDE;
+        let pw = self.player_w(window, cx);
+        let float = self.float_on(cx);
         let narrow = pw <= 680.;
         let ctrl_gap = if narrow { 2. } else { 6. };
         let ctrls_w = 44. * 4. + 56. + ctrl_gap * 4.;
@@ -395,6 +396,8 @@ impl Tarn {
             .w_full()
             .flex_none()
             .h(px(if has_wave { 22. } else { 12. }))
+            // the 16px rounded shell clips the bar's ends in floating mode
+            .when(float, |d| d.px(px(7.)))
             .child(self.pui.seek.clone());
         let speed = self.settings.speed;
         if (speed - 1.).abs() > 1e-9 || self.settings.reverb > 0. {
@@ -440,9 +443,11 @@ impl Tarn {
             .flex_none()
             .h(px(PLAYER))
             .w_full()
-            .bg(t.bg_player)
-            .border_t_1()
-            .border_color(t.line)
+            .bg(t.glass_surface(t.bg_player, false))
+            .when(!float, |d| d.border_t_1())
+            .when(float, |d| d.border_1().rounded(px(16.)).overflow_hidden())
+            .border_color(if float && t.glass > 0 { t.glass_edge() } else { t.line })
+            .when(float && t.glass > 0, |d| d.shadow(vec![ui::shadow(0., 10., 32., crate::theme::rgba8(0, 0, 0, 0.28))]))
             .child(seek)
             .child(
                 div()
@@ -466,7 +471,7 @@ impl Tarn {
         let Some(track) = self.player.track.clone() else {
             return div().into_any_element();
         };
-        let narrow = self.win_w - SIDE <= 680.;
+        let narrow = self.player_w(window, cx) <= 680.;
         let cov = if narrow { 48. } else { 56. };
         let liked = self.player.liked;
         let disliked = self.player.disliked;

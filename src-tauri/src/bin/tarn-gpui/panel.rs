@@ -769,9 +769,9 @@ impl Tarn {
             .child(head)
             .child(body_wrap);
         if floating {
-            aside = aside.ml(px(8.)).border_1().border_color(t.line).rounded(px(16.)).bg(mix(t.bg_elev, gpui::transparent_black(), 0.88)).shadow(vec![ui::shadow(0., 12., 40., rgba8(0, 0, 0, 0.32))]);
+            aside = aside.border_1().border_color(if t.glass > 0 { t.glass_edge() } else { t.line }).rounded(px(16.)).bg(if t.glass > 0 { t.glass_surface(t.bg_side, false) } else { mix(t.bg_elev, gpui::transparent_black(), 0.88) }).shadow(vec![ui::shadow(0., 12., 40., rgba8(0, 0, 0, 0.32))]);
         } else {
-            aside = aside.bg(t.bg_side).border_l_1().border_color(t.line);
+            aside = aside.bg(t.glass_surface(t.bg_side, false)).border_l_1().border_color(if t.glass > 0 { t.glass_edge() } else { t.line });
         }
         Some(aside.into_any_element())
     }

@@ -521,6 +521,8 @@ pub struct Tarn {
     pub scrob: crate::scrobble::Scrobbler,
     pub upd: crate::updater::UpdUi,
     pub win_w: f32,
+    /// Glass state the window background was last set for.
+    pub win_glass: Option<bool>,
     pub main_hover: bool,
     pub shelf_tracks_mode: bool,
     pub rows: std::collections::HashMap<String, ScrollHandle>,
@@ -634,6 +636,7 @@ impl Tarn {
             scrob: Default::default(),
             upd: Default::default(),
             win_w: 1240.,
+            win_glass: None,
             main_hover: false,
             shelf_tracks_mode: false,
             rows: Default::default(),
@@ -704,6 +707,7 @@ impl Tarn {
         me._events = Some(me.listen_events(cx));
         me.start_popovers(cx);
         me.boot(cx);
+        me.start_update_check(cx);
         me
     }
 

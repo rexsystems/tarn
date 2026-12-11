@@ -9,7 +9,7 @@ use tarn_lib::models::PlaylistCard;
 use crate::app::{Tarn, View};
 use crate::i18n::tr;
 use crate::store;
-use crate::theme::{hex, with_alpha, Theme};
+use crate::theme::{hex, rgba8, with_alpha, Theme};
 use crate::ui::{self, cover, fw, icon, one_line, txt, CoverOpts};
 
 pub const TITLEBAR: f32 = 36.;
@@ -72,8 +72,12 @@ impl Tarn {
             .child(nav_btn("tb-back", "ArrowLeft01Icon", can_back, &t).on_click(cx.listener(|this, _, _, cx| this.go_back(cx))))
             .child(nav_btn("tb-fwd", "ArrowRight01Icon", can_fwd, &t).on_click(cx.listener(|this, _, _, cx| this.go_fwd(cx))));
 
-        let vw = f32::from(window.viewport_size().width);
-        let center_w = (vw - 320.).min(460.).max(180.);
+        let float = self.float_on(cx);
+        let glass = t.glass > 0;
+        let edge = if glass { t.glass_edge() } else { t.line };
+        // inside the floating chip's 1px border
+        let vw = if float { self.player_w(window, cx) - 2. } else { f32::from(window.viewport_size().width) };
+        let center_w = if float { (vw - 220.).min(420.).max(180.) } else { (vw - 320.).min(460.).max(180.) };
         let center = div()
             .absolute()
             .top_0()
@@ -146,6 +150,7 @@ impl Tarn {
             .flex()
             .flex_none()
             .h_full()
+            .when(float, |d| d.rounded_r(px(13.)).overflow_hidden())
             .child(tb_btn("tb-min", "svg/tb-min", false, &t).on_click(|_, window, _| window.minimize_window()))
             .child(
                 tb_btn("tb-max", if maximized { "svg/tb-restore" } else { "svg/tb-max" }, false, &t)
@@ -161,7 +166,9 @@ impl Tarn {
             .w_full()
             .flex()
             .items_center()
-            .when(!self.np_layer, |d| d.bg(t.bg_side).border_b_1().border_color(t.line))
+            .when(!self.np_layer && !float, |d| d.bg(if glass { t.glass_surface(t.bg_player, false) } else { t.bg_side }).border_b_1().border_color(t.line))
+            // html[data-float] .tb-fade: a rounded chip above main.
+            .when(float, |d| d.rounded(px(14.)).border_1().border_color(edge).bg(t.glass_surface(t.bg_player, false)).when(glass, |d| d.shadow(vec![ui::shadow(0., 10., 32., rgba8(0, 0, 0, 0.28))])))
             .when(self.np_layer, |d| d.absolute().top_0().left_0().opacity(self.np_titlebar_alpha()))
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
@@ -218,6 +225,7 @@ impl Tarn {
 
     fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let t = ui::theme(cx);
+        let float = self.float_on(cx);
         let vh = f32::from(window.viewport_size().height);
         let compact = vh <= 740.;
         let v = self.view.clone();
@@ -380,9 +388,10 @@ impl Tarn {
             .h_full()
             .min_h_0()
             .overflow_hidden()
-            .bg(t.bg_side)
-            .border_r_1()
-            .border_color(t.line)
+            .bg(t.glass_surface(t.bg_side, false))
+            .when(!float, |d| d.border_r_1().border_color(t.line))
+            .when(float, |d| d.border_1().rounded(px(16.)).border_color(if t.glass > 0 { t.glass_edge() } else { t.line }))
+            .when(float && t.glass > 0, |d| d.shadow(vec![ui::shadow(0., 10., 32., rgba8(0, 0, 0, 0.28))]))
             .child(brand)
             .child(nav)
             .child(scroll);
@@ -521,11 +530,16 @@ impl Tarn {
             .restrict_scroll_to_axis()
             .track_scroll(&self.main_scroll)
             .child(page);
+        let t = ui::theme(cx);
+        let float = self.float_on(cx);
         let main = div()
             .relative()
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .when(float, |d| d.rounded(px(16.)).border_1().border_color(if t.glass > 0 { t.glass_edge() } else { t.line }).bg(t.glass_surface(t.bg, true)).overflow_hidden())
+            .when(float && t.glass > 0, |d| d.shadow(vec![ui::shadow(0., 10., 32., rgba8(0, 0, 0, 0.28))]))
+            .when(!float && t.glass > 0, |d| d.bg(t.glass_surface(t.bg, true)))
             .id("main-wrap")
             .on_hover(cx.listener(|this, on: &bool, _, cx| {
                 this.main_hover = *on;
@@ -545,7 +559,20 @@ impl Tarn {
         let main = (!opaque).then(|| self.render_main(window, cx));
         let player = (!np).then(|| self.render_player(window, cx));
         let np_el = np.then(|| self.render_np_view(window, cx));
-        let (tb_top, tb_over) = if np { (None, titlebar) } else { (titlebar, None) };
+        let (mut tb_top, tb_over) = if np { (None, titlebar) } else { (titlebar, None) };
+        let float = self.float_on(cx);
+        // theme.ts applyTransparency: the native window effect follows glass.
+        let want = t.glass > 0;
+        if self.win_glass != Some(want) {
+            self.win_glass = Some(want);
+            window.set_background_appearance(if !want {
+                gpui::WindowBackgroundAppearance::Opaque
+            } else if cfg!(target_os = "windows") {
+                gpui::WindowBackgroundAppearance::MicaBackdrop
+            } else {
+                gpui::WindowBackgroundAppearance::Blurred
+            });
+        }
         let focus: FocusHandle = self.focus.clone();
         // A blurred field leaves nothing focused; the window's keys still
         // belong to the app (document.body in the webview).
@@ -569,25 +596,63 @@ impl Tarn {
             .size_full()
             .flex()
             .flex_col()
-            .bg(t.bg)
+            .bg(if t.glass > 0 && !np {
+                gpui::transparent_black()
+            } else if float {
+                crate::theme::mix(t.bg, hex(0x808080), 0.88)
+            } else {
+                t.bg
+            })
+            .when(float, |d| d.p(px(FLOAT_PAD)))
             .text_color(t.text)
             .font_family(ui::FONT).font_features(ui::features())
             .text_size(px(14.))
             .line_height(px(20.))
             .when(np, |d| d.child(div().flex_none().h(px(TITLEBAR))))
-            .children(tb_top)
+            .when(!float, |d| d.children(tb_top.take()))
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .when(float, |d| d.gap(px(FLOAT_PAD)))
                     .children(side)
-                    .child(div().flex().flex_col().flex_1().min_w_0().children(main).children(player)),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .when(float, |d| d.gap(px(FLOAT_PAD)))
+                            .children(tb_top)
+                            .children(main)
+                            .children(player),
+                    ),
             )
             .children(np_el)
             .children(tb_over)
             .children(self.render_overlays(window, cx))
             .into_any_element()
+    }
+}
+
+/// `html[data-float='1'] .app` padding and gap.
+pub const FLOAT_PAD: f32 = 10.;
+
+impl Tarn {
+    /// Floating UI is on and the shell shows (the fullscreen player drops it).
+    pub fn float_on(&self, cx: &gpui::App) -> bool {
+        ui::theme(cx).floating && !self.np_layer
+    }
+
+    /// Width of the column right of the sidebar (player, title chip).
+    pub fn player_w(&self, window: &Window, cx: &gpui::App) -> f32 {
+        let vw = f32::from(window.viewport_size().width);
+        if self.float_on(cx) {
+            vw - SIDE - FLOAT_PAD * 3.
+        } else {
+            vw - SIDE
+        }
     }
 }
 

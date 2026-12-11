@@ -495,14 +495,17 @@ impl Render for GlobalSearch {
             });
         }
         let light = t.is_light();
-        let field_bg = if lit {
+        let glass = t.glass > 0;
+        let field_bg = if glass {
+            mix(t.bg_elev, gpui::transparent_black(), if lit { 0.86 } else { 0.78 })
+        } else if lit {
             mix(t.bg_elev, gpui::white(), 0.06)
         } else if light {
             black_a(0.05)
         } else {
             white_a(0.065)
         };
-        let field_hover = if lit { field_bg } else if light { black_a(0.08) } else { white_a(0.09) };
+        let field_hover = if lit || glass { field_bg } else if light { black_a(0.08) } else { white_a(0.09) };
         let border = if lit {
             if light { black_a(0.16) } else { white_a(0.16) }
         } else if light {
@@ -899,7 +902,7 @@ impl GlobalSearch {
             .flex()
             .flex_col()
             .max_h(px((vh * 0.7).min(560.)))
-            .bg(mix(t.bg_elev, hex(0x000000), 0.03))
+            .bg(if t.glass > 0 { mix(t.bg_elev, gpui::transparent_black(), 0.92) } else { mix(t.bg_elev, hex(0x000000), 0.03) })
             .border_1()
             .border_color(if t.is_light() { black_a(0.08) } else { white_a(0.08) })
             .rounded(px(14.))
