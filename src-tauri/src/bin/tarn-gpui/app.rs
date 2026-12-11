@@ -391,6 +391,24 @@ fn clear_home_caches() {
     store::remove_prefix("tarn.home.");
 }
 
+impl Tarn {
+    /// `signOutNow()`.
+    pub fn sign_out_now(&mut self, cx: &mut Context<Self>) {
+        self.call::<Value>("sign_out", json!({}), cx, |this, _, cx| {
+            this.auth = AuthStatus { signed_in: false, mock: false, account: None, store: None };
+            this.library = None;
+            clear_home_caches();
+            this.home = None;
+            this.explore = None;
+            match this.view {
+                View::Home => this.load_home(None, cx),
+                View::Explore => this.load_explore(cx),
+                _ => {}
+            }
+        });
+    }
+}
+
 // ---- context menu targets -----------------------------------------------------
 
 #[derive(Clone, Debug)]
@@ -503,9 +521,13 @@ pub struct Tarn {
     pub lib_filter: Option<Entity<crate::widgets::FilterBar>>,
     /// Downloads / History `.lib-filter` bar.
     pub page_filter: Option<Entity<crate::widgets::FilterBar>>,
+    pub stats: crate::pages::stats::StatsState,
+    pub wr: crate::pages::wrapped::WrappedState,
     pub tables: std::collections::HashMap<String, crate::pages::tracktable::TableState>,
     pub win_h: f32,
     pub acct_menu: Option<(f32, f32, bool)>,
+    /// First account-menu item has focus (focused on open, like the webview).
+    pub am_focus: bool,
     pub focus: gpui::FocusHandle,
     pub side_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub off: Off,
@@ -604,9 +626,12 @@ impl Tarn {
             confirm_rm: None,
             lib_filter: None,
             page_filter: None,
+            stats: Default::default(),
+            wr: Default::default(),
             tables: Default::default(),
             win_h: 820.,
             acct_menu: None,
+            am_focus: false,
             focus: cx.focus_handle(),
             side_filter: None,
             off: Off::default(),
@@ -1243,6 +1268,7 @@ impl Tarn {
             View::NewReleases => self.load_releases(cx),
             View::History => self.load_history(cx),
             View::Downloads => self.load_downloads(cx),
+            View::Stats => self.open_stats(cx),
             _ => {}
         }
     }

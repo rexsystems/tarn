@@ -106,6 +106,8 @@ impl Tarn {
             actions = actions.child(
                 div()
                     .id("tb-acct")
+                    .relative()
+                    .child(crate::ui::anchor("acct-top"))
                     .size(px(32.))
                     .ml(px(2.))
                     .mr(px(6.))
@@ -115,7 +117,7 @@ impl Tarn {
                     .justify_center()
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
-                    .when(on, |d| d.border_2().border_color(ring))
+                    .when(on, |d| d.shadow(vec![gpui::BoxShadow { color: ring, offset: gpui::point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(2.), inset: false }]))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|this, e: &gpui::ClickEvent, _, cx| {
                         let p = e.position();
@@ -187,6 +189,7 @@ impl Tarn {
 
     pub fn toggle_acct_menu(&mut self, x: f32, y: f32, top: bool, cx: &mut Context<Self>) {
         self.acct_menu = if self.acct_menu.is_some() { None } else { Some((x, y, top)) };
+        self.am_focus = true;
         cx.notify();
     }
 
@@ -470,6 +473,8 @@ impl Tarn {
                     .child(
                         div()
                             .id("acct")
+                            .relative()
+                            .child(crate::ui::anchor("acct-side"))
                             .flex()
                             .flex_1()
                             .min_w_0()
@@ -543,6 +548,11 @@ impl Tarn {
             .id("app")
             .key_context("Tarn")
             .track_focus(&focus)
+            .capture_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| {
+                if this.wrapped_key(e, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .relative()
             .size_full()
             .flex()

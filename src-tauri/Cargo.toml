@@ -39,7 +39,7 @@ required-features = ["native"]
 
 [features]
 server = ["dep:axum", "dep:rust-embed"]
-native = ["dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization"]
+native = ["dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -51,6 +51,7 @@ futures = { version = "0.3", optional = true }
 env_logger = { version = "0.11", optional = true }
 unicode-segmentation = { version = "1", optional = true }
 unicode-normalization = { version = "0.1", optional = true }
+chrono = { version = "0.4", optional = true, default-features = false, features = ["clock", "std"] }
 tauri = { version = "2", features = [] }
 axum = { version = "0.8", features = ["ws"], optional = true }
 rust-embed = { version = "8", features = ["mime-guess"], optional = true }

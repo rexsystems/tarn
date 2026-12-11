@@ -229,3 +229,144 @@ impl Covers {
         CoverState::Loading
     }
 }
+
+/// Separable box blur, run three times (≈ gaussian), on premultiplied RGBA.
+fn box_blur(buf: &mut [f32], w: usize, h: usize, r: usize) {
+    if r == 0 {
+        return;
+    }
+    let mut tmp = vec![0f32; buf.len()];
+    let norm = 1. / (2 * r + 1) as f32;
+    for _ in 0..3 {
+        // horizontal: buf -> tmp
+        for y in 0..h {
+            for c in 0..4 {
+                let mut acc = 0f32;
+                for k in 0..=(2 * r) {
+                    let x = k as isize - r as isize;
+                    if x >= 0 && (x as usize) < w {
+                        acc += buf[(y * w + x as usize) * 4 + c];
+                    }
+                }
+                for x in 0..w {
+                    tmp[(y * w + x) * 4 + c] = acc * norm;
+                    let add = x + r + 1;
+                    if add < w {
+                        acc += buf[(y * w + add) * 4 + c];
+                    }
+                    if x >= r {
+                        acc -= buf[(y * w + x - r) * 4 + c];
+                    }
+                }
+            }
+        }
+        // vertical: tmp -> buf
+        for x in 0..w {
+            for c in 0..4 {
+                let mut acc = 0f32;
+                for k in 0..=(2 * r) {
+                    let y = k as isize - r as isize;
+                    if y >= 0 && (y as usize) < h {
+                        acc += tmp[(y as usize * w + x) * 4 + c];
+                    }
+                }
+                for y in 0..h {
+                    buf[(y * w + x) * 4 + c] = acc * norm;
+                    let add = y + r + 1;
+                    if add < h {
+                        acc += tmp[(add * w + x) * 4 + c];
+                    }
+                    if y >= r {
+                        acc -= tmp[((y - r) * w + x) * 4 + c];
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// CSS `filter: blur(sigma) saturate(sat)` of a `size`-px cover drawn with
+/// `object-fit: cover`. The result is padded by 3σ on every side (the blur
+/// bleeds out of the box), so draw it `size + 6σ` wide at `-3σ`.
+pub fn blur_file(src: &std::path::Path, out: &std::path::Path, size: f32, sigma: f32, sat: f32, bright: f32) -> bool {
+    let Some(img) = image::ImageReader::open(src).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.decode().ok()) else { return false };
+    let scale = 0.25f32;
+    let pad = (3. * sigma * scale).round() as u32;
+    let inner = (size * scale).round().max(4.) as u32;
+    let full = inner + 2 * pad;
+    let rgb = img.resize_to_fill(inner, inner, image::imageops::FilterType::Triangle).to_rgba8();
+    let (w, h) = (full as usize, full as usize);
+    let mut buf = vec![0f32; w * h * 4];
+    // saturate matrix (CSS filter effects spec)
+    let s = sat;
+    let m = [
+        0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s,
+        0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s,
+        0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s,
+    ];
+    for (x, y, p) in rgb.enumerate_pixels() {
+        let [r, g, b, a] = p.0.map(|v| v as f32 / 255.);
+        let r2 = (m[0] * r + m[1] * g + m[2] * b).clamp(0., 1.) * bright;
+        let g2 = (m[3] * r + m[4] * g + m[5] * b).clamp(0., 1.) * bright;
+        let b2 = (m[6] * r + m[7] * g + m[8] * b).clamp(0., 1.) * bright;
+        let i = ((y + pad) as usize * w + (x + pad) as usize) * 4;
+        buf[i] = r2 * a;
+        buf[i + 1] = g2 * a;
+        buf[i + 2] = b2 * a;
+        buf[i + 3] = a;
+    }
+    let sg = sigma * scale;
+    let r = (((4. * sg * sg + 1.).sqrt() - 1.) / 2.).round() as usize;
+    box_blur(&mut buf, w, h, r);
+    let mut outimg = image::RgbaImage::new(full, full);
+    for (x, y, p) in outimg.enumerate_pixels_mut() {
+        let i = (y as usize * w + x as usize) * 4;
+        let a = buf[i + 3];
+        let un = |v: f32| if a > 0.0001 { (v / a * 255.).round().clamp(0., 255.) as u8 } else { 0 };
+        *p = image::Rgba([un(buf[i]), un(buf[i + 1]), un(buf[i + 2]), (a * 255.).round().clamp(0., 255.) as u8]);
+    }
+    let tmp = out.with_extension("part");
+    outimg.save_with_format(&tmp, image::ImageFormat::Png).is_ok() && std::fs::rename(&tmp, out).is_ok()
+}
+
+impl Covers {
+    /// Blurred (and saturated) copy of a cover, see [`blur_file`].
+    pub fn blurred(&self, src: &str, size: f32, sigma: f32, sat: f32, cx: &mut App) -> CoverState {
+        self.blurred_ex(src, size, sigma, sat, 1., cx)
+    }
+
+    /// `filter: blur(sigma) saturate(sat) brightness(bright)` of a square cover.
+    pub fn blurred_ex(&self, src: &str, size: f32, sigma: f32, sat: f32, bright: f32, cx: &mut App) -> CoverState {
+        let key = format!("blur:{src}:{size}:{sigma}:{sat}:{bright}");
+        if let Some(s) = self.inner.lock().map.get(&key) {
+            return s.clone();
+        }
+        let base = match self.get(src, size, size, None, cx) {
+            CoverState::Ready(p) => p,
+            other => return other,
+        };
+        self.inner.lock().map.insert(key.clone(), CoverState::Loading);
+        let out = self.dir.join(format!("{}-blur.png", fnv(&key)));
+        let me = self.clone();
+        let task = cx.background_executor().spawn(async move {
+            if out.is_file() || blur_file(&base, &out, size, sigma, sat, bright) {
+                Some(out)
+            } else {
+                None
+            }
+        });
+        cx.spawn(async move |cx: &mut AsyncApp| {
+            let res = task.await;
+            me.inner.lock().map.insert(
+                key,
+                match res {
+                    Some(p) => CoverState::Ready(Arc::from(p.as_path())),
+                    None => CoverState::Failed,
+                },
+            );
+            let _ = cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+        CoverState::Loading
+    }
+}

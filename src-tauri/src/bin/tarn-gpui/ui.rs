@@ -582,6 +582,7 @@ pub fn spaced(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32
         color,
         ls: ls_em * size,
         underline: false,
+        grad: None,
         style: gpui::StyleRefinement::default(),
     }
 }
@@ -594,10 +595,17 @@ pub struct Spaced {
     color: Hsla,
     ls: f32,
     underline: bool,
+    /// `background: linear-gradient(angle, c0 s0, c1 s1); background-clip: text`,
+    /// approximated per glyph (colour at each glyph's centre).
+    grad: Option<(f32, Hsla, f32, Hsla, f32)>,
     style: gpui::StyleRefinement,
 }
 
 impl Spaced {
+    pub fn gradient(mut self, angle: f32, c0: Hsla, s0: f32, c1: Hsla, s1: f32) -> Self {
+        self.grad = Some((angle, c0, s0, c1, s1));
+        self
+    }
     pub fn underlined(mut self, on: bool) -> Self {
         self.underline = on;
         self
@@ -641,11 +649,28 @@ impl gpui::Element for Spaced {
         let line = self.shape(window);
         let base = b.origin.y + (px(self.line_h) - (line.ascent + line.descent)) / 2. + line.ascent;
         let size = px(self.size);
+        let xs: Vec<f32> = line.runs.iter().flat_map(|r| r.glyphs.iter().map(|g| f32::from(g.position.x))).collect();
+        let mut gi = 0usize;
         for r in line.runs.iter() {
             for g in r.glyphs.iter() {
                 let k = self.text[..g.index.min(self.text.len())].chars().count() as f32;
                 let o = gpui::point(b.origin.x + g.position.x + px(self.ls * k), base);
-                let _ = window.paint_glyph(o, r.font_id, g.id, size, self.color);
+                let color = match self.grad {
+                    None => self.color,
+                    Some((ang, c0, s0, c1, s1)) => {
+                        let x1 = xs.get(gi + 1).copied().unwrap_or(f32::from(line.width));
+                        let cxp = f32::from(g.position.x) + self.ls * k + (x1 - f32::from(g.position.x)) / 2. - f32::from(b.size.width) / 2.;
+                        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                        let a = ang.to_radians();
+                        let (dx, dy) = (a.sin(), -a.cos());
+                        let len = (w * dx).abs() + (h * dy).abs();
+                        let t = (cxp * dx) / len.max(1.) + 0.5;
+                        let p = ((t - s0) / (s1 - s0).max(0.0001)).clamp(0., 1.);
+                        crate::theme::mix(c1, c0, p)
+                    }
+                };
+                let _ = window.paint_glyph(o, r.font_id, g.id, size, color);
+                gi += 1;
             }
         }
         if self.underline {
@@ -712,6 +737,10 @@ pub fn para(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32, 
 }
 
 impl Para {
+    pub fn ls_em(mut self, em: f32) -> Self {
+        self.ls = em * self.size;
+        self
+    }
     pub fn centered(mut self) -> Self {
         self.center = true;
         self

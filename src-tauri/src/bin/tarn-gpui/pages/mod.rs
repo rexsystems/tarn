@@ -5,6 +5,8 @@ pub mod home;
 pub mod library;
 pub mod shelf;
 pub mod skeleton;
+pub mod stats;
+pub mod wrapped;
 pub mod search_page;
 pub mod tracktable;
 
@@ -50,6 +52,7 @@ impl Tarn {
             View::Library => self.render_library(cx),
             View::Downloads => self.render_downloads(cx),
             View::History => self.render_history(cx),
+            View::Stats => self.render_stats(cx),
             v => div().child(txt(28., 36., 700., t.text).mb(px(20.)).child(SharedString::from(tr(v.id())))).into_any_element(),
         };
         page.child(body).into_any_element()

@@ -59,6 +59,12 @@ impl Tarn {
         if let Some(m) = self.render_menu(window, cx) {
             out.push(m);
         }
+        if let Some(m) = self.render_acct_menu(window, cx) {
+            out.push(m);
+        }
+        if let Some(m) = self.render_wrapped(window, cx) {
+            out.push(m);
+        }
         out
     }
 
@@ -294,4 +300,147 @@ fn menu_row(id: impl Into<gpui::ElementId>, it: &MenuItem, t: &crate::theme::The
             .text_ellipsis()
             .child(it.label.clone()),
     )
+}
+
+// ---- AccountMenu.svelte ---------------------------------------------------------------
+
+impl Tarn {
+    fn acct_pick(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        self.acct_menu = None;
+        match id {
+            "stats" => self.go(crate::app::View::Stats, cx),
+            "history" => self.go(crate::app::View::History, cx),
+            "downloads" => self.go(crate::app::View::Downloads, cx),
+            "settings" => self.go(crate::app::View::Settings, cx),
+            "library" => self.go(crate::app::View::Library, cx),
+            "liked" => self.go(crate::app::View::Playlist { playlist_id: "LM".into() }, cx),
+            "signin" => self.send("open_login", serde_json::json!({}), cx),
+            "signout" => self.sign_out_now(cx),
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    fn render_acct_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (_, _, top) = self.acct_menu?;
+        let t = crate::ui::theme(cx);
+        let vp = window.viewport_size();
+        let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
+        const W: f32 = 280.;
+        let key = if top { "acct-top" } else { "acct-side" };
+        let (al, at, ar, ab) = crate::ui::anchor_rect(key).unwrap_or((vw - 40., 4., vw - 8., 36.));
+        let down = at < vh / 2.;
+        let left = if down { (ar - W).min(vw - W - 8.).max(8.) } else { al.min(vw - W - 8.).max(8.) };
+        let signed = self.auth.signed_in;
+        let acct = self.auth.account.clone();
+        let photo = acct.as_ref().and_then(|a| a.photo.clone()).filter(|_| signed);
+        let av: AnyElement = match photo {
+            Some(p) => crate::ui::cover(crate::ui::CoverOpts { src: Some(&p), w: 44., h: 44., radius: 22., round: true, video_id: None }, cx),
+            None => div()
+                .flex_none()
+                .size(px(44.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.bg_active)
+                .text_color(t.text_2)
+                .child(crate::ui::icon("UserCircle02Icon", 26.))
+                .into_any_element(),
+        };
+        let name = if signed { acct.as_ref().map(|a| a.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| crate::i18n::tr("Signed in")) } else { crate::i18n::tr("Not signed in") };
+        let handle = if signed { acct.as_ref().and_then(|a| a.handle.clone()).filter(|h| !h.is_empty()) } else { Some(crate::i18n::tr("Sign in to sync your likes and playlists")) };
+        let mut id_col = div().min_w_0().flex().flex_col().child(crate::ui::one_line(crate::ui::txt(15., 20., 650., t.text)).child(name));
+        if let Some(h) = handle {
+            id_col = id_col.child(crate::ui::one_line(crate::ui::txt(12., 16., 400., t.text_3)).child(h));
+        }
+        let head = div().flex().items_center().gap(px(12.)).pt(px(10.)).px(px(10.)).pb(px(12.)).child(av).child(id_col);
+        let sep = || div().h(px(1.)).mx(px(6.)).my(px(4.)).bg(t.line);
+        let act = t.bg_active;
+        let focus_first = self.am_focus && signed;
+        let first_id = if signed { "stats" } else { "signin" };
+        let item = |id: &'static str, ic: &'static str, label: &str, cx: &mut Context<Self>| {
+            div()
+                .when(focus_first && id == first_id, |d| d.bg(act))
+                .id(SharedString::from(format!("am-{id}")))
+                .on_hover(cx.listener(|this, h: &bool, _, cx| {
+                    if *h && this.am_focus {
+                        this.am_focus = false;
+                        cx.notify();
+                    }
+                }))
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .w_full()
+                .min_h(px(38.))
+                .px(px(12.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .hover(move |s| s.bg(act))
+                .child(div().flex_none().text_color(t.text_2).child(crate::ui::icon(ic, 19.)))
+                .child(crate::ui::txt(13., 20., 500., t.text).child(crate::i18n::tr(label)))
+                .on_click(cx.listener(move |this, _, _, cx| this.acct_pick(id, cx)))
+        };
+        let mut m = div().flex().flex_col().child(head);
+        if !signed {
+            let (bg, fg) = (t.text, t.bg);
+            let hov = crate::theme::mix(t.text, t.bg, 0.88);
+            m = m.child(
+                div()
+                    .id("am-signin")
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(14.))
+                    .min_h(px(38.))
+                    .px(px(12.))
+                    .mt(px(2.))
+                    .mb(px(4.))
+                    .rounded_full()
+                    .bg(bg)
+                    .text_color(fg)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hov))
+                    .child(crate::ui::icon("Login03Icon", 19.))
+                    .child(crate::ui::txt(13., 20., 600., fg).child(crate::i18n::tr("Sign in with Google")))
+                    .on_click(cx.listener(|this, _, _, cx| this.acct_pick("signin", cx))),
+            );
+        }
+        m = m.child(sep()).child(item("stats", "ChartColumnIcon", "Your stats", cx)).child(item("history", "HistoryIcon", "History", cx));
+        if signed {
+            m = m.child(item("liked", "FavouriteIcon", "Liked Music", cx)).child(item("library", "LibraryIcon", "Library", cx));
+        }
+        m = m.child(item("downloads", "Download04Icon", "Downloads", cx)).child(sep()).child(item("settings", "Settings02Icon", "Settings", cx));
+        if signed {
+            m = m.child(item("signout", "Logout03Icon", "Sign out", cx));
+        }
+        let border = if t.mode == crate::theme::Mode::Light { crate::theme::black_a(0.1) } else { gpui::Hsla { h: 0., s: 0., l: 1., a: 0.08 } };
+        let mut pop = div()
+            .id("am")
+            .absolute()
+            .left(px(left))
+            .w(px(W))
+            .p(px(6.))
+            .rounded(px(14.))
+            .bg(crate::theme::mix(t.bg_elev, gpui::black(), 0.97))
+            .border_1()
+            .border_color(border)
+            .shadow(vec![crate::ui::shadow(0., 10., 28., crate::theme::black_a(0.42)), crate::ui::shadow(0., 28., 64., crate::theme::black_a(0.36))])
+            .font_family(crate::ui::FONT)
+            .font_features(crate::ui::features())
+            .text_color(t.text)
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.acct_menu = None;
+                cx.notify();
+            }))
+            .child(m);
+        pop = if down { pop.top(px(ab + 8.)) } else { pop.bottom(px((vh - at + 8.).max(8.))) };
+        use gpui::AnimationExt as _;
+        let dy = if down { -6. } else { 6. };
+        let pop = pop.with_animation("am-in", gpui::Animation::new(std::time::Duration::from_millis(150)), move |d, p| d.opacity(p).mt(px(dy * (1. - p))));
+        Some(deferred(div().absolute().inset_0().child(pop)).with_priority(45).into_any_element())
+    }
 }
