@@ -1855,16 +1855,20 @@ pub fn paint_viz(window: &mut Window, b: Bounds<Pixels>, levels: &[f32], wave: b
         with_alpha(c, c.a * mask(f) * alpha)
     };
     let n = levels.len();
-    let bands = 24;
+    let bands = 40;
     let bh = h / bands as f32;
+    let sf = window.scale_factor();
+    // Whole device pixels so neighbouring bands neither overlap nor leave a gap.
+    let snap = |y: f32| (y * sf).round() / sf;
     for k in 0..bands {
-        let top = y0 + h - (k + 1) as f32 * bh;
+        let top = snap(y0 + h - (k + 1) as f32 * bh);
+        let bot = snap(y0 + h - k as f32 * bh);
         let f = (k as f32 + 0.5) / bands as f32;
         let c = color(f);
         if c.a <= 0.002 {
             continue;
         }
-        let band = Bounds::new(point(px(x0), px(top)), size(px(w), px(bh + 0.5)));
+        let band = Bounds::new(point(px(x0), px(top)), size(px(w), px(bot - top)));
         window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
             if wave {
                 let step = w / (n as f32 - 1.);
@@ -1893,7 +1897,7 @@ pub fn paint_viz(window: &mut Window, b: Bounds<Pixels>, levels: &[f32], wave: b
                 for (i, v) in levels.iter().enumerate() {
                     let hh = (v * h).max(2.);
                     let x = x0 + i as f32 * (bw + gap);
-                    if y0 + h - hh > top + bh {
+                    if y0 + h - hh > bot {
                         continue;
                     }
                     let rb = Bounds::new(point(px(x), px(y0 + h - hh)), size(px(bw), px(hh)));
