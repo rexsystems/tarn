@@ -174,8 +174,16 @@ pub fn save(handle: &AppHandle) {
         return;
     };
     let win = handle.get_webview_window("main");
-    let mut sess = collect(&app, win.as_ref());
-    // Closing the window can make geometry unreadable; keep the last good one.
+    let geom = win.as_ref().and_then(read_geom);
+    save_app(&app, geom);
+}
+
+/// Save the session; without `geom` the last saved window geometry is kept
+/// (closing the window can make it unreadable, and the native window saves
+/// its own).
+pub fn save_app(app: &App, geom: Option<WinGeom>) {
+    let mut sess = collect(app, None);
+    sess.window = geom;
     if sess.window.is_none() {
         if let Some(prev) = load(app.store.data_dir()) {
             sess.window = prev.window;

@@ -12,7 +12,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use crate::host::Host;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -56,7 +56,7 @@ pub fn stop() {
     }
 }
 
-pub async fn start(app: Arc<crate::App>, handle: AppHandle) -> RemoteInfo {
+pub async fn start(app: Arc<crate::App>, handle: Host) -> RemoteInfo {
     stop();
     let listener = match TcpListener::bind(("0.0.0.0", DEFAULT_PORT)).await {
         Ok(l) => l,
@@ -136,7 +136,7 @@ fn token_ok(given: &str, want: &str) -> bool {
 
 struct Server {
     app: Arc<crate::App>,
-    handle: AppHandle,
+    handle: Host,
     token: String,
     lyrics: Mutex<Option<(String, Lyrics)>>,
     conns: std::sync::atomic::AtomicUsize,

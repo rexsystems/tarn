@@ -186,11 +186,7 @@ impl Tarn {
 
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.send("save_session_now", serde_json::json!({}), cx);
-        if self.settings.close_to_tray && self.settings.tray_icon {
-            crate::desktop::hide_to_tray(window, cx);
-        } else {
-            cx.quit();
-        }
+        self.close_main(window, cx);
     }
 
     pub fn toggle_acct_menu(&mut self, x: f32, y: f32, top: bool, cx: &mut Context<Self>) {

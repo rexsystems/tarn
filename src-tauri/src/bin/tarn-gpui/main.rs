@@ -41,7 +41,7 @@ mod widgets;
 
 use std::borrow::Cow;
 
-use gpui::{prelude::*, px, size, App, Bounds, WindowBounds, WindowDecorations, WindowOptions};
+use gpui::{px, size, App, Bounds, WindowBounds};
 
 fn load_fonts(cx: &App) {
     #[allow(unused_mut)]
@@ -135,8 +135,14 @@ fn main() {
     if std::env::var_os("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST").is_none() {
         std::env::set_var("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST", "0");
     }
+    // A second launch hands over to the running app and exits.
+    if !desktop::claim_single_instance() {
+        return;
+    }
     let bridge = bridge::Bridge::start().expect("backend");
     gpui_platform::application().with_assets(assets::Assets).run(move |cx: &mut App| {
+        // Hiding to the tray closes the main window; the app lives on.
+        cx.set_quit_mode(gpui::QuitMode::Explicit);
         load_fonts(cx);
         // WebKitGTK and GNOME default to grayscale antialiasing.
         cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
@@ -147,28 +153,14 @@ fn main() {
         cx.set_global(bridge);
         cx.set_global(covers);
         cx.set_global(theme::Theme::new(theme::Mode::Dark, None, 0, false));
-        let (w, h) = std::env::var("TARN_WIN")
+        let win = std::env::var("TARN_WIN")
             .ok()
-            .and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
-            .unwrap_or((1240f32, 820f32));
-        let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(900.), px(620.))),
-                window_decorations: Some(WindowDecorations::Client),
-                app_id: Some("tarn".into()),
-                titlebar: None,
-                ..Default::default()
-            },
-            |window, cx| {
-                let root = cx.new(|cx| app::Tarn::new(window, cx));
-                let fh = root.read(cx).focus.clone();
-                window.focus(&fh, cx);
-                root
-            },
-        )
-        .detach();
+            .and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
+        let bounds = match win {
+            Some((w, h)) => WindowBounds::Windowed(Bounds::centered(None, size(px(w), px(h)), cx)),
+            None => desktop::initial_bounds(size(px(1240.), px(820.)), cx),
+        };
+        cx.open_window(desktop::main_options(bounds), desktop::first_window).detach();
         cx.activate(true);
     });
 }

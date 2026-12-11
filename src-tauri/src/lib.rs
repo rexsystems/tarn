@@ -60,7 +60,12 @@ mod ios_bridge;
 #[cfg(mobile)]
 mod mpris {
     pub type WindowHandle = Option<usize>;
-    pub fn start(app: std::sync::Arc<crate::App>, handle: tauri::AppHandle, _: WindowHandle) {
+    pub fn start(app: std::sync::Arc<crate::App>, handle: crate::Host, _: WindowHandle) {
+        #[allow(unused_variables)]
+        let handle = match handle {
+            crate::Host::Tauri(h) => h,
+            crate::Host::Server(_) => return,
+        };
         // Android: the Kotlin foreground service polls this for its notification.
         #[cfg(target_os = "android")]
         {
@@ -1570,10 +1575,10 @@ pub(crate) fn analyze_prefetched(ytm: &std::sync::Arc<Ytm>, player: &Player, id:
 #[cfg(desktop)]
 #[tauri::command]
 async fn remote_start(app: AppS, handle: Host) -> Result<remote::RemoteInfo, String> {
-    let Some(h) = handle.tauri().cloned() else {
+    if !handle.is_desktop() {
         return Err("The phone remote isn't needed in Tarn Server - open it in the browser".into());
-    };
-    let info = remote::start(app.inner().clone(), h).await;
+    }
+    let info = remote::start(app.inner().clone(), handle).await;
     if info.running {
         let mut s = app.settings.lock().clone();
         if !s.phone_remote {
@@ -2752,9 +2757,10 @@ fn saved_session(app: AppS) -> Option<persist::SavedSession> {
 }
 
 #[tauri::command]
-fn save_session_now(handle: Host) {
-    if let Some(h) = handle.tauri() {
-        persist::save(h);
+fn save_session_now(app: AppS, handle: Host) {
+    match handle.tauri() {
+        Some(h) => persist::save(h),
+        None => persist::save_app(&app, None),
     }
 }
 
@@ -3101,13 +3107,14 @@ fn emit_loop(handle: Host, app: Arc<App>) {
                 let _ = h;
             }
             #[cfg(windows)]
-            if !handle.is_server() {
+            if handle.is_desktop() {
                 thumbbar::update(&st);
             }
             let _ = handle.emit("player", st);
             if last_save.elapsed() >= std::time::Duration::from_secs(3) {
-                if let Some(h) = handle.tauri() {
-                    persist::save(h);
+                match handle.tauri() {
+                    Some(h) => persist::save(h),
+                    None => persist::save_app(&app, None),
                 }
                 last_save = std::time::Instant::now();
             }
@@ -3412,13 +3419,13 @@ pub fn run() {
             #[cfg(desktop)]
             if app.settings.lock().phone_remote {
                 let app2 = app.clone();
-                let h = handle.clone();
+                let h = Host::Tauri(handle.clone());
                 tauri::async_runtime::spawn(async move {
                     let _ = remote::start(app2, h).await;
                 });
             }
             let hwnd = main_hwnd(tauri_app);
-            mpris::start(app.clone(), handle.clone(), hwnd);
+            mpris::start(app.clone(), Host::Tauri(handle.clone()), hwnd);
             #[cfg(windows)]
             thumbbar::start(app.clone(), handle.clone(), hwnd);
             #[cfg(target_os = "macos")]

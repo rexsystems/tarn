@@ -39,7 +39,7 @@ required-features = ["native"]
 
 [features]
 server = ["dep:axum", "dep:rust-embed"]
-native = ["dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar"]
+native = ["dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -87,6 +87,8 @@ id3 = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["sync-secret-service"] }
+# Native app tray: appindicator needs a GTK loop of its own.
+gtk = { version = "0.18", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
@@ -129,6 +131,9 @@ tauri-plugin-process = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-deep-link = "2"
 tauri = { version = "2", features = ["tray-icon"] }
+# Native (GPUI) app: tray icon and the window handle for SMTC.
+tray-icon = { version = "0.25", default-features = false, optional = true }
+raw-window-handle = { version = "0.6", optional = true }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [profile.release]

@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+
+use crate::host::Host;
 
 use crate::models::PlayerState;
 
@@ -21,10 +23,22 @@ pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: Option<usize>) {
     };
     let h = handle.clone();
     let _ = handle.run_on_main_thread(move || {
-        if let Err(e) = imp::install(app, h, hwnd) {
+        if let Err(e) = imp::install(app, Host::Tauri(h), hwnd) {
             eprintln!("thumbbar: {e}");
         }
     });
+}
+
+/// Native (GPUI) app: called on its UI thread with the main window's HWND.
+#[cfg(windows)]
+pub fn start_native(app: Arc<crate::App>, host: Host, hwnd: Option<usize>) {
+    let Some(hwnd) = hwnd else {
+        eprintln!("thumbbar: no HWND");
+        return;
+    };
+    if let Err(e) = imp::install(app, host, hwnd) {
+        eprintln!("thumbbar: {e}");
+    }
 }
 
 #[cfg(windows)]
@@ -78,7 +92,7 @@ mod imp {
 
     struct Ctx {
         app: Arc<crate::App>,
-        handle: AppHandle,
+        handle: Host,
         hwnd: isize,
         icons: Icons,
         taskbar_msg: u32,
@@ -194,7 +208,7 @@ mod imp {
         data4: [0x90, 0xE9, 0x9E, 0x9F, 0x8A, 0x5E, 0xEF, 0xAF],
     };
 
-    pub fn install(app: Arc<crate::App>, handle: AppHandle, hwnd: usize) -> Result<(), String> {
+    pub fn install(app: Arc<crate::App>, handle: Host, hwnd: usize) -> Result<(), String> {
         let hwnd = hwnd as isize;
         HWND.store(hwnd, Ordering::Relaxed);
         unsafe {

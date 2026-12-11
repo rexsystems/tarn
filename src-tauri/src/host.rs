@@ -96,7 +96,16 @@ impl Host {
     pub fn is_server(&self) -> bool {
         matches!(self, Host::Server(_))
     }
+
+    /// A desktop app with a window: Tauri, or the native (GPUI) app, which
+    /// runs on the server bus but is still a desktop app for the user.
+    pub fn is_desktop(&self) -> bool {
+        matches!(self, Host::Tauri(_)) || NATIVE_UI.load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
+
+/// Set by the native (GPUI) desktop app at start.
+pub static NATIVE_UI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl From<AppHandle> for Host {
     fn from(h: AppHandle) -> Self {

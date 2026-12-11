@@ -6,7 +6,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(windows)]
 use tauri::AppHandle;
+
+use crate::host::Host;
 
 use crate::models::Track;
 use crate::player::NextChoice;
@@ -20,7 +23,7 @@ pub type WindowHandle = Option<usize>;
 /// double-fire (and does nothing on Wayland).
 static MEDIA_SESSION_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: WindowHandle) {
+pub fn start(app: Arc<crate::App>, handle: Host, hwnd: WindowHandle) {
     let _ = &handle;
     // Windows: SystemMediaTransportControls must be created and attached on
     // a thread that pumps window messages - ideally the window's UI thread.
@@ -29,8 +32,13 @@ pub fn start(app: Arc<crate::App>, handle: AppHandle, hwnd: WindowHandle) {
     #[cfg(windows)]
     {
         let app_w = app.clone();
-        let handle_w = handle.clone();
-        match start_smtc_ui(app_w, handle_w, hwnd) {
+        // The UI-thread attach needs Tauri's main-thread hook; the native
+        // app goes straight to the STA pump.
+        let ui = match &handle {
+            Host::Tauri(h) => start_smtc_ui(app_w, h.clone(), hwnd),
+            Host::Server(_) => Err("no Tauri UI thread".to_string()),
+        };
+        match ui {
             Ok(()) => eprintln!("media controls: SMTC attached on the UI thread"),
             Err(e) => {
                 eprintln!("media controls: UI-thread attach failed: {e}; trying STA pump");
@@ -374,9 +382,9 @@ pub fn parse_accel(s: &str) -> Result<Option<global_hotkey::hotkey::HotKey>, Str
         .map_err(|e| e.to_string())
 }
 
-fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
+fn run_action(app: &Arc<crate::App>, handle: &Host, action: &str) {
     use souvlaki::MediaControlEvent as E;
-    use tauri::{Emitter, Manager};
+    use tauri::Manager;
     match action {
         "play_pause" => dispatch(app, E::Toggle),
         "next" => dispatch(app, E::Next),
@@ -396,6 +404,11 @@ fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
             let _ = handle.emit("hotkey", "like");
         }
         "show_window" => {
+            let Host::Tauri(handle) = handle else {
+                // The native window toggles itself.
+                let _ = handle.emit("hotkey", "show_window");
+                return;
+            };
             if let Some(w) = handle.get_webview_window("main") {
                 let shown = w.is_visible().unwrap_or(false)
                     && !w.is_minimized().unwrap_or(false)
@@ -415,7 +428,7 @@ fn run_action(app: &Arc<crate::App>, handle: &AppHandle, action: &str) {
 
 fn run_global_hotkeys(
     app: Arc<crate::App>,
-    handle: AppHandle,
+    handle: Host,
     media_keys: bool,
 ) -> Result<(), String> {
     use global_hotkey::hotkey::{Code, HotKey, Modifiers};

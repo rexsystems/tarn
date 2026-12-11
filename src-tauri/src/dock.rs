@@ -35,12 +35,7 @@ pub fn update(handle: &AppHandle, st: &PlayerState) {
     use parking_lot::Mutex;
     static LAST: Mutex<(String, bool, bool)> = Mutex::new((String::new(), false, false));
 
-    let tip = match st.track.as_ref() {
-        Some(t) if t.artists.is_empty() => t.title.clone(),
-        Some(t) => format!("{} - {}", t.title, t.artists.join(", ")),
-        None => String::new(),
-    };
-    let now = (tip, st.playing, st.liked);
+    let now = dock_state(st);
     {
         let mut last = LAST.lock();
         if *last == now {
@@ -49,6 +44,32 @@ pub fn update(handle: &AppHandle, st: &PlayerState) {
         *last = now.clone();
     }
     let _ = handle.run_on_main_thread(move || update_main(now));
+}
+
+#[cfg(target_os = "macos")]
+fn dock_state(st: &PlayerState) -> (String, bool, bool) {
+    let tip = match st.track.as_ref() {
+        Some(t) if t.artists.is_empty() => t.title.clone(),
+        Some(t) => format!("{} - {}", t.title, t.artists.join(", ")),
+        None => String::new(),
+    };
+    (tip, st.playing, st.liked)
+}
+
+/// Native (GPUI) app, on its main thread: attach the Dock menu. Clicks come
+/// through muda's menu events with the same `dock-*` ids.
+#[cfg(target_os = "macos")]
+pub fn install_native() {
+    if let Err(e) = install_inner() {
+        eprintln!("dock menu: {e}");
+    }
+}
+
+/// Native app, main thread: reflect the player (cheap when unchanged).
+/// `track` is "title - artists", empty when nothing plays.
+#[cfg(target_os = "macos")]
+pub fn update_native(track: String, playing: bool, liked: bool) {
+    update_main((track, playing, liked));
 }
 
 #[cfg(target_os = "macos")]
@@ -70,6 +91,12 @@ static STATE: std::sync::atomic::AtomicPtr<DockItems> =
 
 #[cfg(target_os = "macos")]
 fn install(handle: &AppHandle) -> Result<(), String> {
+    let _ = handle;
+    install_inner()
+}
+
+#[cfg(target_os = "macos")]
+fn install_inner() -> Result<(), String> {
     use muda::{ContextMenu, Menu, MenuItem, PredefinedMenuItem};
     use objc2::msg_send;
     use objc2::rc::Retained;
@@ -77,7 +104,6 @@ fn install(handle: &AppHandle) -> Result<(), String> {
     use objc2_foundation::MainThreadMarker;
     use std::sync::atomic::Ordering;
 
-    let _ = handle;
     let mtm = MainThreadMarker::new().ok_or("dock menu: not on main thread")?;
 
     let track = MenuItem::with_id("dock-track", "Tarn", false, None);

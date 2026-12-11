@@ -983,7 +983,7 @@ pub async fn dispatch(app: AppS, host: Host, cmd: &str, args: Value) -> Result<V
         }
         "save_session_now" => {
             let _ = args;
-            super::save_session_now(host.clone());
+            super::save_session_now(app.clone(), host.clone());
             Ok(Value::Null)
         }
         "get_listens" => {

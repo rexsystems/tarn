@@ -1055,15 +1055,13 @@ impl Tarn {
                     self.info(s.to_string(), 3600, cx);
                 }
             }
-            "hotkey" | "tray" => {
-                if self.player.track.is_some() {
-                    match payload.as_str() {
-                        Some("like") => self.toggle_like(cx),
-                        Some("dislike") => self.toggle_dislike(cx),
-                        _ => {}
-                    }
-                }
-            }
+            "hotkey" | "tray" => match payload.as_str() {
+                Some("show_window") => cx.defer(crate::desktop::hotkey_show),
+                Some("like") if self.player.track.is_some() => self.toggle_like(cx),
+                Some("dislike") if self.player.track.is_some() => self.toggle_dislike(cx),
+                _ => {}
+            },
+            "jam-invite" => self.take_jam_invite(cx),
             "export" => {
                 if let Ok(s) = serde_json::from_value::<ExportStatus>(payload) {
                     let was = self.exp.as_ref().is_some_and(|e| e.running);

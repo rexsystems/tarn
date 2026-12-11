@@ -22,20 +22,23 @@ pub struct FilterBar {
     /// content sized.
     pub lib: bool,
     value: String,
+    /// Escape asked to drop focus; done on the next render, which has the
+    /// window (a window-bound subscription would die with a hidden window).
+    blur: bool,
     _sub: gpui::Subscription,
 }
 
 impl EventEmitter<FilterEvent> for FilterBar {}
 
 impl FilterBar {
-    pub fn new(placeholder: impl Into<SharedString>, compact: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(placeholder: impl Into<SharedString>, compact: bool, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
             let mut i = TextInput::new(placeholder, cx);
             i.font_size = if compact { 12.5 } else { 14. };
             i.line_height = if compact { 16. } else { 18. };
             i
         });
-        let sub = cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+        let sub = cx.subscribe(&input, |this: &mut Self, _, ev: &InputEvent, cx| match ev {
             InputEvent::Changed(s) => {
                 this.value = s.clone();
                 cx.emit(FilterEvent::Changed(s.clone()));
@@ -43,11 +46,12 @@ impl FilterBar {
             }
             InputEvent::Escape => {
                 this.clear(cx);
-                window.blur(cx);
+                this.blur = true;
+                cx.notify();
             }
             _ => {}
         });
-        Self { input, compact, lib: false, count: String::new(), value: String::new(), _sub: sub }
+        Self { input, compact, lib: false, count: String::new(), value: String::new(), blur: false, _sub: sub }
     }
 
     pub fn value(&self) -> &str {
@@ -76,6 +80,9 @@ impl FilterBar {
 
 impl Render for FilterBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.blur) {
+            window.blur(cx);
+        }
         let t = theme(cx);
         let focused = self.input.read(cx).is_focused(window);
         let [r, g, b] = t.accent_rgb;
