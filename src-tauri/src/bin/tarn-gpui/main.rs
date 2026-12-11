@@ -22,6 +22,7 @@ mod menus;
 mod mini;
 mod np;
 mod lyx;
+mod llook;
 mod pages;
 mod player;
 mod popovers;

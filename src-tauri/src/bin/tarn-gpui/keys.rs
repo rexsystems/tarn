@@ -158,7 +158,9 @@ impl Tarn {
             _ => match k.key.as_str() {
                 "f11" => window.toggle_fullscreen(),
                 "escape" => {
-                    if self.menu.is_some() || self.acct_menu.is_some() || self.pop.remote_open || self.pop.jam_open {
+                    if self.np.ll_open {
+                        self.ll_close(cx);
+                    } else if self.menu.is_some() || self.acct_menu.is_some() || self.pop.remote_open || self.pop.jam_open {
                         self.close_menu(cx);
                         self.acct_menu = None;
                         self.close_popovers(cx);

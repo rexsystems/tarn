@@ -54,6 +54,9 @@ impl Tarn {
         if let Some(p) = self.render_popovers(window, cx) {
             out.push(p);
         }
+        if let Some(p) = self.render_llook(window, cx) {
+            out.push(p);
+        }
         if let Some(t) = self.render_toasts(window, cx) {
             out.push(t);
         }

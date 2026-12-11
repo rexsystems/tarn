@@ -175,6 +175,7 @@ pub struct NpUi {
     q_hover: bool,
     q_last: Option<(usize, usize)>,
     q_glide: Option<(f32, f32, Instant, f32)>,
+    q_rows: Rc<RefCell<Vec<(usize, f32, f32)>>>,
     list_top: Rc<Cell<f32>>,
     pill_y: Anim,
     pill_h: Anim,
@@ -186,6 +187,7 @@ pub struct NpUi {
     viz_on: bool,
     /// Lyrics look popover open.
     pub ll_open: bool,
+    pub ll_pick: Option<crate::llook::Pick>,
     /// Lyrics rail shown (for the `.np-queue` slide-in).
     q_tw: Tw,
 }
@@ -286,6 +288,7 @@ impl Tarn {
             q_hover: false,
             q_last: None,
             q_glide: None,
+            q_rows: Rc::new(RefCell::new(vec![])),
             list_top: Rc::new(Cell::new(0.)),
             pill_y: Anim::new(0.),
             pill_h: Anim::new(0.),
@@ -295,6 +298,7 @@ impl Tarn {
             viz_last: Instant::now(),
             viz_on: false,
             ll_open: false,
+            ll_pick: None,
             q_tw: Tw::new(false),
         }
     }
@@ -1072,7 +1076,8 @@ impl Tarn {
         let index = self.player.index;
         let first = (index / 10 * 10).saturating_sub(10);
         let sc = self.np.q_scroll.clone();
-        let prev_rows: Vec<(usize, f32, f32)> = self.pnl.rows.borrow().clone();
+        // Rows of this list only (the side panel's queue keeps its own).
+        let prev_rows: Vec<(usize, f32, f32)> = self.np.q_rows.borrow().clone();
         let list_top = self.np.list_top.get();
         let cur = prev_rows.iter().find(|r| r.0 == index).copied();
 
@@ -1095,8 +1100,9 @@ impl Tarn {
         }
 
         // Glide the current song to the top when it changes.
+        let laid_out = f32::from(sc.bounds().size.height) > 0.;
         if self.np.q_last != Some((index, first)) {
-            if let Some((_, top, _)) = cur {
+            if let Some((_, top, _)) = cur.filter(|_| laid_out) {
                 let vb = sc.bounds();
                 let off = -f32::from(sc.offset().y);
                 let max = f32::from(sc.max_offset().y).max(0.);
@@ -1123,7 +1129,9 @@ impl Tarn {
             }
         }
 
+        std::mem::swap(&mut self.pnl.rows, &mut self.np.q_rows);
         let list = self.queue_list(QVariant::Np, sc.clone(), t, window, cx);
+        std::mem::swap(&mut self.pnl.rows, &mut self.np.q_rows);
         let lt = self.np.list_top.clone();
         let mut wrap = div().relative().w_full().child(canvas(move |b, _, _| lt.set(f32::from(b.top())), |_, _, _, _| {}).absolute().inset_0());
         if self.np.pill_on {
