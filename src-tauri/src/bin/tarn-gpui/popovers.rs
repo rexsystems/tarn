@@ -435,7 +435,7 @@ impl Tarn {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_size(px(15.)).font_weight(ui::fw(650.)).child(title))
+                    .child(div().text_size(px(15.)).font_family(crate::ui::fam(15.)).font_weight(ui::fw(650.)).child(title))
                     .child(div().mt(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(t.text_2).child(sub)),
             )
             .child(

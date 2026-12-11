@@ -312,7 +312,7 @@ pub fn cover(o: CoverOpts, cx: &mut App) -> AnyElement {
 
 /// Text block helpers (`.t-1` .. `.t-meta`).
 pub fn txt(size: f32, line: f32, weight: f32, color: Hsla) -> Div {
-    div().text_size(px(size)).line_height(px(line)).font_weight(fw(weight)).text_color(color)
+    div().text_size(px(size)).font_family(fam(size)).line_height(px(line)).font_weight(fw(weight)).text_color(color)
 }
 
 /// One-line clamp with ellipsis.
@@ -513,4 +513,99 @@ pub fn anchor_rect(key: &'static str) -> Option<(f32, f32, f32, f32)> {
             (f32::from(b.left()), f32::from(b.top()), f32::from(b.right()), f32::from(b.bottom()))
         })
     })
+}
+
+/// `.btn` (pill text button): primary / ghost / ghost.on, normal or `.sm`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum BtnStyle {
+    Primary,
+    Ghost,
+    GhostOn,
+}
+
+pub fn text_btn(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, style: BtnStyle, sm: bool, t: &Theme) -> gpui::Stateful<Div> {
+    let light = t.is_light();
+    let mut b = div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(8.))
+        .px(px(if sm { 14. } else { 18. }))
+        .rounded(px(20.))
+        .text_size(px(if sm { 13. } else { 14. }))
+        .line_height(px(20.))
+        .font_weight(fw(600.))
+        .whitespace_nowrap()
+        .cursor_pointer()
+        .child(label.into());
+    b = if sm { b.h(px(32.)) } else { b.min_h(px(40.)) };
+    match style {
+        BtnStyle::Primary => {
+            let (fg, hbg, hfg) = if light { (crate::theme::hex(0xf7f5f2), crate::theme::hex(0x000000), gpui::white()) } else { (crate::theme::hex(0x141312), gpui::white(), crate::theme::hex(0x141312)) };
+            b.bg(t.text).text_color(fg).hover(move |s| s.bg(hbg).text_color(hfg))
+        }
+        BtnStyle::Ghost => {
+            let a = t.bg_active;
+            b.bg(t.bg_hover).text_color(t.text).border_1().border_color(t.line_2).hover(move |s| s.bg(a))
+        }
+        BtnStyle::GhostOn => b.bg(t.accent_dim).text_color(t.accent).border_1().border_color(gpui::transparent_black()),
+    }
+}
+
+/// One line of text with CSS `letter-spacing` (GPUI has none): shaped once for
+/// kerning, then each glyph shifted by `ls` per preceding character. Width is
+/// the advance sum plus `ls` after every character, like the browser.
+pub fn spaced(text: impl Into<SharedString>, size: f32, line_h: f32, weight: f32, color: Hsla, ls_em: f32, cx: &App) -> gpui::Canvas<()> {
+    let text: SharedString = text.into();
+    let font = gpui::Font { weight: fw(weight), ..gpui::font(fam(size)) };
+    let ls = ls_em * size;
+    let ts = cx.text_system();
+    let fid = ts.resolve_font(&font);
+    let n = text.chars().count() as f32;
+    let adv: f32 = text.chars().map(|c| ts.advance(fid, px(size), c).map(|s| f32::from(s.width)).unwrap_or(size * 0.5)).sum();
+    let w = (adv + ls * n).max(0.);
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _cx| {
+            let run = gpui::TextRun { len: text.len(), font: font.clone(), color, background_color: None, underline: None, strikethrough: None };
+            let line = window.text_system().shape_line(text.clone(), px(size), &[run], None);
+            let base = b.origin.y + (px(line_h) - (line.ascent + line.descent)) / 2. + line.ascent;
+            for r in line.runs.iter() {
+                for g in r.glyphs.iter() {
+                    let k = text[..g.index.min(text.len())].chars().count() as f32;
+                    let o = gpui::point(b.origin.x + g.position.x + px(ls * k), base);
+                    let _ = window.paint_glyph(o, r.font_id, g.id, px(size), color);
+                }
+            }
+        },
+    )
+    .w(px(w.ceil()))
+    .h(px(line_h))
+    .flex_none()
+}
+
+/// Family for `size` px: InterVariable's opsz axis follows the font size
+/// (14..32) in the webview, so larger text gets narrower display instances.
+pub fn fam(size: f32) -> &'static str {
+    const L: [(f32, &str); 9] = [
+        (14., FONT),
+        (15., "Tarn Inter 15"),
+        (16., "Tarn Inter 16"),
+        (18., "Tarn Inter 18"),
+        (20., "Tarn Inter 20"),
+        (22., "Tarn Inter 22"),
+        (24., "Tarn Inter 24"),
+        (28., "Tarn Inter 28"),
+        (32., "Tarn Inter 32"),
+    ];
+    let s = size.clamp(14., 32.);
+    let mut best = L[0];
+    for e in L {
+        if (e.0 - s).abs() <= (best.0 - s).abs() {
+            best = e;
+        }
+    }
+    best.1
 }

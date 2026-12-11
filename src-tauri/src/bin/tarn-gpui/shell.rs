@@ -271,12 +271,8 @@ impl Tarn {
             );
 
         let mut scroll = div().flex().flex_col().flex_1().min_h_0().overflow_hidden().pt(px(6.)).pr(px(6.)).pb(px(8.)).pl(px(10.));
-        let label = || {
-            div()
-                .flex_none()
-                .pr(px(4.))
-                .child(txt(10., 14., 650., t.text_3).px(px(10.)).pt(px(10.)).pb(px(6.)).child(SharedString::from(tr("Playlists").to_uppercase())))
-        };
+        let label_w = crate::ui::spaced(tr("Playlists").to_uppercase(), 10., 14., 650., t.text_3, 0.08, cx);
+        let label = move || div().flex_none().pr(px(4.)).child(div().px(px(10.)).pt(px(10.)).pb(px(6.)).child(label_w));
         let lib_pls = self.library.as_ref().map(|l| l.playlists.len()).unwrap_or(0);
         if self.auth.signed_in && !self.off.offline && lib_pls == 0 && self.lib_loading && !self.lib_partial {
             let mut list = div().flex().flex_col();
@@ -518,6 +514,7 @@ impl Tarn {
             .id("main")
             .size_full()
             .overflow_y_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.main_scroll)
             .child(page);
         div()

@@ -46,6 +46,63 @@ fn load_fonts(cx: &App) {
         Cow::Borrowed(include_bytes!("fonts/Inter-800.ttf")),
         Cow::Borrowed(include_bytes!("fonts/Inter-850.ttf")),
         Cow::Borrowed(include_bytes!("fonts/Inter-900.ttf")),
+        // Optical-size instances (InterVariable opsz 15..32, `font-optical-sizing: auto`).
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-15-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-16-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-18-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-20-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-22-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-24-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-28-800.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-400.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-500.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-550.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-600.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-650.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-700.ttf")),
+        Cow::Borrowed(include_bytes!("fonts/opsz/Inter-32-800.ttf")),
     ];
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         eprintln!("fonts: {e:#}");
@@ -54,9 +111,15 @@ fn load_fonts(cx: &App) {
 
 fn main() {
     env_logger::init();
+    // Closest match to WebKit's grayscale text weight.
+    if std::env::var_os("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST").is_none() {
+        std::env::set_var("GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST", "0");
+    }
     let bridge = bridge::Bridge::start().expect("backend");
     gpui_platform::application().with_assets(assets::Assets).run(move |cx: &mut App| {
         load_fonts(cx);
+        // WebKitGTK and GNOME default to grayscale antialiasing.
+        cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
         input::bind_keys(cx);
         store::init(bridge.data_dir());
         i18n::set_locale(i18n::system_locale());

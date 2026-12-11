@@ -1,0 +1,167 @@
+//! Home (`view.id === 'home'`), HomeBuilding.svelte, and the shelf pages that
+//! share its layout (explore, charts, new releases).
+
+use std::time::Instant;
+
+use gpui::{div, point, prelude::*, px, AnyElement, BoxShadow, Context, Window};
+
+use crate::app::{HomeAnim, Tarn};
+use crate::i18n::tr;
+use crate::pages::shelf::{cubic_bezier, ease};
+use crate::theme::{rgba8, white_a};
+use crate::ui::{self, txt};
+
+static EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+
+fn ease_in_out(t: f32) -> f32 {
+    cubic_bezier(0.42, 0., 0.58, 1., t)
+}
+
+/// 0..1..0 over `period` seconds with `delay`, CSS `infinite` keyframes.
+fn cycle(period: f32, delay: f32) -> f32 {
+    let t = EPOCH.elapsed().as_secs_f32() - delay;
+    if t < 0. {
+        return 0.;
+    }
+    (t % period) / period
+}
+
+impl Tarn {
+    pub fn render_home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // .home-feed: out = fade to .28 and drop 4px (0.22s), in = rise from .2 / 8px (0.52s).
+        let k = self.home_anim_at.elapsed().as_secs_f32();
+        let (op, dy) = match self.home_anim {
+            HomeAnim::Out => {
+                let e = ease((k / 0.22).min(1.));
+                (1. - 0.72 * e, 4. * e)
+            }
+            HomeAnim::In => {
+                let e = ease((k / 0.52).min(1.));
+                (0.2 + 0.8 * e, 8. * (1. - e))
+            }
+            HomeAnim::Idle => (1., 0.),
+        };
+        if (self.home_anim == HomeAnim::Out && k < 0.22) || (self.home_anim == HomeAnim::In && k < 0.52) {
+            window.request_animation_frame();
+        }
+        let mut feed = div().relative().top(px(dy)).opacity(op);
+        let home = self.home.clone();
+        if let Some(h) = &home {
+            if !h.chips.is_empty() {
+                feed = feed.child(self.render_chips(&h.chips, cx));
+            }
+        }
+        if home.is_none() && (self.loading || self.home_boot) {
+            feed = feed.child(self.home_building(window, cx));
+        }
+        if let Some(h) = &home {
+            for (i, s) in h.shelves.iter().enumerate() {
+                let key = format!("h:{}", s.id.clone().unwrap_or_else(|| format!("{i}:{}", s.title)));
+                feed = feed.child(self.render_shelf(&key, s, cx));
+            }
+        }
+        feed.into_any_element()
+    }
+
+    fn home_building(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        window.request_animation_frame();
+        let t = ui::theme(cx);
+        let [ar, ag, ab] = t.accent_rgb;
+        let vh = self.win_h;
+        let since = self.home_anim_at.elapsed().as_secs_f32();
+        let drift = |period: f32, rev: bool| {
+            let mut p = cycle(period, 0.);
+            if rev {
+                p = 1. - p;
+            }
+            let s = ease_in_out(if p < 0.5 { p * 2. } else { 2. - p * 2. });
+            (12. * s, -10. * s)
+        };
+        let orb = |size: f32, c: gpui::Hsla, dx: f32, dy: f32| {
+            div()
+                .absolute()
+                .left(px(210. - size / 2. + dx))
+                .top(px(110. - size / 2. + dy))
+                .size(px(size))
+                .rounded_full()
+                .opacity(0.45)
+                .shadow(vec![BoxShadow { color: c, offset: point(px(0.), px(0.)), blur_radius: px(28.), spread_radius: px(-6.), inset: false }])
+                .bg(gpui::Hsla { a: c.a * 0.6, ..c })
+        };
+        let (ax, ay) = drift(5.5, false);
+        let (bx, by) = drift(7., true);
+        let breathe = {
+            let p = cycle(2.4, 0.);
+            let e = ease(if p < 0.5 { p * 2. } else { 2. - p * 2. });
+            e
+        };
+        let mark = div()
+            .absolute()
+            .left(px(210. - 44.))
+            .top(px(110. - 44.))
+            .size(px(88.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .absolute()
+                    .inset(px(-6. - 6. * breathe))
+                    .rounded_full()
+                    .border(px(1.5))
+                    .border_color(rgba8(ar, ag, ab, 0.45))
+                    .opacity(0.7 - 0.45 * breathe),
+            )
+            .child(gpui::img("logo.png").size(px(72. * (1. + 0.04 * breathe))));
+        let mut shelves = div().absolute().left_0().right_0().bottom(px(8.)).flex().flex_col().gap(px(10.)).opacity(0.85);
+        for i in 0..3 {
+            let rise = ease(((since - (i as f32 * 0.16 + 0.12)) / 1.8).clamp(0., 1.));
+            let mut row = div().relative().top(px(14. * (1. - rise))).opacity(rise).flex().gap(px(8.)).justify_center();
+            for j in 0..5 {
+                let p = cycle(2.2, i as f32 * 0.12 + j as f32 * 0.07);
+                let o = if p < 0.4 {
+                    0.35 + 0.6 * ease(p / 0.4)
+                } else if p < 0.7 {
+                    0.95 - 0.4 * ease((p - 0.4) / 0.3)
+                } else {
+                    0.55 - 0.2 * ease((p - 0.7) / 0.3)
+                };
+                row = row.child(div().size(px(52.)).rounded(px(10.)).bg(white_a(0.065)).border_1().border_color(white_a(0.06)).opacity(o));
+            }
+            shelves = shelves.child(row);
+        }
+        let fade = |d: f32| ease(((since - d) / 0.7).clamp(0., 1.));
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .min_h(px((vh * 0.62).min(560.)))
+            .pt(px(48.))
+            .px(px(24.))
+            .pb(px(64.))
+            .gap(px(12.))
+            .child(
+                div()
+                    .relative()
+                    .w(px(420.))
+                    .h(px(220.))
+                    .mb(px(12.))
+                    .child(orb(160., rgba8(ar, ag, ab, 0.35), ax, ay))
+                    .child(orb(120., white_a(0.08), 48. + bx, 28. + by))
+                    .child(shelves)
+                    .child(mark),
+            )
+            .child(txt(28., 32.2, 700., t.text).opacity(fade(0.)).relative().top(px(8. * (1. - fade(0.)))).child(tr("Please wait")))
+            .child(
+                txt(15., 21.75, 400., t.text_2)
+                    .max_w(px(544.))
+                    .text_center()
+                    .opacity(fade(0.12))
+                    .relative()
+                    .top(px(8. * (1. - fade(0.12))))
+                    .child(tr("Tarn is building your awesome experience. This might take a bit of time, so be patient.")),
+            )
+            .into_any_element()
+    }
+}
