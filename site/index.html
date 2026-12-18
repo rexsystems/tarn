@@ -1,514 +1,191 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Tarn - YouTube Music, on your desktop</title>
-  <meta name="description" content="Tarn is a fast, self-contained YouTube Music player for Linux, Windows and macOS. Synced lyrics, AutoMix, offline downloads, listen along. Free and open source." />
-  <link rel="icon" href="favicon.png" type="image/png" />
-  <meta property="og:title" content="Tarn" />
-  <meta property="og:description" content="A fast, self-contained YouTube Music player for your desktop. Free and open source." />
-  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg" />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://tarn.rexsystems.me/" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#0c0b0a" />
-  <style>
-    :root {
-      --bg: #0c0b0a;
-      --bg-elev: #181715;
-      --bg-side: #11110f;
-      --text: #f5f3f0;
-      --text-2: #c9c6c0;
-      --text-3: #9a9791;
-      --accent: #e0a45a;
-      --accent-rgb: 224, 164, 90;
-      --line: rgba(255,255,255,0.08);
-      --radius: 14px;
-      --ease: cubic-bezier(.2, .7, .2, 1);
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
-    body {
-      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .wrap { width: min(1120px, calc(100% - 48px)); margin: 0 auto; position: relative; }
-
-
-    header {
-      position: sticky; top: 0; z-index: 50;
-      background: rgba(12,11,10,.9);
-      border-bottom: 1px solid transparent;
-      transition: border-color .3s;
-    }
-    header.stuck { border-color: var(--line); }
-    header .wrap { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
-    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 700; font-size: 18px; text-decoration: none; }
-    .brand .mark { width: 36px; height: 36px; }
-
-    /* logo mark: the mountains draw in, then the water */
-    .mark { display: block; flex: none; overflow: visible; }
-    .mark path { fill: none; }
-    .mark .m { stroke: #f9f5ea; stroke-width: 31; stroke-linejoin: miter; stroke-miterlimit: 10; }
-    .mark .w { stroke: #d3913d; stroke-width: 13.2; stroke-linecap: round; }
-    .mark.pre path { opacity: 0; }
-    .mark.draw path { stroke-dasharray: 1; animation: mark-draw .95s cubic-bezier(.65, 0, .35, 1) both; }
-    .mark.draw .w { animation-duration: .8s; animation-delay: .5s; }
-    @keyframes mark-draw {
-      from { stroke-dashoffset: 1; opacity: 0; }
-      1% { opacity: 1; }
-      to { stroke-dashoffset: 0; opacity: 1; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .mark.pre path { opacity: 1; }
-      .mark.draw path { animation: none; stroke-dasharray: none; }
-    }
-    nav { display: flex; gap: 22px; font-size: 14px; font-weight: 550; }
-    nav a { color: var(--text-2); }
-    nav a:hover { color: var(--text); text-decoration: none; }
-
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      min-height: 46px; padding: 0 22px; border-radius: 23px;
-      font-weight: 650; font-size: 15px; text-decoration: none;
-      border: 1px solid transparent; cursor: pointer;
-      transition: background .2s;
-    }
-    .btn:hover { text-decoration: none; }
-    .btn-p { background: var(--accent); color: #1a1208; }
-    .btn-g { background: transparent; color: var(--text); border-color: var(--line); }
-    .btn-g:hover { background: rgba(255,255,255,0.06); }
-
-    /* ---------- hero ---------- */
-    .hero { padding: 72px 0 0; text-align: center; position: relative; isolation: isolate; }
-    .hero::before { content: ""; position: absolute; left: 50%; top: -120px; width: min(1100px, 130%); height: 720px; transform: translateX(-50%); z-index: -1;
-      background: radial-gradient(closest-side, rgba(var(--accent-rgb), .20), rgba(var(--accent-rgb), .05) 55%, transparent 72%); pointer-events: none; }
-    .hero h1 {
-      font-size: clamp(40px, 7.4vw, 88px); line-height: 1.02; letter-spacing: -0.04em; font-weight: 780; margin: 0 0 20px;
-    }
-    .grad { background: linear-gradient(100deg, #fff 10%, var(--accent) 55%, #ffd9a0 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .hero p.lead { font-size: 19px; color: var(--text-2); max-width: 580px; margin: 0 auto 32px; }
-    .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-    .oses { margin-top: 18px; font-size: 13px; color: var(--text-3); }
-
-    /* 3D hero stage: three screenshots floating at different depths */
-    .stage { perspective: 1600px; margin-top: 64px; height: clamp(300px, 54vw, 640px); position: relative; }
-    .rig { position: absolute; inset: 0; transform-style: preserve-3d;
-      transform: rotateX(var(--rx, 24deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0px)) scale(var(--sc, .94));
-      will-change: transform; backface-visibility: hidden; contain: layout; }
-    .win { position: absolute; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.12);
-      background: var(--bg-side); box-shadow: 0 24px 50px rgba(0,0,0,.55); backface-visibility: hidden; }
-    .win img { display: block; width: 100%; height: auto; }
-    .win.main { left: 50%; top: 0; width: min(900px, 86%); transform: translateX(-50%) translateZ(0); }
-    .win.l { left: 0; top: 18%; width: 40%; transform: translateZ(-120px) rotateY(18deg); opacity: .9; }
-    .win.r { right: 0; top: 24%; width: 40%; transform: translateZ(-80px) rotateY(-18deg); opacity: .95; }
-
-    /* ---------- pinned scroll story ---------- */
-    .story { position: relative; height: 440vh; margin-top: 90px; }
-    .story-in { position: sticky; top: 0; height: 100vh; display: grid; grid-template-columns: 0.8fr 1.3fr; gap: 56px; align-items: center; }
-    .steps { position: relative; height: 300px; }
-    .step { position: absolute; inset: 0; opacity: 0; transform: translateY(24px); transition: opacity .5s var(--ease), transform .5s var(--ease); pointer-events: none; }
-    .step.on { opacity: 1; transform: none; pointer-events: auto; }
-    .step .no { font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
-    .step h2 { font-size: clamp(30px, 4vw, 48px); line-height: 1.05; letter-spacing: -0.03em; margin: 10px 0 14px; }
-    .step p { color: var(--text-2); font-size: 17px; max-width: 420px; margin: 0; }
-    .dots { position: absolute; left: 0; bottom: -40px; display: flex; gap: 8px; }
-    .dots span { width: 28px; height: 4px; border-radius: 4px; background: var(--line); transition: background .3s, width .3s; }
-    .dots span.on { background: var(--accent); width: 44px; }
-    .device { perspective: 1400px; }
-    .device .card3 { position: relative; transform-style: preserve-3d;
-      transform: rotateY(-14deg) rotateX(6deg); will-change: transform; backface-visibility: hidden;
-      border-radius: 14px; border: 1px solid rgba(255,255,255,.12); overflow: hidden;
-      box-shadow: 0 30px 60px rgba(0,0,0,.6); background: var(--bg-side); aspect-ratio: 2000 / 1264; }
-    .card3 img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; visibility: hidden; transform: scale(1.06); transition: opacity .6s var(--ease), transform .9s var(--ease), visibility 0s .9s; }
-    .card3 img.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-
-    /* ---------- features with 3D tilt ---------- */
-    .sec-h { text-align: center; padding: 110px 0 40px; }
-    .sec-h h2 { font-size: clamp(32px, 5vw, 56px); letter-spacing: -0.035em; line-height: 1.05; margin: 0 0 12px; }
-    .sec-h p { color: var(--text-2); font-size: 18px; margin: 0 auto; max-width: 560px; }
-    .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; perspective: 1200px; }
-    .f {
-      position: relative; background: linear-gradient(160deg, var(--bg-elev), #121110); border: 1px solid var(--line);
-      border-radius: 18px; padding: 26px 24px 24px; overflow: hidden; transform-style: preserve-3d;
-      transition: transform .18s var(--ease), border-color .3s, opacity .7s var(--ease);
-    }
-    .f:hover { will-change: transform; }
-    .f:hover { border-color: rgba(var(--accent-rgb), .35); }
-    .f .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px;
-      background: rgba(var(--accent-rgb), .12); color: var(--accent); transform: translateZ(40px); }
-    .f .ic svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    .f h3 { margin: 0 0 8px; font-size: 18px; transform: translateZ(26px); }
-    .f p { margin: 0; color: var(--text-2); font-size: 14.5px; transform: translateZ(14px); }
-
-    .srv, .band, .final { content-visibility: auto; contain-intrinsic-size: auto 720px; }
-    /* ---------- self-host ---------- */
-    .srv { padding: 110px 0 0; }
-    .srv-in { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; }
-    .srv .no { font-size: 13px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
-    .srv h2 { font-size: clamp(32px, 4.6vw, 54px); letter-spacing: -0.035em; line-height: 1.05; margin: 10px 0 14px; }
-    .srv p { color: var(--text-2); font-size: 17px; margin: 0 0 22px; max-width: 480px; }
-    .code { margin: 0; padding: 18px 20px; background: #100f0d; border: 1px solid var(--line); border-radius: 14px; overflow-x: auto;
-      font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e9e4da; }
-    .srv-img { border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 24px 50px rgba(0,0,0,.5); }
-    .srv-img img { display: block; width: 100%; height: auto; }
-
-    /* ---------- big showcase band ---------- */
-    .band { margin: 110px 0 0; position: relative; }
-    .band .rowimgs { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; perspective: 1400px; }
-    .band .rowimgs .tilt { border-radius: 14px; border: 1px solid var(--line); will-change: transform; backface-visibility: hidden;
-      box-shadow: 0 20px 40px rgba(0,0,0,.5); }
-    .band img { display: block; width: 100%; height: auto; border-radius: 13px; }
-
-    /* ---------- cta ---------- */
-    .final { text-align: center; padding: 120px 0 90px; }
-    .final h2 { font-size: clamp(36px, 6vw, 70px); letter-spacing: -0.04em; line-height: 1.02; margin: 0 0 16px; }
-    .final p { color: var(--text-2); max-width: 520px; margin: 0 auto 30px; font-size: 18px; }
-    .final .logo3d { width: 120px; height: 120px; margin: 0 auto 28px; perspective: 700px; }
-    .final .logo3d .mark { width: 100%; height: 100%; border-radius: 28px; will-change: transform;
-      box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-
-    footer { border-top: 1px solid var(--line); padding: 28px 0 48px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--text-3); font-size: 13px; }
-
-    /* reveal on scroll */
-    .rv { opacity: 0; transform: translateY(34px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
-    .rv.in { opacity: 1; transform: none; }
-    .feat .f.rv { transition: transform .2s var(--ease), border-color .3s, opacity .8s var(--ease); }
-
-    @media (max-width: 860px) {
-      .srv-in { grid-template-columns: 1fr; gap: 32px; }
-      .feat { grid-template-columns: 1fr; }
-      .story { height: auto; margin-top: 60px; }
-      .story-in { position: static; height: auto; grid-template-columns: 1fr; gap: 28px; }
-      .steps { height: auto; }
-      .step { position: static; opacity: 1; transform: none; margin-bottom: 26px; pointer-events: auto; }
-      .dots { display: none; }
-      .device .card3 { transform: none !important; }
-      .card3 img { opacity: 0; }
-      .card3 img:first-child { opacity: 1; transform: none; }
-      .band .rowimgs { grid-template-columns: 1fr; }
-      .win.l, .win.r { display: none; }
-      nav a:not(:last-child) { display: none; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      .rv { opacity: 1; transform: none; transition: none; }
-      .rig, .card3, .f { transition: none; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tarn — YouTube Music on your desktop</title>
+  <meta name="description" content="A free, open-source player for YouTube Music with synced lyrics, AutoMix and offline playback. Listen on Windows, macOS or Linux, with or without an account.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <meta property="og:title" content="Tarn — YouTube Music on your desktop">
+  <meta property="og:description" content="A free, open-source player for YouTube Music with synced lyrics, AutoMix and offline playback. Listen on Windows, macOS or Linux, with or without an account.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tarn.rexsystems.me/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tarn.css">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Tarn","url":"https://tarn.rexsystems.me/","description":"A free, open-source player for YouTube Music with synced lyrics, AutoMix and offline playback. Listen on Windows, macOS or Linux, with or without an account.","applicationCategory":"MultimediaApplication","operatingSystem":"Windows, macOS, Linux, Android, iOS","downloadUrl":"https://tarn.rexsystems.me/download","license":"https://github.com/rexsystems/tarn/blob/main/LICENSE","screenshot":"https://tarn.rexsystems.me/img/home.webp","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
   <script defer src="https://stats.694206767.xyz/recorder.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="site.js"></script>
+  <script defer src="player.js"></script>
 </head>
 <body>
-  <header id="top">
-    <div class="wrap">
-      <a class="brand" href="./">
-        <svg class="mark draw" viewBox="0 0 512 512" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>
-        Tarn
-      </a>
-      <nav>
-        <a href="#tour">Tour</a>
-        <a href="#features">Features</a>
-        <a href="download">Download</a>
-        <a href="https://github.com/rexsystems/tarn">Source</a>
-        <a href="https://github.com/rexsystems/tarn/releases">Releases</a>
-      </nav>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="./" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="#tour">Tour</a>
+      <a href="#features">Features</a>
+      <a href="#server">Tarn Server</a>
+      <a href="download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
     </div>
   </header>
-
-  <main>
-    <section class="hero">
-      <div class="wrap">
-        <h1>YouTube Music,<br><span class="grad">on your desktop.</span></h1>
-        <p class="lead">A fast, self-contained player with synced lyrics, DJ-style transitions and offline downloads. Sign in with Google if you want. It works without an account too.</p>
-        <div class="cta">
-          <a class="btn btn-p" id="dl" href="download">Download Tarn</a>
-          <a class="btn btn-g" href="https://github.com/rexsystems/tarn">View the source</a>
-        </div>
-        <div class="oses" id="oses">Also runs in your browser with Tarn Server · Android and iOS builds in early access</div>
-
-        <div class="stage" id="stage">
-          <div class="rig" id="rig">
-            <div class="win l"><img decoding="async" src="img/stats.webp" width="1600" height="1011" alt="Your listening stats in Tarn" /></div>
-            <div class="win r"><img decoding="async" src="img/lyrics.webp" width="1600" height="1011" alt="Synced lyrics in the fullscreen player" /></div>
-            <div class="win main"><img decoding="async" fetchpriority="high" src="img/home.webp" width="1600" height="1011" alt="Tarn home screen, with shelves of albums and a dark player bar" /></div>
-          </div>
-        </div>
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="name">
+      <div class="hero-copy">
+        <h1 id="name">Tarn<em>.</em></h1>
+        <h2>YouTube Music on your desktop.</h2>
+        <p>A free, open-source player with synced lyrics, DJ-style transitions and offline listening. Sign in or play without an account.</p>
+        <div class="actions"><a class="button hot" href="download" data-download><span class="os-icon"></span><span>Download Tarn</span></a><a class="plain" href="download">All platforms</a></div>
       </div>
+      <div class="record">
+  <button id="sleeve-play" aria-label="Play Oh Mallory"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4Q6 2 8 3L21 11Q22.5 12 21 13L8 21Q6 22 6 20Z"/></svg></button>
+  <div class="vinyl" aria-hidden="true"><div class="print"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg><i></i><span>STEREO</span></div></div>
+  <div class="sleeve">
+    <img class="cover" width="1024" height="1024" src="img/sleeve-0.webp" alt="" fetchpriority="high">
+    <div class="press" aria-hidden="true"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg><span>STEREO</span></div>
+    <div class="catalog" aria-hidden="true">TRN — 00<span id="number">1</span></div>
+  </div>
+</div>
     </section>
-
-    <!-- scroll story -->
-    <section class="story" id="tour">
-      <div class="story-in wrap">
-        <div class="steps" id="steps">
-          <div class="step on">
-            <div class="no">01 - HOME</div>
-            <h2>Everything you listen to, front and center.</h2>
-            <p>Shelves of albums, quick picks and mixes the moment you open it. Quiet, dark and out of your way.</p>
-          </div>
-          <div class="step">
-            <div class="no">02 - LYRICS</div>
-            <h2>Big art. Synced lyrics. Up next.</h2>
-            <p>The fullscreen player follows the song word by word, over a blurred backdrop that takes its colour from the cover.</p>
-          </div>
-          <div class="step">
-            <div class="no">03 - STATS</div>
-            <h2>Your listening, kept on your machine.</h2>
-            <p>Top songs, top artists, streaks and a Wrapped-style recap, computed locally from your own history.</p>
-          </div>
-          <div class="step">
-            <div class="no">04 - TRANSITIONS</div>
-            <h2>Mix it like a DJ.</h2>
-            <p>AutoMix blends songs on the beat, or shape the crossfade yourself with curves, filter sweeps and tempo matching.</p>
-          </div>
-          <div class="dots" id="dots"><span class="on"></span><span></span><span></span><span></span></div>
-        </div>
-        <div class="device">
-          <div class="card3" id="card3">
-            <img decoding="async" class="on" src="img/home.webp" width="1600" height="1011" alt="Tarn home" />
-            <img decoding="async" src="img/lyrics.webp" width="1600" height="1011" alt="Tarn fullscreen lyrics" loading="lazy" />
-            <img decoding="async" src="img/stats.webp" width="1600" height="1011" alt="Tarn listening stats" loading="lazy" />
-            <img decoding="async" src="img/transitions.webp" width="1600" height="1011" alt="Tarn transition settings" loading="lazy" />
-          </div>
-        </div>
+    <section class="player wrap" aria-label="Play music samples">
+      <div class="track">
+        <img class="cover" src="img/sleeve-0.webp" width="58" height="58" alt="">
+        <div aria-live="polite"><strong id="track-name">Oh Mallory</strong><span><button id="artist" aria-haspopup="dialog" aria-controls="credits" aria-label="Josh Woodward, music credits" title="Music credits">Josh Woodward</button></span></div>
       </div>
+      <div class="transport">
+        <button id="prev" aria-label="Previous track"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5q0-2 2-1l11 7q1.5 1 0 2L6 20q-2 1-2-1zM18 5a1.5 1.5 0 0 1 3 0v14a1.5 1.5 0 0 1-3 0z"/></svg></button>
+        <button id="play" aria-label="Play">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4Q6 2 8 3L21 11Q22.5 12 21 13L8 21Q6 22 6 20Z"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+        </button>
+        <button id="next" aria-label="Next track"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5q0-2 2-1l11 7q1.5 1 0 2L6 20q-2 1-2-1zM18 5a1.5 1.5 0 0 1 3 0v14a1.5 1.5 0 0 1-3 0z"/></svg></button>
+      </div>
+      <div class="seek">
+        <time id="elapsed">0:00</time>
+        <div class="wave"><div id="bars" aria-hidden="true"></div><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek in track"></div>
+        <time id="duration">0:35</time>
+      </div>
+      <div class="level">
+        <button id="mute" aria-label="Mute"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="loud" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="muted" d="m16 10 5 5m0-5-5 5"/></svg></button>
+        <input type="range" id="volume" aria-label="Volume" value="60" min="0" max="100">
+      </div>
+      <audio preload="metadata" id="sound" src="audio/0.mp3"></audio>
+      <span role="alert" id="failure"></span>
     </section>
-
-    <!-- features -->
-    <section id="features">
-      <div class="wrap">
-        <div class="sec-h rv">
-          <h2>Small app. <span class="grad">Big feel.</span></h2>
-          <p>Written in Rust and drawn natively with GPUI. No bundled browser, so it starts fast and stays out of your RAM.</p>
-        </div>
-        <div class="feat" id="feat">
-          <div class="f rv">
+    <section class="tour wrap block" id="tour">
+      <div class="tour-head"><h2>Inside Tarn</h2><div class="tabs" role="group" aria-label="Preview screens">
+        <button data-screen="home" data-caption="Quick picks, albums and mixes, with your player always in reach." aria-pressed="true">Home</button>
+        <button data-screen="lyrics" data-caption="Follow each word as it plays, with your queue alongside the album art." aria-pressed="false">Lyrics</button>
+        <button data-screen="stats" data-caption="See the songs and artists you return to most. Your listening history stays on your device." aria-pressed="false">Stats</button>
+        <button data-screen="transitions" data-caption="Let AutoMix line up the beats, or set your own crossfade, filter sweep and tempo." aria-pressed="false">Transitions</button>
+        <button data-screen="search" data-caption="Find a track, album or artist without leaving the player." aria-pressed="false">Search</button>
+        <button data-screen="album" data-caption="Browse a track list and queue the songs you want next." aria-pressed="false">Album</button>
+      </div></div>
+      <figure>
+        <button id="enlarge" aria-label="Enlarge app screenshot"><img id="screen" src="img/home.webp" width="1600" height="1011" alt="Tarn home screen" loading="lazy"></button>
+        <figcaption aria-live="polite">Quick picks, albums and mixes, with your player always in reach.</figcaption>
+      </figure>
+      <dialog aria-label="Full-size app screenshot"><button id="close" aria-label="Close preview"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14m0-14L5 19"/></svg></button><img alt=""></dialog>
+    </section>
+    <section class="features wrap block" id="features">
+      <h2>Playback and more</h2>
+      <p>Tarn runs natively with Rust and GPUI, without a bundled browser.</p>
+      <div class="feat" id="feat">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg></div>
             <h3>Nothing else to install</h3>
-            <p>Audio is decoded in-process and a current yt-dlp is bundled and kept up to date. No ffmpeg, no extra tools.</p>
+            <p>Audio is decoded in-process and Tarn keeps yt-dlp up to date. No ffmpeg, no extra tools.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/><path d="M12 8v4l3 2"/></svg></div>
             <h3>Picks up where you left off</h3>
             <p>Track and position, queue, volume, shuffle and repeat, the page you were on and the window itself all come back.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
             <h3>Synced lyrics</h3>
             <p>Follow along word by word in the fullscreen player, with the queue right beside it.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></div>
             <h3>AutoMix, crossfade &amp; EQ</h3>
             <p>Blend songs like a DJ, or tune curves, filter sweeps and tempo matching. A five-band equalizer and sleep timer are built in.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M5 21h14"/></svg></div>
             <h3>Offline downloads</h3>
             <p>Save playlists and liked songs to disk and keep listening when the connection drops.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15.5 14.2c3 .1 5.5 2.2 5.5 5.3"/></svg></div>
             <h3>Listen along</h3>
             <p>Play the same music in sync with friends on your Wi-Fi or over the internet. Host your own tiny relay with one command.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
             <h3>Tarn in your browser</h3>
             <p>Run Tarn Server on a home machine or a Raspberry Pi and open it from a laptop, phone or TV.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M7 9h2M11 9h2M15 9h2M7 13h10"/></svg></div>
             <h3>Hotkeys &amp; integrations</h3>
             <p>Tray mini player, global hotkeys, media keys, MPRIS on Linux, Discord Rich Presence and scrobbling.</p>
           </div>
-          <div class="f rv">
+          <div class="f">
             <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 2l7 4v6c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg></div>
             <h3>Free and open source</h3>
             <p>Licensed under the GPL-3.0. Updates are signed and offered right in the app.</p>
           </div>
         </div>
-      </div>
     </section>
-
-    <!-- self-host -->
-    <section class="srv">
-      <div class="wrap srv-in">
-        <div class="rv">
-          <div class="no">TARN SERVER</div>
-          <h2>Your music, <span class="grad">in any browser.</span></h2>
-          <p>Run Tarn on a computer at home and open it from a laptop, phone or TV. Same interface, same features. The server plays and streams the sound to the browser. Works on x86-64 and ARM64, Raspberry Pi included.</p>
-          <pre class="code"><code>docker run -d --name tarn --restart unless-stopped \
-  -p 8484:8484 -v tarn:/data ghcr.io/rexsystems/tarn-server
-docker logs tarn   # address + password</code></pre>
-        </div>
-        <div class="srv-img rv"><img decoding="async" src="img/search.webp" width="1600" height="1011" alt="Tarn search results, running in a browser tab" loading="lazy" /></div>
-      </div>
-    </section>
-
-    <!-- showcase -->
-    <section class="band">
-      <div class="wrap">
-        <div class="rowimgs" id="rowimgs">
-          <div class="tilt"><img decoding="async" src="img/album.webp" width="1600" height="1011" alt="An album page in Tarn" loading="lazy" /></div>
-          <div class="tilt"><img decoding="async" src="img/transitions.webp" width="1600" height="1011" alt="Crossfade and AutoMix settings in Tarn" loading="lazy" /></div>
+    <section class="server" id="server">
+      <div class="wrap block">
+        <div><h2>Tarn Server</h2>
+        <p>Run Tarn at home and listen from a browser on your phone, laptop or TV. All you need is Docker on an x86-64 or ARM64 machine, including Raspberry Pi.</p>
+        <a class="plain" href="https://github.com/rexsystems/tarn/blob/main/SERVER.md">Setup guide</a></div>
+        <div class="terminal">
+          <div>Docker <button id="copy">Copy commands</button></div>
+          <pre><code>docker run -d --name tarn --restart unless-stopped -p 8484:8484 -v tarn:/data ghcr.io/rexsystems/tarn-server
+docker logs tarn</code></pre>
+          <p>Open the address in the logs and enter the password shown there.</p>
         </div>
       </div>
     </section>
-
-    <section class="final">
-      <div class="wrap">
-        <div class="logo3d" id="logo3d"><svg class="mark" viewBox="0 0 512 512" width="120" height="120" role="img" aria-label="Tarn"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg></div>
-        <h2 class="rv">Hear it <span class="grad">your way.</span></h2>
-        <p class="rv">Grab the latest build for your system. It updates itself from then on.</p>
-        <div class="cta rv">
-          <a class="btn btn-p" id="dl2" href="download">Download Tarn</a>
-          <a class="btn btn-g" href="https://github.com/rexsystems/tarn">Star on GitHub</a>
-        </div>
-      </div>
+    <section class="wrap get block">
+      <h2>Get Tarn<em>.</em></h2>
+      <p>Available on Windows, macOS and Linux. Early builds for Android and iOS.</p>
+      <div class="actions"><a class="button hot" href="download" data-download><span class="os-icon"></span><span>Download Tarn</span></a><a class="plain" href="https://github.com/rexsystems/tarn/releases">Release history</a></div>
     </section>
   </main>
-
-  <div class="wrap">
-    <footer>
-      <span>© Tarn · <a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a> · Unofficial client, not affiliated with YouTube or Google</span>
-      <span><a href="https://github.com/rexsystems/tarn">github.com/rexsystems/tarn</a></span>
-    </footer>
-  </div>
-
-  <script>
-    (() => {
-      const $ = (s, r = document) => r.querySelector(s);
-      const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-
-      // OS-aware download label
-      const ua = navigator.userAgent;
-      const os = /Mac/.test(ua) ? 'macOS' : /Win/.test(ua) ? 'Windows' : /Linux|X11/.test(ua) ? 'Linux' : '';
-      if (os) {
-        $('#dl').textContent = `Download for ${os}`;
-        $('#dl2').textContent = `Download for ${os}`;
-      }
-
-      // reveal on scroll
-      const io = new IntersectionObserver((es) => {
-        for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-      }, { threshold: 0.15 });
-      $$('.rv').forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 90}ms`; io.observe(el); });
-
-      const header = $('#top'), rig = $('#rig'), stage = $('#stage');
-      const story = $('#tour'), steps = $$('.step'), dots = $$('#dots span'), imgs = $$('#card3 img'), card3 = $('#card3');
-      const band = $$('#rowimgs .tilt'), logo = $('#logo3d .mark');
-      let pointer = { x: 0, y: 0 };
-
-      // geometry is measured once (and on resize) so scrolling never forces layout
-      let M = null;
-      const absTop = (el) => { let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; return y; };
-      function measure() {
-        M = {
-          stageTop: absTop(stage), stageH: stage.offsetHeight,
-          storyTop: absTop(story), storyH: story.offsetHeight,
-          band: band.map((el) => ({ top: absTop(el), h: el.offsetHeight })),
-          vh: innerHeight, wide: innerWidth > 860,
-        };
-      }
-      const set = (el, v) => { el.style.transform = v; };
-      let queued = false, lastStuck = null, lastIdx = -1, lastDev = '';
-      function schedule() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; onScroll(); }); } }
-
-      function onScroll() {
-        if (!M) measure();
-        const y = scrollY, vh = M.vh;
-        const stuck = y > 10;
-        if (stuck !== lastStuck) { lastStuck = stuck; header.classList.toggle('stuck', stuck); }
-        if (reduce) return;
-
-        // hero rig lays flat as you scroll past it (skipped once it is off screen)
-        const sTop = M.stageTop - y;
-        if (sTop + M.stageH > -200 && sTop < vh) {
-          const p = clamp(1 - (sTop + M.stageH * .2) / vh, 0, 1);
-          set(rig, `rotateX(${(24 - p * 24 + pointer.y * -4).toFixed(2)}deg) rotateY(${(pointer.x * 7).toFixed(2)}deg) translate3d(0,${(p * -30).toFixed(1)}px,0) scale(${(.94 + p * .06).toFixed(3)})`);
-        }
-
-        // pinned story
-        const rTop = M.storyTop - y;
-        if (M.wide && rTop + M.storyH > 0 && rTop < vh) {
-          const t = clamp(-rTop / (M.storyH - vh), 0, .999);
-          const idx = Math.floor(t * steps.length);
-          if (idx !== lastIdx) {
-            lastIdx = idx;
-            steps.forEach((s, i) => s.classList.toggle('on', i === idx));
-            dots.forEach((d, i) => d.classList.toggle('on', i === idx));
-            imgs.forEach((im, i) => im.classList.toggle('on', i === idx));
-          }
-          const v = `rotateY(${(-14 + t * 28).toFixed(2)}deg) rotateX(${(6 - Math.abs(t - .5) * 8).toFixed(2)}deg)`;
-          if (v !== lastDev) { lastDev = v; set(card3, v); }
-        }
-
-        // showcase band: images swing in (only while on screen)
-        band.forEach((el, i) => {
-          const m = M.band[i], top = m.top - y;
-          if (top + m.h < -100 || top > vh + 100) return;
-          const q = clamp((top - vh * .2) / vh, -.5, 1);
-          set(el, `rotateY(${((i ? -1 : 1) * q * 16).toFixed(2)}deg) translate3d(0,${(q * 40).toFixed(1)}px,0)`);
-        });
-      }
-
-      addEventListener('scroll', schedule, { passive: true });
-      addEventListener('resize', () => { M = null; schedule(); });
-      addEventListener('load', () => { M = null; schedule(); });
-      onScroll();
-
-      if (reduce) return;
-
-      // logo: draw again when the pointer comes back to it
-      const redraw = (el) => { el.classList.remove('draw'); void el.getBoundingClientRect(); el.classList.add('draw'); };
-      const brandMark = $('.brand .mark');
-      $('.brand').addEventListener('pointerenter', () => redraw(brandMark));
-
-      // the big logo near the end draws itself when it scrolls into view
-      logo.classList.add('pre');
-      const lio = new IntersectionObserver((es) => {
-        if (es.some((e) => e.isIntersecting)) { logo.classList.replace('pre', 'draw'); lio.disconnect(); }
-      }, { threshold: 0.6 });
-      lio.observe(logo);
-      logo.addEventListener('pointerenter', () => { if (!logo.classList.contains('pre')) redraw(logo); });
-
-      // mouse parallax (hero + logo): only while the hero is on screen
-      let pmQueued = false, pmEvent = null;
-      addEventListener('pointermove', (e) => {
-        pmEvent = e;
-        if (pmQueued) return;
-        pmQueued = true;
-        requestAnimationFrame(() => {
-          pmQueued = false;
-          const ev = pmEvent;
-          pointer.x = ev.clientX / innerWidth - .5;
-          pointer.y = ev.clientY / innerHeight - .5;
-          if (scrollY < innerHeight * 1.2) schedule();
-          const lr = logo.getBoundingClientRect();
-          if (lr.bottom > 0 && lr.top < innerHeight) {
-            set(logo, `rotateY(${clamp((ev.clientX - (lr.left + lr.width / 2)) / 18, -26, 26).toFixed(1)}deg) rotateX(${clamp(-(ev.clientY - (lr.top + lr.height / 2)) / 18, -26, 26).toFixed(1)}deg)`);
-          }
-        });
-      }, { passive: true });
-
-      // 3D tilt + spotlight on feature cards
-      $$('.f').forEach((el) => {
-        el.addEventListener('pointermove', (e) => {
-          const b = el.getBoundingClientRect();
-          const x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
-          set(el, `rotateX(${((.5 - y) * 12).toFixed(1)}deg) rotateY(${((x - .5) * 12).toFixed(1)}deg)`);
-        });
-        el.addEventListener('pointerleave', () => set(el, ''));
-      });
-    })();
-  </script>
+  <footer class="wrap">
+    <a class="brand" href="./" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+  <dialog id="credits" aria-labelledby="credits-title">
+    <form method="dialog"><button aria-label="Close credits"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14m0-14L5 19"/></svg></button></form>
+    <h2 id="credits-title">Music credits</h2>
+    <p>Josh Woodward · <i>The Wake</i> (2013)</p>
+    <ol>
+      <li><a href="https://freemusicarchive.org/music/Josh_Woodward/The_Wake_1790/JoshWoodward-TheWake-06-OhMallory/" target="_blank" rel="noopener">Oh Mallory</a></li>
+      <li><a href="https://freemusicarchive.org/music/Josh_Woodward/The_Wake_1790/JoshWoodward-TheWake-03-HollowGrove_1506/" target="_blank" rel="noopener">Hollow Grove</a></li>
+      <li><a href="https://freemusicarchive.org/music/Josh_Woodward/The_Wake_1790/JoshWoodward-TheWake-04-CrazyGlue_1790/" target="_blank" rel="noopener">Crazy Glue</a></li>
+    </ol>
+    <p>Recordings from Free Music Archive, licensed under <a rel="license noopener" href="https://creativecommons.org/licenses/by/3.0/" target="_blank">CC BY 3.0</a>. We trimmed the tracks, added fades, adjusted the volume and re-encoded them for this player.</p>
+  </dialog>
 </body>
 </html>
