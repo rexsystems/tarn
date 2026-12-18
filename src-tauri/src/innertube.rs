@@ -251,13 +251,22 @@ impl InnerTube {
             let mut album = None;
             let mut album_id = None;
             if let Some(runs) = val.pointer("/longBylineText/runs").and_then(|r| r.as_array()) {
+                // "Artist[, Artist] • Album • Year" or "Artist • 1.2M views". The
+                // first part is the artists, linked to a channel or not: small
+                // uploaders' names often come as plain text, and dropping
+                // those left songs with no artist at all.
+                let mut part = 0;
                 for r in runs {
                     let t = r["text"].as_str().unwrap_or("").trim();
                     let bid = r
                         .pointer("/navigationEndpoint/browseEndpoint/browseId")
                         .and_then(|x| x.as_str())
                         .unwrap_or("");
-                    if t.is_empty() || t == "•" || t == "&" || t == "," {
+                    if t == "•" {
+                        part += 1;
+                        continue;
+                    }
+                    if t.is_empty() || t == "&" || t == "," {
                         continue;
                     }
                     if bid.starts_with("UC") {
@@ -266,6 +275,8 @@ impl InnerTube {
                     } else if bid.starts_with("MPRE") {
                         album = Some(t.to_string());
                         album_id = Some(bid.to_string());
+                    } else if part == 0 && bid.is_empty() && !artists.iter().any(|a| a == t) {
+                        artists.push(t.to_string());
                     }
                 }
             }
@@ -2060,8 +2071,20 @@ fn artists_of(v: &Value) -> (Vec<String>, Vec<String>) {
             if t.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.') {
                 continue;
             }
+            // Counts like "1.2M views", "350 plays", "25 songs" - not names
+            // that merely contain those words ("Playboys", "Songhoy Blues").
             let low = t.to_ascii_lowercase();
-            if low.contains("play") || low.contains("song") || low.contains("view") {
+            if t.chars().any(|c| c.is_ascii_digit())
+                && ["play", "song", "view", "track", "listener"].iter().any(|w| low.contains(w))
+            {
+                continue;
+            }
+            // Row type labels ("Song • Artist • Album" in search results).
+            if matches!(
+                low.as_str(),
+                "song" | "songs" | "video" | "videos" | "playlist" | "album" | "single" | "ep" | "episode"
+                    | "podcast" | "artist" | "profile" | "station" | "plays" | "views"
+            ) {
                 continue;
             }
             let bid = r
@@ -3202,5 +3225,44 @@ mod podcast_tests {
         assert_eq!(t.duration, Some(3720));
         assert_eq!(t.album.as_deref(), Some("Dec 10, 2025"));
         assert_eq!(t.artists, vec!["Some Show".to_string()]);
+    }
+}
+
+#[cfg(test)]
+mod artist_tests {
+    use super::artists_of;
+    use serde_json::json;
+
+    fn row(runs: serde_json::Value) -> serde_json::Value {
+        json!({ "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Title" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": runs } } }
+        ]})
+    }
+
+    #[test]
+    fn plain_text_artist_is_kept() {
+        let (names, ids) = artists_of(&row(json!([{ "text": "Formatia Unknown" }, { "text": " • " }, { "text": "1.2M views" }])));
+        assert_eq!(names, vec!["Formatia Unknown"]);
+        assert!(ids.is_empty());
+    }
+
+    #[test]
+    fn names_containing_count_words_are_kept() {
+        let (names, _) = artists_of(&row(json!([
+            { "text": "Playboys", "navigationEndpoint": { "browseEndpoint": { "browseId": "UCplayboys00000000000000" } } },
+            { "text": " • " },
+            { "text": "350K plays" }
+        ])));
+        assert_eq!(names, vec!["Playboys"]);
+    }
+
+    #[test]
+    fn type_label_is_not_an_artist() {
+        let (names, _) = artists_of(&row(json!([
+            { "text": "Song" }, { "text": " • " },
+            { "text": "Some Artist", "navigationEndpoint": { "browseEndpoint": { "browseId": "UCartist000000000000000" } } }
+        ])));
+        assert_eq!(names, vec!["Some Artist"]);
     }
 }
