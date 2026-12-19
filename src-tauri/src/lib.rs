@@ -3373,10 +3373,6 @@ fn maybe_blend(app: &Arc<App>) {
         ));
     }
     let gen = app.player.play_gen();
-    #[cfg(target_os = "ios")]
-    if !paused {
-        crate::ios_media::ensure_playback_session();
-    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let id = track.id.clone();
