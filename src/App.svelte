@@ -106,6 +106,12 @@
   }
 
   let view = $state<View>({ id: 'home' });
+  // Anonymous statistics: only the screen's name ("home", "search"...).
+  $effect(() => {
+    const id = view.id;
+    const screen = `${Math.round(window.screen.width)}x${Math.round(window.screen.height)}`;
+    api.trackView(id, screen).catch(() => {});
+  });
   let home = $state<Home | null>(null);
   /** True until first Home cache hydrate / fetch settles - avoids a blank flash on cold start. */
   let homeBoot = $state(true);
@@ -147,7 +153,7 @@
     { value: 'logarithmic', label: tr('Logarithmic') },
     { value: 'exponential', label: tr('Exponential') },
   ]);
-  let settings = $state<SettingsT>({ quality: 'high', language: 'en', region: 'US', notifications: false, discord_presence: true, autoplay: true, resume_on_start: false, cache_max_mb: 1024, offline_mode: false, crossfade: true, eq_enabled: false, eq_bands: [0, 0, 0, 0, 0], listening_stats: true, shortcuts: {}, global_hotkeys: {}, tray_icon: false, close_to_tray: false, normalize: false, normalize_target: -14, auto_dj: false, lyrics_karaoke: true, lyrics_glow: true, lyrics_blur: true, lyrics_dots: true, lyrics_size: 100, phone_remote: false, ...XF_DEFAULTS });
+  let settings = $state<SettingsT>({ quality: 'high', language: 'en', region: 'US', notifications: false, discord_presence: true, autoplay: true, resume_on_start: false, cache_max_mb: 1024, offline_mode: false, crossfade: true, eq_enabled: false, eq_bands: [0, 0, 0, 0, 0], listening_stats: true, analytics: true, shortcuts: {}, global_hotkeys: {}, tray_icon: false, close_to_tray: false, normalize: false, normalize_target: -14, auto_dj: false, lyrics_karaoke: true, lyrics_glow: true, lyrics_blur: true, lyrics_dots: true, lyrics_size: 100, phone_remote: false, ...XF_DEFAULTS });
   const eqPresetId = $derived(
     EQ_PRESETS.find((p) => eqBandsMatch(settings.eq_bands, p.bands))?.id ?? null,
   );
@@ -4726,6 +4732,12 @@
               <span class="set-meta">{tr('Keep a private history on this device for the Stats page')}</span>
             </span>
             <Toggle bind:checked={settings.listening_stats} label={tr('Listening stats')} onchange={() => api.setSettings(settings)} />
+          </div>
+          <div class="set-row">
+            <span class="lb">{tr('Anonymous statistics')}
+              <span class="set-meta">{tr('Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.')}</span>
+            </span>
+            <Toggle bind:checked={settings.analytics} label={tr('Anonymous statistics')} onchange={() => api.setSettings(settings)} />
           </div>
           {#if !isPhone}
             <PhoneRemote />

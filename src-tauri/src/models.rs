@@ -389,6 +389,10 @@ pub struct Settings {
     /// Keep a local listening history for the Stats page.
     #[serde(default = "default_true")]
     pub listening_stats: bool,
+    /// Anonymous usage statistics (which screens, platform, version) to the
+    /// project's own Umami. On by default; see analytics.rs.
+    #[serde(default = "default_true")]
+    pub analytics: bool,
     /// Keep the pitch when BPM matching changes the tempo (time stretch).
     #[serde(default)]
     pub bpm_keylock: bool,
@@ -530,6 +534,7 @@ impl Default for Settings {
             bpm_beat_align: true,
             bpm_return_seconds: default_bpm_return(),
             listening_stats: true,
+            analytics: true,
             bpm_keylock: false,
             shortcuts: Default::default(),
             global_hotkeys: Default::default(),

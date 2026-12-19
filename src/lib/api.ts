@@ -45,6 +45,8 @@ export interface BgVideo {
 }
 
 export const api = {
+  /** Anonymous statistics: the name of the screen that was opened. */
+  trackView: (view: string, screen: string) => invoke<void>('track_view', { view, screen }),
   searchAll: (query: string) => invoke<SearchResults>('search_all', { query }),
   searchTracks: (query: string) => invoke<Track[]>('search_tracks', { query }),
   suggestions: (query: string) => invoke<string[]>('search_suggestions', { query }),

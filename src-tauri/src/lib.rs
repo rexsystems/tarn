@@ -32,6 +32,7 @@ mod episodes;
 pub mod local_files;
 pub mod netstats;
 mod smart;
+mod analytics;
 pub mod host;
 pub mod netaudio;
 #[cfg(any(feature = "server", feature = "native"))]
@@ -3678,6 +3679,7 @@ fn init_android_dirs() {
 /// refresh, playback restore, the player/state event loop, network watch,
 /// offline workers. Shared by the desktop app and `tarn-server`.
 pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>) {
+    analytics::app_opened(&app);
     let app_restore = app.clone();
     let handle_restore = handle.clone();
     // Keep the session alive the way a browser does, or YouTube
@@ -3856,6 +3858,13 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
+
+/// The UI opened a screen ("home", "search"...): anonymous statistics.
+#[tauri::command]
+fn track_view(app: AppS, view: String, screen: Option<String>) {
+    analytics::view(&app, &view, screen);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
@@ -3991,6 +4000,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            track_view,
             rpm_update::rpm_update_supported,
             rpm_update::install_rpm_update,
             bg_video,

@@ -766,5 +766,7 @@
   "No local files yet": "Niciun fișier local deocamdată",
   "Add a folder with music to play it here. The files stay where they are and are not uploaded.": "Adaugă un folder cu muzică ca să o asculți aici. Fișierele rămân la locul lor și nu sunt încărcate nicăieri.",
   "Not available for local files": "Nu e disponibil pentru fișiere locale",
-  "This file is missing or was moved": "Fișierul lipsește sau a fost mutat"
+  "This file is missing or was moved": "Fișierul lipsește sau a fost mutat",
+  "Anonymous statistics": "Statistici anonime",
+  "Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.": "Ce ecrane sunt folosite, pe ce sistem și ce versiune. Fără melodii, căutări sau cont. Ne ajută să știm ce să îmbunătățim."
 }

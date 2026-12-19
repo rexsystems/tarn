@@ -240,6 +240,8 @@ export interface Settings {
   bpm_return_seconds: number;
   /** Keep a local listening history for the Stats page. */
   listening_stats: boolean;
+  /** Anonymous usage statistics (screens, platform, version). */
+  analytics: boolean;
   /** Keep the pitch when matching tempo (time stretch). */
   bpm_keylock: boolean;
   /** In-app shortcuts changed from the defaults: action → combo ("" = none). */
