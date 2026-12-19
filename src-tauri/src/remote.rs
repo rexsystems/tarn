@@ -471,8 +471,8 @@ async fn run_cmd(srv: &Server, c: Cmd) {
     let app = &srv.app;
     match c.cmd.as_str() {
         "toggle" => app.player.toggle(),
-        "next" => crate::mpris::dispatch(app, E::Next),
-        "prev" => crate::mpris::dispatch(app, E::Previous),
+        "next" => crate::mpris::dispatch(app, E::Next, "phone remote"),
+        "prev" => crate::mpris::dispatch(app, E::Previous, "phone remote"),
         "seek" => {
             if let Some(v) = c.value.filter(|v| v.is_finite() && *v >= 0.0) {
                 app.player.seek(v);

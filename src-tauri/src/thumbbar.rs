@@ -482,9 +482,9 @@ mod imp {
             ID_LIKE => {
                 let _ = ctx.handle.emit("tray", "like");
             }
-            ID_PREV => crate::mpris::dispatch(&ctx.app, E::Previous),
-            ID_PLAY => crate::mpris::dispatch(&ctx.app, E::Toggle),
-            ID_NEXT => crate::mpris::dispatch(&ctx.app, E::Next),
+            ID_PREV => crate::mpris::dispatch(&ctx.app, E::Previous, "taskbar preview"),
+            ID_PLAY => crate::mpris::dispatch(&ctx.app, E::Toggle, "taskbar preview"),
+            ID_NEXT => crate::mpris::dispatch(&ctx.app, E::Next, "taskbar preview"),
             _ => {}
         }
     }

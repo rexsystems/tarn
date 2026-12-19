@@ -118,7 +118,7 @@ fn on_menu(h: &AppHandle, id: &str) {
                 "next" => E::Next,
                 _ => E::Previous,
             };
-            crate::mpris::dispatch(&app, ev);
+            crate::mpris::dispatch(&app, ev, "tray menu");
         }
         _ => {}
     }

@@ -136,7 +136,7 @@ impl Backend {
             "prev" => E::Previous,
             _ => return,
         };
-        crate::mpris::dispatch(&self.app.0, ev);
+        crate::mpris::dispatch(&self.app.0, ev, "tray or Dock menu");
     }
 
     /// A transport flag from the command line (`tarn --next`).
@@ -149,8 +149,8 @@ impl Backend {
             "--resume" => self.app.player.resume(),
             "--pause" => self.app.player.pause(),
             "--play-pause" => self.app.player.toggle(),
-            "--next" => crate::mpris::dispatch(&self.app.0, E::Next),
-            "--prev" => crate::mpris::dispatch(&self.app.0, E::Previous),
+            "--next" => crate::mpris::dispatch(&self.app.0, E::Next, "command line"),
+            "--prev" => crate::mpris::dispatch(&self.app.0, E::Previous, "command line"),
             _ => {}
         }
     }

@@ -197,7 +197,7 @@ fn on_click(h: &AppHandle, id: &str) {
                 "dock-next" => E::Next,
                 _ => E::Previous,
             };
-            crate::mpris::dispatch(&app, ev);
+            crate::mpris::dispatch(&app, ev, "Dock menu");
         }
         _ => {}
     }

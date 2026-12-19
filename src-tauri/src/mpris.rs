@@ -98,12 +98,14 @@ pub fn start(app: Arc<crate::App>, handle: Host, hwnd: WindowHandle) {
         .ok();
 }
 
-pub(crate) fn dispatch(app: &Arc<crate::App>, ev: souvlaki::MediaControlEvent) {
+/// `from` names where the press came from (key, taskbar, tray, ...), so the
+/// diagnostics log can tell an unexpected pause's source.
+pub(crate) fn dispatch(app: &Arc<crate::App>, ev: souvlaki::MediaControlEvent, from: &str) {
     use souvlaki::{MediaControlEvent, SeekDirection};
     {
         let snap = app.player.snapshot();
         crate::diag::log(format!(
-            "media key: {ev:?} (playing={}, pos={:.1})",
+            "media key: {ev:?} from {from} (playing={}, pos={:.1})",
             snap.playing, snap.position
         ));
     }
@@ -258,9 +260,9 @@ fn run_souvlaki(app: Arc<crate::App>, hwnd: WindowHandle) -> Result<(), String> 
         // Wake the moment a key arrives so the new status is published at
         // once (the desktop reads it to decide between Play and Pause).
         if let Ok(ev) = rx.recv_timeout(Duration::from_millis(100)) {
-            dispatch(&app, ev);
+            dispatch(&app, ev, "media session");
             while let Ok(ev) = rx.try_recv() {
-                dispatch(&app, ev);
+                dispatch(&app, ev, "media session");
             }
         }
 
@@ -388,9 +390,9 @@ fn run_action(app: &Arc<crate::App>, handle: &Host, action: &str) {
     use souvlaki::MediaControlEvent as E;
     use tauri::Manager;
     match action {
-        "play_pause" => dispatch(app, E::Toggle),
-        "next" => dispatch(app, E::Next),
-        "prev" => dispatch(app, E::Previous),
+        "play_pause" => dispatch(app, E::Toggle, "hotkey"),
+        "next" => dispatch(app, E::Next, "hotkey"),
+        "prev" => dispatch(app, E::Previous, "hotkey"),
         "seek_forward" | "seek_back" => {
             let snap = app.player.snapshot();
             let d = if action == "seek_forward" { 5.0 } else { -5.0 };
@@ -543,7 +545,7 @@ fn run_global_hotkeys(
         if let Some(cmd) = map(ev.id) {
             last = now;
             eprintln!("media key (global): {cmd:?}");
-            dispatch(&app, cmd);
+            dispatch(&app, cmd, "media key (keyboard or headset)");
         } else if let Some((_, action)) = user.iter().find(|(k, _)| k.id() == ev.id) {
             last = now;
             eprintln!("global hotkey: {action}");
@@ -580,7 +582,7 @@ fn start_smtc_ui(
     controls
         .attach(move |e| {
             eprintln!("media key (SMTC callback): {e:?}");
-            dispatch(&app_cb, e);
+            dispatch(&app_cb, e, "Windows media controls");
         })
         .map_err(|e| format!("SMTC attach: {e:?}"))?;
 
@@ -740,7 +742,7 @@ fn smtc_update_loop_pumped(
     loop {
         win_pump::pump();
         while let Ok(ev) = rx.try_recv() {
-            dispatch(&app, ev);
+            dispatch(&app, ev, "Windows media controls");
         }
         let snap = app.player.snapshot();
         let playing = snap.playing;

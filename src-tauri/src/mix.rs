@@ -1166,3 +1166,102 @@ impl Source for MixerSource {
         None
     }
 }
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    struct Rig {
+        mixer: Mixer,
+        src: MixerSource,
+        samples: Arc<AtomicU64>,
+        ended: Arc<AtomicBool>,
+        phase: Arc<AtomicU8>,
+    }
+
+    fn rig() -> Rig {
+        let samples = Arc::new(AtomicU64::new(0));
+        let ended = Arc::new(AtomicBool::new(false));
+        let phase = Arc::new(AtomicU8::new(0));
+        let mixer = Mixer::new(
+            samples.clone(),
+            Arc::new(AtomicU32::new(44100)),
+            Arc::new(AtomicU32::new(2)),
+            ended.clone(),
+            phase.clone(),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU32::new(0)),
+            Arc::new(AtomicU32::new(0)),
+        );
+        let src = mixer.source();
+        Rig { mixer, src, samples, ended, phase }
+    }
+
+    const SR: u32 = 8000;
+
+    fn track(secs: f32) -> AudioSource {
+        let body = crate::decode::GrowingBody::from_complete(crate::local_files::tests::wav(secs, SR, 2, &[]));
+        crate::decode::open(body, 0.0).unwrap()
+    }
+
+    impl Rig {
+        fn clock(&self) -> f64 {
+            self.samples.load(Ordering::Relaxed) as f64 / (SR as f64 * 2.0)
+        }
+        /// Pull `secs` of output.
+        fn run(&mut self, secs: f64) {
+            for _ in 0..(secs * SR as f64 * 2.0) as usize {
+                self.src.next();
+            }
+        }
+        /// Pull until the mixer reports the end (or `max` seconds).
+        fn run_to_end(&mut self, max: f64) -> f64 {
+            let mut t = 0usize;
+            while !self.ended.load(Ordering::Relaxed) && (t as f64) < max * SR as f64 * 2.0 {
+                self.src.next();
+                t += 1;
+            }
+            t as f64 / (SR as f64 * 2.0)
+        }
+    }
+
+    #[test]
+    fn gapless_clock_runs_through_the_next_song() {
+        let mut r = rig();
+        r.mixer.play(track(3.0), 0.01);
+        r.run(2.7);
+        r.mixer.queue_gapless(track(4.0));
+        r.samples.store(0, Ordering::Relaxed); // what Cmd::Gapless does
+        r.run(1.0);
+        let mid = r.clock();
+        let rest = r.run_to_end(10.0);
+        println!("gapless: clock after 1s {mid:.2}, end after {rest:.2}s more, clock {:.2} phase {}", r.clock(), r.phase.load(Ordering::Relaxed));
+        assert!(r.clock() > 3.5, "clock at end {:.2}", r.clock());
+    }
+
+    #[test]
+    fn gapless_after_outgoing_already_ended() {
+        let mut r = rig();
+        r.mixer.play(track(3.0), 0.01);
+        r.run_to_end(10.0);
+        assert_eq!(r.phase.load(Ordering::Relaxed), 0);
+        r.mixer.queue_gapless(track(4.0));
+        r.samples.store(0, Ordering::Relaxed);
+        let rest = r.run_to_end(10.0);
+        println!("late gapless: played {rest:.2}s, clock {:.2}", r.clock());
+        assert!(r.clock() > 3.5, "clock at end {:.2}", r.clock());
+    }
+
+    #[test]
+    fn crossfade_clock_runs_through_the_next_song() {
+        let mut r = rig();
+        r.mixer.play(track(6.0), 0.01);
+        r.run(4.0);
+        r.mixer.crossfade_plan(track(5.0), XfPlan::simple(1.5));
+        let rest = r.run_to_end(15.0);
+        println!("crossfade: played {rest:.2}s, clock {:.2}", r.clock());
+        assert!(r.clock() > 4.5, "clock at end {:.2}", r.clock());
+    }
+}

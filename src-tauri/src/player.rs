@@ -106,6 +106,8 @@ pub struct Player {
     last_recover: Arc<Mutex<Option<Instant>>>,
     /// (track id, count) of premature track-ends turned into re-resolves.
     early_ends: Arc<Mutex<(String, u32)>>,
+    /// Where a premature end cut the song off: the re-resolve picks up there.
+    recover_at: Arc<Mutex<Option<f64>>>,
     /// Set by adopt_track after a successful blend; take_ended must not
     /// also advance (that restarted the same song or skipped ahead).
     blend_adopted: Arc<AtomicBool>,
@@ -263,6 +265,7 @@ impl Player {
             pending_adopt,
             pending_rating,
             linear_queue,
+            recover_at: Arc::new(Mutex::new(None)),
             analyzer: Arc::new(Mutex::new(None)),
             normalize: Arc::new(Mutex::new(None)),
             audible: Arc::new(Mutex::new(String::new())),
@@ -438,6 +441,7 @@ impl Player {
         *self.pending_rating.lock() = None;
         self.ended.store(false, Ordering::Relaxed);
         self.recover.store(false, Ordering::Relaxed);
+        *self.recover_at.lock() = None;
         self.buffering.store(false, Ordering::Relaxed);
         self.blending.store(false, Ordering::Relaxed);
         self.blend_adopted.store(false, Ordering::SeqCst);
@@ -1051,11 +1055,13 @@ impl Player {
         // mid-track re-resolve - otherwise the last song sticks forever.
         {
             let s = self.snapshot();
-            if s.duration > 1.0 && s.position >= (s.duration - 1.5).max(0.0) {
+            let pos = (*self.recover_at.lock()).unwrap_or(s.position);
+            if s.duration > 1.0 && pos >= (s.duration - 1.5).max(0.0) {
                 eprintln!(
                     "recover: at end ({:.2}/{:.2}); treating as track-end",
-                    s.position, s.duration
+                    pos, s.duration
                 );
+                *self.recover_at.lock() = None;
                 self.ended.store(true, Ordering::Relaxed);
                 self.buffering.store(false, Ordering::Relaxed);
                 return None;
@@ -1077,13 +1083,25 @@ impl Player {
             return None;
         }
         let s = self.snapshot();
+        let pos = self.recover_at.lock().take().unwrap_or(s.position);
         let track = s.track.clone()?;
         let play = self.want_play.load(Ordering::Relaxed) || s.playing || s.buffering;
-        Some((track, s.queue, s.index, s.position, play))
+        crate::diag::log(format!("recover: re-resolving {} at {pos:.1}s", track.id));
+        Some((track, s.queue, s.index, pos, play))
     }
 
     pub fn recover_finished(&self) {
         self.recovering.store(false, Ordering::SeqCst);
+    }
+
+    /// How far into the song the mixer got, also after it stopped at the
+    /// end (the snapshot then shows only the open position).
+    fn played_secs(&self) -> f64 {
+        let s = self.state.lock();
+        let rate = self.sample_rate.load(Ordering::Relaxed).max(1) as f64
+            * self.channels.load(Ordering::Relaxed).max(1) as f64;
+        let played = s.position + self.samples.load(Ordering::Relaxed) as f64 / rate;
+        if s.duration > 0.0 { played.min(s.duration) } else { played }
     }
 
     pub fn is_buffering(&self) -> bool {
@@ -1187,7 +1205,12 @@ impl Player {
         // the same track instead (twice at most, then give up and advance).
         {
             let s = self.snapshot();
-            if s.duration > 30.0 && s.position < s.duration - 8.0 {
+            // The mixer has stopped (phase 0), so the snapshot shows only
+            // where this song was opened (0:00), not how far it played. Every
+            // song that ended without a blend looked "cut off" at 0.0s and
+            // was started again from the top - after a fresh download.
+            let played = self.played_secs();
+            if s.duration > 30.0 && played < s.duration - 8.0 {
                 if let Some(t) = s.track.as_ref() {
                     let mut e = self.early_ends.lock();
                     if e.0 != t.id {
@@ -1195,11 +1218,12 @@ impl Player {
                     }
                     if e.1 < 2 {
                         e.1 += 1;
-                        eprintln!(
+                        crate::diag::log(format!(
                             "track-end at {:.1}/{:.1}s is premature ({}); re-resolving instead of advancing",
-                            s.position, s.duration, t.id
-                        );
+                            played, s.duration, t.id
+                        ));
                         drop(e);
+                        *self.recover_at.lock() = Some(played);
                         // Keep playing after the re-resolve (phase is 0 now).
                         self.want_play.store(true, Ordering::Relaxed);
                         self.recover.store(true, Ordering::SeqCst);
@@ -1739,7 +1763,14 @@ fn audio_thread(
             Ok(Cmd::Play(audio, start)) => {
                 match make_source(audio, start) {
                     Ok(src) => {
-                        state.lock().position = start;
+                        {
+                            // The new song is playing now: an end from here on
+                            // is its own, not a stale one from the song before
+                            // (take_ended ignores ends while this is set).
+                            let mut s = state.lock();
+                            s.position = start;
+                            s.loading = false;
+                        }
                         mix.play(src, crate::mix::CLICK_FADE);
                         mix.set_origin(start);
                     }
@@ -2718,5 +2749,37 @@ mod shuffle_dup_tests {
         assert_eq!(titles[i + 1], "x", "{titles:?}");
         assert_eq!(*titles.last().unwrap(), "a4");
         assert_eq!(titles.len(), 7);
+    }
+}
+
+#[cfg(test)]
+mod natural_end_tests {
+    use super::*;
+
+    /// A song that plays to its real end (no blend took over) must advance,
+    /// not be taken for a cut-off download and started again.
+    #[test]
+    #[ignore]
+    fn natural_end_is_not_premature() {
+        crate::netaudio::enable();
+        let p = Player::start();
+        let a = Track { id: "a".into(), title: "a".into(), duration: Some(31), ..Default::default() };
+        let b = Track { id: "b".into(), title: "b".into(), duration: Some(31), ..Default::default() };
+        p.prepare(a.clone(), vec![a, b], 0, 0.0, true);
+        let body = crate::decode::GrowingBody::from_complete(crate::local_files::tests::wav(31.0, 8000, 2, &[]));
+        p.play_stream(crate::ytm::Stream::from_disk("a"), body, 0.0, PlayStyle::Fresh).unwrap();
+        let t0 = Instant::now();
+        let mut advanced = false;
+        while t0.elapsed() < Duration::from_secs(40) {
+            std::thread::sleep(Duration::from_millis(200));
+            if p.take_recover().is_some() {
+                panic!("natural end at {:.1}s was re-resolved as premature", t0.elapsed().as_secs_f32());
+            }
+            if p.take_ended() {
+                advanced = true;
+                break;
+            }
+        }
+        assert!(advanced, "never advanced");
     }
 }
