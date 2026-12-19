@@ -12,9 +12,17 @@ use crate::player::NextChoice;
 fn act(app: &Arc<crate::App>, cmd: Cmd) {
     crate::diag::log(format!("ios media cmd: {cmd:?}"));
     match cmd {
-        Cmd::Play => app.player.resume(),
+        Cmd::Play => {
+            ios_media::ensure_playback_session();
+            app.player.resume();
+        }
         Cmd::Pause => app.player.pause(),
-        Cmd::Toggle => app.player.toggle(),
+        Cmd::Toggle => {
+            if !app.player.snapshot().playing {
+                ios_media::ensure_playback_session();
+            }
+            app.player.toggle();
+        }
         Cmd::Seek(secs) => app.player.seek(secs.max(0.0)),
         Cmd::Next => {
             let app = app.clone();
@@ -76,7 +84,13 @@ pub fn start(app: Arc<crate::App>, handle: AppHandle) {
                         position: snap.position.max(0.0),
                         playing: snap.playing,
                     });
-                    let _ = handle.run_on_main_thread(move || ios_media::publish(info.as_ref()));
+                    let playing_now = snap.playing;
+                    let _ = handle.run_on_main_thread(move || {
+                        if playing_now {
+                            ios_media::ensure_playback_session();
+                        }
+                        ios_media::publish(info.as_ref());
+                    });
                     last = key;
                     sent_pos = snap.position.max(0.0);
                     sent_at = Instant::now();

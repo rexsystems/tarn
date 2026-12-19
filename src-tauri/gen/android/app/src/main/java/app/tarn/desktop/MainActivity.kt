@@ -11,16 +11,35 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    // Android 13+: the media notification needs a runtime permission.
-    if (Build.VERSION.SDK_INT >= 33 &&
-      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) {
-      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    // Android 13+: media notification + nearby Wi-Fi + local network discovery for Cast.
+    if (Build.VERSION.SDK_INT >= 33) {
+      val wanted = mutableListOf(
+        Manifest.permission.POST_NOTIFICATIONS,
+        Manifest.permission.NEARBY_WIFI_DEVICES,
+      )
+      if (Build.VERSION.SDK_INT >= 36) {
+        wanted.add("android.permission.ACCESS_LOCAL_NETWORK")
+      }
+      val needed = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+      if (needed.isNotEmpty()) {
+        requestPermissions(needed.toTypedArray(), 1)
+      }
     }
     // Background playback + lock-screen controls.
     try {
       startForegroundService(Intent(this, PlaybackService::class.java))
     } catch (_: Throwable) {
     }
+    CastManager.attachActivity(this)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    CastManager.attachActivity(this)
+  }
+
+  override fun onDestroy() {
+    CastManager.detachActivity(this)
+    super.onDestroy()
   }
 }

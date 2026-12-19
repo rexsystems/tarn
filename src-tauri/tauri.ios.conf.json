@@ -1,4 +1,15 @@
 {
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "decorations": true,
+        "transparent": false,
+        "shadow": false,
+        "visible": true
+      }
+    ]
+  },
   "bundle": {
     "externalBin": [],
     "createUpdaterArtifacts": false,

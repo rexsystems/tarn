@@ -69,6 +69,8 @@ export const api = {
   related: (id: string) => invoke<Related>('get_related', { id }),
   trackWave: (id: string) => invoke<number[] | null>('track_wave', { id }),
   outputDevices: () => invoke<{ devices: string[]; default: string | null; current: string | null }>('output_devices'),
+  castStatus: () => invoke<{ available: boolean; connected: boolean; device: string | null; playing: boolean; position: number; duration: number }>('cast_status'),
+  castOpen: () => invoke<void>('cast_open'),
   play: (track: Track, queue: Track[], index: number) =>
     invoke<void>('play', { track, queue, index }),
   radio: (id: string) => invoke<void>('start_radio', { id }),

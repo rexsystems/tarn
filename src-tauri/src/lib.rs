@@ -62,10 +62,10 @@ mod tray;
 mod thumbbar;
 #[cfg(target_os = "macos")]
 mod dock;
-#[cfg(desktop)]
-mod remote;
+pub mod remote;
 mod jam;
 mod rpm_update;
+pub mod cast;
 // Phones: system media session / Discord presence are desktop-only for now.
 #[cfg(target_os = "android")]
 mod android_media;
@@ -85,7 +85,7 @@ mod mpris {
         // Android: the Kotlin foreground service polls this for its notification.
         #[cfg(target_os = "android")]
         {
-            let _ = handle;
+            crate::cast::start(app.clone(), handle.clone());
             crate::android_media::start(app);
         }
         // iOS: lock-screen Now Playing + remote commands.
@@ -1374,6 +1374,10 @@ pub(crate) async fn start_playback_at(
         index
     };
     let gen = app.player.play_gen();
+    #[cfg(target_os = "ios")]
+    if !paused {
+        crate::ios_media::ensure_playback_session();
+    }
 
     // Cover/accent is decorative - never block the play path on it.
     if let Some(url) = cover {
@@ -1415,6 +1419,27 @@ pub(crate) async fn start_playback_at(
                 // Don't touch the outgoing duration; stash on the body so the
                 // first snapshot after adopt is right.
                 app.player.fill_track_duration(&id, d);
+            }
+            if crate::cast::is_connected() {
+                if defer_ui {
+                    if let Some(d) = next_dur {
+                        track.duration = Some(d.round().max(0.0) as u32);
+                    }
+                    app.player.prepare(track.clone(), queue.clone(), index, start, false);
+                    app.apply_known_rating(&id);
+                }
+                app.player.pause();
+                app.skip_fails.store(0, std::sync::atomic::Ordering::Relaxed);
+                crate::cast::load_track(
+                    &track,
+                    Some(&stream.url),
+                    stream.mime.as_deref(),
+                    next_dur,
+                    start,
+                    !paused,
+                );
+                prefetch_ahead(app, &queue, index);
+                return Ok(());
             }
             match app.ytm.start_audio(&id, &stream).await {
                 Ok(audio) => {
@@ -1823,54 +1848,60 @@ async fn jam_add(track: Track) -> Result<(), String> {
 
 #[cfg(mobile)]
 #[tauri::command]
-fn remote_start() -> Result<(), String> {
+fn remote_start(_app: AppS, _handle: Host) -> Result<remote::RemoteInfo, String> {
     Err("The phone remote runs on the desktop app".into())
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-fn remote_stop() {}
+fn remote_stop(_app: AppS) {
+    // No-op on mobile
+}
 
 #[cfg(mobile)]
 #[tauri::command]
-fn remote_new_link() -> Result<(), String> {
+fn remote_status() -> remote::RemoteInfo {
+    remote::info()
+}
+
+/// Phone remote: replace the link. The old one stops working right away.
+#[cfg(mobile)]
+#[tauri::command]
+async fn remote_new_link(_app: AppS, _handle: Host) -> Result<remote::RemoteInfo, String> {
     Err("The phone remote runs on the desktop app".into())
 }
 
+/// Listen together: host a session on this network, or on a self-hosted relay
+/// when `server` is given.
 #[cfg(mobile)]
 #[tauri::command]
-fn remote_status() -> serde_json::Value {
-    serde_json::json!({ "running": false, "url": null, "qr_svg": null, "error": null })
-}
-
-#[cfg(mobile)]
-#[tauri::command]
-fn jam_host(server: Option<String>, password: Option<String>, name: Option<String>) -> Result<(), String> {
-    let _ = (server, password, name);
+async fn jam_host(_app: AppS, _server: Option<String>, _password: Option<String>, _name: Option<String>) -> Result<jam::JamInfo, String> {
     Err("Listen together runs on the desktop app".into())
 }
 
+/// Listen together: follow a host by its join code.
 #[cfg(mobile)]
 #[tauri::command]
-fn jam_join(code: String, name: Option<String>) -> Result<(), String> {
-    let _ = (code, name);
-    Err("Listen together runs on the desktop app".into())
+fn jam_join(_app: AppS, _code: String, _name: Option<String>) -> jam::JamInfo {
+    jam::info()
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-fn jam_leave() {}
-
-#[cfg(mobile)]
-#[tauri::command]
-fn jam_status() -> serde_json::Value {
-    serde_json::json!({ "mode": "off", "code": null, "guests": 0, "following": null, "rtt_ms": null, "error": null })
+fn jam_leave() {
+    // No-op on mobile
 }
 
 #[cfg(mobile)]
 #[tauri::command]
-fn jam_add(track: Track) -> Result<(), String> {
-    let _ = track;
+fn jam_status() -> jam::JamInfo {
+    jam::info()
+}
+
+/// Guest: add a song to the host's queue.
+#[cfg(mobile)]
+#[tauri::command]
+async fn jam_add(_app: AppS, _track: Track) -> Result<(), String> {
     Err("Listen together runs on the desktop app".into())
 }
 
@@ -1990,22 +2021,57 @@ fn friendly_err(s: &str, fallback: &str) -> String {
 
 #[tauri::command]
 fn pause(app: AppS) {
+    if crate::cast::is_connected() {
+        crate::cast::send_pause();
+    }
     app.player.pause();
 }
 
 #[tauri::command]
 fn resume(app: AppS) {
+    if crate::cast::is_connected() {
+        crate::cast::send_play();
+        return;
+    }
+    #[cfg(target_os = "ios")]
+    crate::ios_media::ensure_playback_session();
     app.player.resume();
 }
 
 #[tauri::command]
 fn toggle(app: AppS) {
+    if crate::cast::is_connected() {
+        if crate::cast::status().playing {
+            crate::cast::send_pause();
+        } else {
+            crate::cast::send_play();
+        }
+        return;
+    }
+    #[cfg(target_os = "ios")]
+    if !app.player.snapshot().playing {
+        crate::ios_media::ensure_playback_session();
+    }
     app.player.toggle();
 }
 
 #[tauri::command]
 fn seek(app: AppS, seconds: f64) {
+    if crate::cast::is_connected() {
+        crate::cast::send_seek(seconds);
+        return;
+    }
     app.player.seek(seconds);
+}
+
+#[tauri::command]
+fn cast_status() -> cast::CastStatus {
+    cast::status()
+}
+
+#[tauri::command]
+fn cast_open() {
+    cast::open_picker();
 }
 
 #[tauri::command]
@@ -3307,6 +3373,10 @@ fn maybe_blend(app: &Arc<App>) {
         ));
     }
     let gen = app.player.play_gen();
+    #[cfg(target_os = "ios")]
+    if !paused {
+        crate::ios_media::ensure_playback_session();
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let id = track.id.clone();
@@ -3785,12 +3855,12 @@ pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>)
     }
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// The bundled Tauri context (config + frontend assets), built once.
 fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
     init_android_dirs();
@@ -4025,6 +4095,8 @@ pub fn run() {
             set_visualizer,
             viz_frame,
             output_devices,
+            cast_status,
+            cast_open,
             track_bpms,
             remote_start,
             remote_stop,

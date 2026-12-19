@@ -59,10 +59,19 @@ pub fn setup_audio_session() -> Result<(), String> {
     Ok(())
 }
 
-/// Re-activate the session (after a phone call or another app took audio).
+/// Re-activate the session and ensure Playback category (in case WKWebView
+/// or a system interruption deactivated or changed it).
 pub fn reactivate_audio_session() {
+    ensure_playback_session();
+}
+
+pub fn ensure_playback_session() {
     unsafe {
-        let _ = AVAudioSession::sharedInstance().setActive_error(true);
+        let session = AVAudioSession::sharedInstance();
+        if let Some(category) = AVAudioSessionCategoryPlayback {
+            let _ = session.setCategory_error(category);
+        }
+        let _ = session.setActive_error(true);
     }
 }
 

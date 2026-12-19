@@ -69,7 +69,7 @@
   import { fail, authPrompt, toast } from './lib/toast';
   import { friendlyError, isAuthError } from './lib/errors';
   import { localLikes, isLocalLiked, setLocalLiked, localRecents, recordRecent, localSearchHistory, recordSearch, removeSearch, loadSidePanel, saveSidePanel, type SidePanelId } from './lib/local';
-  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon} from './lib/icons';
+  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon, CastIcon} from './lib/icons';
   import EditPlaylist from './lib/components/EditPlaylist.svelte';
   import { isPinned, togglePinned, withPinnedFirst } from './lib/pinnedPlaylists.svelte';
   import { customCover, setCustomCover, clearCustomCover, fileToCover, pickImage } from './lib/customCovers.svelte';
@@ -79,6 +79,15 @@
     typeof navigator !== 'undefined' &&
     (/Mac/i.test(navigator.platform) || /macOS|Macintosh/i.test(navigator.userAgent));
   const isPhone = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+  const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+  let cast = $state<{ available: boolean; connected: boolean; device: string | null; playing: boolean; position: number; duration: number }>({
+    available: false,
+    connected: false,
+    device: null,
+    playing: false,
+    position: 0,
+    duration: 0,
+  });
   const EQ_LABELS = ['60', '230', '910', '3.6k', '14k'] as const;
   type EqBands = SettingsT['eq_bands'];
   const EQ_PRESETS = $derived<{ id: string; label: string; bands: EqBands }[]>([
@@ -582,6 +591,17 @@
       }
     })();
     import('@tauri-apps/api/app').then((m) => m.getVersion()).then((v) => { appVersion = v; }).catch(() => {});
+    if (isAndroid) {
+      api.castStatus().then((c) => { cast = c; }).catch(() => {});
+      listen<typeof cast>('cast', (e) => {
+        cast = e.payload;
+        if (cast.connected) {
+          player.playing = cast.playing;
+          player.position = cast.position;
+          if (cast.duration > 0) player.duration = cast.duration;
+        }
+      });
+    }
     listen<PlayerState>('player', (e) => {
       const next = e.payload;
       // The backend leaves the queue out of unchanged updates (it can be
@@ -611,6 +631,11 @@
         } else {
           next.error = friendlyError(next.error, "Can't play this track");
         }
+      }
+      if (cast.connected) {
+        next.playing = cast.playing;
+        next.position = cast.position;
+        if (cast.duration > 0) next.duration = cast.duration;
       }
       player = next;
     }).then((u) => unsubs.push(u));
@@ -3217,7 +3242,7 @@
         </div>
       {/if}
     </div>
-    {#if !acctTop}
+    {#if !acctTop || isPhone}
     <div class="side-foot">
       <div class="acct-row">
         {#if auth.signed_in}
@@ -5202,6 +5227,17 @@
               title={tr('Queue')}
               btnSize="lg"
             />
+            {#if isAndroid || cast.available}
+              <IconBtn
+                class="rc-cast"
+                icon={CastIcon}
+                size={20}
+                on={cast.connected}
+                onclick={() => void api.castOpen()}
+                title={cast.connected && cast.device ? `Casting to ${cast.device}` : 'Cast to device'}
+                btnSize="lg"
+              />
+            {/if}
             {#if !isPhone}
               <span class="rc-phone np-remote"><RemoteQuick placement="up" bind:this={remoteQuick} /></span>
               <span class="rc-phone np-jam"><JamQuick placement="up" {settings} onsave={() => api.setSettings(settings)} /></span>
@@ -5352,6 +5388,17 @@
               onclick={cycleRepeatUi}
               title={tr('Repeat')}
             />
+            {#if isAndroid || cast.available}
+              <IconBtn
+                class="rc-cast-mob"
+                icon={CastIcon}
+                size={20}
+                on={cast.connected}
+                onclick={() => void api.castOpen()}
+                title={cast.connected && cast.device ? `Casting to ${cast.device}` : 'Cast to device'}
+                btnSize="lg"
+              />
+            {/if}
           </div>
         </div>
         <div class="right-c">
@@ -5375,6 +5422,17 @@
             title={tr('Queue')}
             btnSize="lg"
           />
+          {#if isAndroid || cast.available}
+            <IconBtn
+              class="rc-cast"
+              icon={CastIcon}
+              size={20}
+              on={cast.connected}
+              onclick={() => void api.castOpen()}
+              title={cast.connected && cast.device ? `Casting to ${cast.device}` : 'Cast to device'}
+              btnSize="lg"
+            />
+          {/if}
           <span class="rc-sleep">
             <SleepTimer
               trackId={player.track?.id ?? null}

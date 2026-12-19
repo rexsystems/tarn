@@ -145,3 +145,9 @@ export { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 export { ImageAdd01Icon } from '@hugeicons/core-free-icons';
 export { ArrowUp01Icon } from '@hugeicons/core-free-icons';
 export { FolderMusicIcon } from '@hugeicons/core-free-icons';
+export const CastIcon = [
+  ['path', { d: 'M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '1.5', key: '0' }],
+  ['path', { d: 'M2 12a8 8 0 0 1 8 8', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '1.5', key: '1' }],
+  ['path', { d: 'M2 16a4 4 0 0 1 4 4', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '1.5', key: '2' }],
+  ['path', { d: 'M2 20h.01', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', key: '3' }],
+] as const;

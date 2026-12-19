@@ -46,6 +46,7 @@
     background: var(--bg-elev);
     border: 1px solid var(--line);
     color: var(--text-2);
+    min-width: 0;
     max-width: 380px;
     transition: border-color 0.15s, background 0.15s;
   }

@@ -10,4 +10,16 @@ object MediaBridge {
   @JvmStatic external fun nativeAction(action: String)
   @JvmStatic external fun nativeLoginCookies(header: String)
   @JvmStatic external fun nativeLoginCancel()
+  @JvmStatic external fun nativeCastPoll(): String
+  @JvmStatic external fun nativeCastState(
+    connected: Boolean,
+    device: String,
+    playing: Boolean,
+    position: Double,
+    duration: Double,
+  )
+  @JvmStatic external fun nativeBrowse(parentId: String): String
+  @JvmStatic external fun nativePlayMediaId(mediaId: String)
+  @JvmStatic external fun nativePlayFromSearch(query: String)
+  @JvmStatic external fun nativeAudioRouteChanged()
 }

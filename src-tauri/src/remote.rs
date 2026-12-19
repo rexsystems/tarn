@@ -36,14 +36,17 @@ pub struct RemoteInfo {
     pub error: Option<String>,
 }
 
+#[cfg(desktop)]
 struct Running {
     url: String,
     qr_svg: String,
     stop: tokio::sync::watch::Sender<bool>,
 }
 
+#[cfg(desktop)]
 static STATE: Mutex<Option<Running>> = Mutex::new(None);
 
+#[cfg(desktop)]
 pub fn info() -> RemoteInfo {
     match &*STATE.lock() {
         Some(r) => RemoteInfo { running: true, url: Some(r.url.clone()), qr_svg: Some(r.qr_svg.clone()), error: None },
@@ -51,12 +54,22 @@ pub fn info() -> RemoteInfo {
     }
 }
 
+#[cfg(not(desktop))]
+pub fn info() -> RemoteInfo {
+    RemoteInfo::default()
+}
+
+#[cfg(desktop)]
 pub fn stop() {
     if let Some(r) = STATE.lock().take() {
         let _ = r.stop.send(true);
     }
 }
 
+#[cfg(not(desktop))]
+pub fn stop() {}
+
+#[cfg(desktop)]
 pub async fn start(app: Arc<crate::App>, handle: Host) -> RemoteInfo {
     stop();
     let listener = match TcpListener::bind(("0.0.0.0", DEFAULT_PORT)).await {
@@ -82,6 +95,11 @@ pub async fn start(app: Arc<crate::App>, handle: Host) -> RemoteInfo {
     let srv = Arc::new(Server { app, handle, token, lyrics: Mutex::new(None), conns: Default::default() });
     tauri::async_runtime::spawn(serve(listener, srv, rx));
     RemoteInfo { running: true, url: Some(url), qr_svg: Some(qr_svg), error: None }
+}
+
+#[cfg(not(desktop))]
+pub async fn start(_app: Arc<crate::App>, _handle: Host) -> RemoteInfo {
+    RemoteInfo { running: false, url: None, qr_svg: None, error: Some("Phone remote runs on desktop".into()) }
 }
 
 fn new_token() -> String {
@@ -119,6 +137,7 @@ pub fn forget_token(dir: &std::path::Path) {
 
 /// The address other devices on the LAN reach us at. Connecting a UDP
 /// socket sends nothing; it only asks the OS which interface it would use.
+#[cfg(desktop)]
 fn lan_ip() -> Option<IpAddr> {
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
     s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, never routed
@@ -126,6 +145,7 @@ fn lan_ip() -> Option<IpAddr> {
     (!ip.is_unspecified() && !ip.is_loopback()).then_some(ip)
 }
 
+#[cfg(desktop)]
 fn qr(text: &str) -> Option<String> {
     use qrcode::render::svg;
     let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
@@ -154,6 +174,7 @@ pub(crate) fn is_local_peer(ip: IpAddr) -> bool {
 }
 
 /// Constant-time token check.
+#[cfg(desktop)]
 fn token_ok(given: &str, want: &str) -> bool {
     let (a, b) = (given.as_bytes(), want.as_bytes());
     if a.len() != b.len() {
@@ -162,6 +183,7 @@ fn token_ok(given: &str, want: &str) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+#[cfg(desktop)]
 struct Server {
     app: Arc<crate::App>,
     handle: Host,
@@ -170,6 +192,7 @@ struct Server {
     conns: std::sync::atomic::AtomicUsize,
 }
 
+#[cfg(desktop)]
 async fn serve(listener: TcpListener, srv: Arc<Server>, mut stop: tokio::sync::watch::Receiver<bool>) {
     use std::sync::atomic::Ordering;
     loop {
@@ -193,6 +216,7 @@ async fn serve(listener: TcpListener, srv: Arc<Server>, mut stop: tokio::sync::w
     crate::diag::log("remote: stopped");
 }
 
+#[cfg(desktop)]
 struct Request {
     method: String,
     path: String,
@@ -200,6 +224,7 @@ struct Request {
     body: Vec<u8>,
 }
 
+#[cfg(desktop)]
 async fn read_request(sock: &mut TcpStream) -> Option<Request> {
     let mut buf = Vec::with_capacity(1024);
     let mut tmp = [0u8; 1024];
@@ -247,6 +272,7 @@ async fn read_request(sock: &mut TcpStream) -> Option<Request> {
     Some(Request { method, path, token, body })
 }
 
+#[cfg(desktop)]
 async fn respond(sock: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
@@ -260,12 +286,14 @@ async fn respond(sock: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
     let _ = sock.flush().await;
 }
 
+#[cfg(desktop)]
 async fn json<T: Serialize>(sock: &mut TcpStream, v: &T) {
     let b = serde_json::to_vec(v).unwrap_or_default();
     respond(sock, "200 OK", "application/json", &b).await;
 }
 
 #[derive(Serialize)]
+#[cfg(desktop)]
 struct RemoteState<'a> {
     track: Option<&'a Track>,
     playing: bool,
@@ -283,6 +311,7 @@ struct RemoteState<'a> {
 }
 
 #[derive(Deserialize)]
+#[cfg(desktop)]
 struct Cmd {
     cmd: String,
     #[serde(default)]
@@ -335,6 +364,7 @@ fn url_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+#[cfg(desktop)]
 async fn handle_conn(srv: &Server, mut sock: TcpStream) {
     let Some(req) = read_request(&mut sock).await else { return };
     let raw_path = req.path.as_str();
@@ -435,6 +465,7 @@ async fn handle_conn(srv: &Server, mut sock: TcpStream) {
     }
 }
 
+#[cfg(desktop)]
 async fn run_cmd(srv: &Server, c: Cmd) {
     use souvlaki::MediaControlEvent as E;
     let app = &srv.app;
