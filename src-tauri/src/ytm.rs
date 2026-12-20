@@ -2137,6 +2137,16 @@ impl Ytm {
     }
 
     async fn resolve_stream_excluding(&self, video_id: &str, skip: &[&str]) -> Result<Stream> {
+        match self.resolve_race(video_id, skip).await {
+            Err(e) if !gone_err(&e.to_string()) && unblock_sources() => {
+                crate::diag::log(format!("resolve {video_id}: {e}; trying every source again"));
+                self.resolve_race(video_id, skip).await
+            }
+            r => r,
+        }
+    }
+
+    async fn resolve_race(&self, video_id: &str, skip: &[&str]) -> Result<Stream> {
         local_files::youtube_only(video_id)?;
         let id = video_id.to_string();
         let skip_s: Vec<String> = skip.iter().map(|s| (*s).to_string()).collect();
@@ -2151,6 +2161,8 @@ impl Ytm {
         // win every race and loop until "Can't play this track".
         let skip_it = (skip_has("visionos") && skip_has("android")) || innertube_blocked();
         let skip_yd = skip_has("yt-dlp");
+        // rustypipe's URLs keep getting 403 too: don't wait on them.
+        let skip_rp = !skip_yd && rustypipe_blocked();
         let players = &self.players;
         let id1 = id.clone();
         let innertube_fut = async {
@@ -2164,6 +2176,9 @@ impl Ytm {
         let id2 = id.clone();
         let skip_ref_owned = skip_s.clone();
         let rustypipe_fut = async move {
+            if skip_rp {
+                return Err(anyhow!("rustypipe skipped"));
+            }
             // Let VISIONOS (no PO token, real AAC) try first. rustypipe iOS
             // often returns a URL sooner that then 403s or is slower to first
             // sound, and winning the race with it puts us back on yt-dlp.
@@ -2187,13 +2202,15 @@ impl Ytm {
             // delays the sidecar that actually can (cookies + JS runtime).
             let age_kick = std::sync::Arc::new(tokio::sync::Notify::new());
             let age_kick_yd = age_kick.clone();
+            // Nobody else is in the race: start yt-dlp now, not in 1.5 s.
+            let head_start = if skip_it && skip_rp { 0 } else { 1500 };
             let ytdlp_fut = async move {
                 if !ytdlp_enabled {
                     return Err(anyhow!("yt-dlp skipped"));
                 }
                 tokio::select! {
                     _ = age_kick_yd.notified() => {}
-                    _ = tokio::time::sleep(Duration::from_millis(1500)) => {}
+                    _ = tokio::time::sleep(Duration::from_millis(head_start)) => {}
                 }
                 ytdlp_stream(&vid, cookies.as_deref(), &q).await
             };
@@ -3177,10 +3194,15 @@ async fn download_into(
                 if stream.source == "innertube" && same_client_hits >= 2 {
                     block_innertube();
                 }
+                if stream.source == "rustypipe" && same_client_hits >= 2 {
+                    block_rustypipe();
+                }
                 // URLs from every client keep getting 403 when we fetch them
                 // ourselves: let yt-dlp download the file (it sends exactly
                 // what YouTube expects for its URLs), then carry on from it.
-                if !tried_ytdlp_file && stale_tries >= 4 {
+                // yt-dlp's own URL refused is the last URL there is: get the
+                // file now instead of resolving yt-dlp again (~6 s each).
+                if !tried_ytdlp_file && (stale_tries >= 4 || stream.source == "yt-dlp") {
                     tried_ytdlp_file = true;
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     match ytdlp_download(video_id, cookies_file, quality).await {
@@ -3339,7 +3361,7 @@ async fn reresolve_from(
     // After a couple of fresh same-client URLs also 403 at this offset,
     // skip straight to yt-dlp - looping ios for a minute just stalls
     // the buffer.
-    if !skip_same {
+    if !skip_same && !(current.source == "rustypipe" && rustypipe_blocked()) {
     if let Some(ctype) = client_type_of(current.client) {
         match rustypipe_one(rp, video_id, ctype).await {
             Ok(s) if itag_ok(want, s.itag()) => {
@@ -3834,6 +3856,41 @@ fn block_innertube() {
         crate::diag::log("innertube: its URLs keep getting 403 on download - using yt-dlp / rustypipe for 20 min");
     }
     *g = Some(Instant::now());
+}
+
+fn rustypipe_cooldown() -> &'static std::sync::Mutex<Option<Instant>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<Option<Instant>>> = std::sync::OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// rustypipe's URLs are being refused on download right now, so a new song
+/// goes straight to yt-dlp instead of first sitting through their 403s.
+/// Only where yt-dlp exists: on Android / iOS rustypipe is the fallback.
+fn rustypipe_blocked() -> bool {
+    cfg!(not(any(target_os = "android", target_os = "ios")))
+        && rustypipe_cooldown()
+            .lock()
+            .unwrap()
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(20 * 60))
+}
+
+fn block_rustypipe() {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return;
+    }
+    let mut g = rustypipe_cooldown().lock().unwrap();
+    if !g.is_some_and(|t| t.elapsed() < Duration::from_secs(20 * 60)) {
+        crate::diag::log("rustypipe: its URLs keep getting 403 on download - going straight to yt-dlp for 20 min");
+    }
+    *g = Some(Instant::now());
+}
+
+/// Every source was skipped or failed: try them all again rather than
+/// keep a song from playing for 20 minutes.
+fn unblock_sources() -> bool {
+    let a = innertube_cooldown().lock().unwrap().take().is_some();
+    let b = rustypipe_cooldown().lock().unwrap().take().is_some();
+    a || b
 }
 
 fn unavailable() -> &'static std::sync::Mutex<std::collections::HashMap<String, Instant>> {
