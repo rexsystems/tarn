@@ -1263,3 +1263,68 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Songs whose audio, as last opened, is lossless (FLAC or WAV): the player
+/// shows a "Lossless" tag for them.
+fn lossless_ids() -> &'static Mutex<std::collections::HashSet<String>> {
+    static S: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// Remember whether song `id` is lossless from the first bytes of its audio.
+pub fn note_audio_head(id: &str, head: &[u8]) {
+    let lossless = head.starts_with(b"fLaC") || (head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE"));
+    set_lossless(id, lossless);
+}
+
+pub fn set_lossless(id: &str, on: bool) {
+    let mut g = lossless_ids().lock().unwrap();
+    if on {
+        if g.len() > 4096 {
+            g.clear();
+        }
+        g.insert(id.to_string());
+    } else {
+        g.remove(id);
+    }
+}
+
+/// The song plays from a lossless file (see [`note_audio_head`]).
+pub fn is_lossless(id: &str) -> bool {
+    !id.is_empty() && lossless_ids().lock().unwrap().contains(id)
+}
+
+fn origins() -> &'static Mutex<std::collections::HashMap<String, &'static str>> {
+    static S: std::sync::OnceLock<Mutex<std::collections::HashMap<String, &'static str>>> = std::sync::OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// Where song `id`'s audio came from: "spotify", "youtube" or "local". A
+/// Spotify song plays from YouTube when Spotify won't give its audio.
+pub fn set_origin(id: &str, origin: &'static str) {
+    let mut g = origins().lock().unwrap();
+    if g.len() > 4096 {
+        g.clear();
+    }
+    g.insert(id.to_string(), origin);
+}
+
+/// Where song `id`'s audio came from, once it has started loading.
+pub fn origin(id: &str) -> Option<&'static str> {
+    origins().lock().unwrap().get(id).copied()
+}
+
+#[cfg(test)]
+mod lossless_tests {
+    use super::*;
+
+    #[test]
+    fn flac_and_wav_are_lossless() {
+        note_audio_head("a", b"fLaC\0\0\0\x22");
+        note_audio_head("b", b"RIFF\0\0\0\0WAVEfmt ");
+        note_audio_head("c", b"OggS\0\x02");
+        assert!(is_lossless("a") && is_lossless("b") && !is_lossless("c"));
+        note_audio_head("a", b"OggS");
+        assert!(!is_lossless("a"));
+    }
+}

@@ -496,8 +496,19 @@ impl Tarn {
         }
     }
 
-    /// `api.openLogin()`: the backend opens the YouTube Music sign-in window.
+    /// `api.openLogin()`: the backend opens the sign-in for the music
+    /// source: the YouTube Music window, or Spotify's page in the browser.
     pub fn open_login(&mut self, cx: &mut Context<Self>) {
+        if self.settings.music_source == "spotify" {
+            self.toast(tr("Finish signing in to Spotify in your browser"), crate::app::ToastKind::Info, 6000, cx);
+            // Spotify's errors say what to fix: show them as they are.
+            self.call::<serde_json::Value>("open_login", json!({}), cx, |this, r, cx| {
+                if let Err(e) = r {
+                    this.toast(e, crate::app::ToastKind::Error, 12000, cx);
+                }
+            });
+            return;
+        }
         self.send_or_fail("open_login", json!({}), "Couldn't open sign-in", cx);
     }
 

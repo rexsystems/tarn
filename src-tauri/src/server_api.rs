@@ -182,9 +182,11 @@ pub async fn dispatch(app: AppS, host: Host, cmd: &str, args: Value) -> Result<V
             id: String,
                 #[serde(rename = "isVideo")]
             is_video: bool,
+                #[serde(rename = "meta")]
+            meta: Option<bgvideo::SongMeta>,
             }
             let a: A = parse(args)?;
-            match super::bg_video(app.clone(), a.id, a.is_video).await {
+            match super::bg_video(app.clone(), a.id, a.is_video, a.meta).await {
                 Ok(v) => Ok(json(v)),
                 Err(e) => Err(e.to_string()),
             }

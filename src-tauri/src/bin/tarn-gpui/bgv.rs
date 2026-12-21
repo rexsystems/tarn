@@ -310,7 +310,8 @@ impl TarnApp {
     /// video (flaky answer, slow first download): try once more.
     fn bgv_fetch(&mut self, id: String, is_video: bool, left: u32, cx: &mut Context<Self>) {
         let want = id.clone();
-        self.call::<Option<BgVideoInfo>>("bg_video", json!({ "id": id, "isVideo": is_video }), cx, move |this, r, cx| {
+        let meta = self.player.track.as_ref().filter(|t| t.id == id).map(|t| json!({ "title": t.title, "artists": t.artists, "duration": t.duration }));
+        self.call::<Option<BgVideoInfo>>("bg_video", json!({ "id": id, "isVideo": is_video, "meta": meta }), cx, move |this, r, cx| {
             if this.np.bgv.req_for != want {
                 return;
             }

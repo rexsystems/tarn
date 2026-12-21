@@ -97,6 +97,10 @@ impl Tarn {
             .when_some(self.search.clone(), |d, s| d.child(div().w_full().flex().justify_center().occlude().child(s)));
 
         let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(if mac { 10. } else { 2. })).when(snap, |d| d.pt(px(1.)));
+        // Music source switch, left of the search field's space on the right.
+        if tarn_lib::spotify::available() && vw - center_w > 2. * 250. {
+            actions = actions.child(self.render_source_switch(&t, cx));
+        }
         if store::acct_top() {
             let on = self.acct_menu.is_some();
             let av: AnyElement = match self.auth.account.as_ref().and_then(|a| a.photo.clone()).filter(|_| self.auth.signed_in) {
@@ -197,6 +201,58 @@ impl Tarn {
             .child(actions)
             .when(!mac, |d| d.child(btns))
             .into_any_element()
+    }
+
+    /// YouTube Music / Spotify switch in the title bar. Picking Spotify
+    /// without a Spotify login opens its sign-in.
+    fn render_source_switch(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let spotify = self.settings.music_source == "spotify";
+        let seg = |id: &'static str, label: &'static str, on: bool, t: &Theme| {
+            let hov = t.bg_hover;
+            div()
+                .id(id)
+                .h(px(22.))
+                .px(px(10.))
+                .rounded(px(11.))
+                .flex()
+                .items_center()
+                .text_size(px(12.))
+                .font_weight(fw(if on { 600. } else { 500. }))
+                .when(on, |d| d.bg(t.accent).text_color(t.accent_fg))
+                .when(!on, |d| d.text_color(t.text_2).cursor_pointer().hover(move |s| s.bg(hov)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(label)
+        };
+        div()
+            .id("tb-source")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.))
+            .p(px(2.))
+            .mr(px(4.))
+            .rounded(px(13.))
+            .bg(t.bg_active)
+            .occlude()
+            .child(seg("tb-src-yt", "YouTube Music", !spotify, t).on_click(cx.listener(|this, _, _, cx| this.set_source("youtube", cx))))
+            .child(seg("tb-src-sp", "Spotify", spotify, t).on_click(cx.listener(|this, _, _, cx| this.set_source("spotify", cx))))
+            .into_any_element()
+    }
+
+    pub fn set_source(&mut self, source: &str, cx: &mut Context<Self>) {
+        if self.settings.music_source == source {
+            return;
+        }
+        let spotify = source == "spotify";
+        self.settings.music_source = source.to_string();
+        // Sign-in follows the saved source, so it waits for the save.
+        let s = self.settings.clone();
+        self.call::<serde_json::Value>("set_settings", serde_json::json!({ "settings": s }), cx, move |this, _, cx| {
+            if spotify && !tarn_lib::spotify::signed_in() {
+                this.open_login(cx);
+            }
+        });
+        cx.notify();
     }
 
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {

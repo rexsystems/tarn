@@ -56,6 +56,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Your liked songs, playlists, albums and artists once you sign in. Create, edit and reorder playlists, change who can see them and remove duplicates
 - Smart playlists that fill themselves from your likes, downloads and history, with rules for tempo, length, artist and play count
 - Import a playlist from a public Spotify link or a pasted list of songs, and export one as CSV
+- Spotify as the music source (desktop): pick it in Settings and sign in with a Spotify Premium account. Search, Home, your library and playlists then come from Spotify, and songs play Spotify's own audio through Tarn's player, crossfades and equalizer included. This uses [librespot](https://github.com/librespot-org/librespot), an unofficial client that Spotify's terms don't allow, so use it at your own risk
 - Local files: add folders from your computer and play MP3, M4A, FLAC, OGG and WAV next to everything else, crossfades included. The files are not changed or uploaded
 - Podcasts: search for shows and episodes, and pick up an episode where you stopped. Episodes stay out of autoplay, crossfades, stats and scrobbling
 - Offline downloads, and export to tagged MP3 files in your Music folder

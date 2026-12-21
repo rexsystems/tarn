@@ -22,6 +22,7 @@ fn ids_default() -> Vec<(&'static str, &'static str)> {
 
 #[tokio::main]
 async fn main() {
+    tarn_lib::init_tls();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let stress = args.iter().any(|a| a == "--stress");
     let full_only = args.iter().any(|a| a == "--full-only");

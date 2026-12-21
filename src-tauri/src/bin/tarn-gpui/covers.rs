@@ -211,8 +211,17 @@ impl Covers {
                 if bytes.len() < 64 || is_placeholder(&url, &bytes) {
                     continue;
                 }
-                let tmp = file.with_extension("part");
+                // Two covers of the same picture (the top result and its row
+                // in the songs list) download it at the same time: each
+                // writes its own part file, and whichever lands is used.
+                static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let tmp = file.with_extension(format!("part{n}"));
                 if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &file).is_ok() {
+                    return Some(file);
+                }
+                let _ = std::fs::remove_file(&tmp);
+                if file.is_file() {
                     return Some(file);
                 }
             }

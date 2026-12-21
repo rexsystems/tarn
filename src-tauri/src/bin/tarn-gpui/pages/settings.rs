@@ -309,6 +309,9 @@ pub struct ScrUi {
 
 pub struct SetUi {
     pub q: Entity<TextInput>,
+    /// The Spotify Soloist key; filled from Settings once.
+    pub soloist: Entity<TextInput>,
+    pub soloist_filled: bool,
     pub query: String,
     pub sec: &'static str,
     pub dd: Option<Dd>,
@@ -410,6 +413,21 @@ impl SetUi {
             })
             .detach();
         }
+        let soloist = field(tr("Soloist key"), 13., cx);
+        soloist.update(cx, |i, _| {
+            i.line_height = 22.;
+            i.masked = true;
+        });
+        cx.subscribe(&soloist, |this: &mut Tarn, _, ev: &InputEvent, cx| match ev {
+            InputEvent::Submit | InputEvent::Blur => {
+                let v = this.set.soloist.read(cx).value().trim().to_string();
+                if v != this.settings.soloist_key {
+                    this.set_s(cx, |s| s.soloist_key = v);
+                }
+            }
+            _ => cx.notify(),
+        })
+        .detach();
         let jam_code = field("Code (e.g. 482 913) or invite link", 13., cx);
         cx.subscribe(&jam_code, |this: &mut Tarn, _, ev: &InputEvent, cx| match ev {
             InputEvent::Submit => {
@@ -439,6 +457,8 @@ impl SetUi {
         .detach();
         Self {
             q,
+            soloist,
+            soloist_filled: false,
             query: String::new(),
             sec: "general",
             dd: None,
@@ -1660,9 +1680,80 @@ impl Tarn {
         It { text, el: self.row(tiny, lb(t, ico, label, meta), d), row: true }
     }
 
+    /// Music source (YouTube Music or Spotify) and, for Spotify, its account.
+    fn source_rows(&mut self, tiny: bool, t: &Theme, cx: &mut Context<Self>) -> Vec<It> {
+        let mut v = vec![];
+        if !tarn_lib::spotify::available() {
+            return v;
+        }
+        let spotify = self.settings.music_source == "spotify";
+        v.push(self.dd_row(
+            tiny,
+            "music_source",
+            Some("MusicNote01Icon"),
+            tr("Music source"),
+            Some(tr("Where search, Home and your library come from, and which account you sign in with")),
+            if spotify { "spotify" } else { "youtube" },
+            vec![("youtube".into(), "YouTube Music".into()), ("spotify".into(), "Spotify".into())],
+            Rc::new(|this, v, cx| this.set_s(cx, |s| s.music_source = v)),
+            t,
+            cx,
+        ));
+        if !spotify {
+            return v;
+        }
+        if self.auth.signed_in && self.auth.store.as_deref() == Some("spotify") {
+            let name = self.auth.account.as_ref().map(|a| a.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Spotify".into());
+            let label = trf("Signed in to Spotify as {name}", &[("name", &name)]);
+            let b = self.btn("sp-signout", tr("Sign out"), false, t).on_click(cx.listener(|this, _, _, cx| this.sign_out_now(cx)));
+            v.push(It { text: format!("{label} {}", tr("Sign out")), el: self.row(tiny, lb(t, Some("UserCircle02Icon"), label, None::<String>), b), row: true });
+        } else {
+            let label = tr("Spotify account");
+            let meta = tr("Search, Home and your library come from Spotify. Songs play Spotify's audio when Spotify allows it (Premium; or turn on Soloist below), else the same song from YouTube Music.");
+            let b = ui::text_btn("sp-signin", tr("Sign in with Spotify"), BtnStyle::Primary, false, t).on_click(cx.listener(|this, _, _, cx| this.open_login(cx)));
+            v.push(It { text: format!("{label} {meta} {}", tr("Sign in with Spotify")), el: self.row(tiny, lb(t, Some("Login03Icon"), label, Some(meta)), b), row: true });
+        }
+        v.push(self.soloist_row(t, cx));
+        v
+    }
+
+    /// Spotify's own Soloist player: the way to Spotify's audio for accounts
+    /// Spotify refuses it to Tarn's built-in player.
+    fn soloist_row(&mut self, t: &Theme, cx: &mut Context<Self>) -> It {
+        use tarn_lib::spotify::soloist::{self, Status};
+        if !self.set.soloist_filled {
+            self.set.soloist_filled = true;
+            let k = self.settings.soloist_key.clone();
+            self.set.soloist.update(cx, |i, cx| i.set_value(&k, cx));
+        }
+        let label = tr("Spotify audio (Soloist)");
+        let state = match soloist::status() {
+            Status::Off => tr("Off: songs Spotify won't give Tarn play from YouTube Music."),
+            Status::Unsupported => tr("Spotify doesn't make Soloist for this computer (Intel Macs, for one)."),
+            Status::Downloading => tr("Downloading Soloist from Spotify…"),
+            Status::Starting => tr("Starting Soloist…"),
+            Status::NeedsPairing => tr("One step left: in the Spotify app on your phone or computer, open the list of devices and pick “Tarn”."),
+            Status::Ready => tr("On: Spotify songs play through Spotify's own player."),
+            Status::Failed(e) => trf("Soloist isn't working: {error}", &[("error", &e)]),
+        };
+        let steps = [
+            tr("Soloist is Spotify's official player for other apps. It plays Spotify's own audio (Premium needed); Tarn's crossfade and equalizer don't apply to it."),
+            tr("1. Open developer.spotify.com/dashboard/soloist and create a key."),
+            tr("2. Paste it below and press Enter. Tarn downloads Soloist from Spotify and keeps it up to date."),
+            tr("3. In the Spotify app, pick “Tarn” in the devices list once."),
+        ];
+        let mut col = div().flex().flex_col().gap(px(6.)).min_h(px(56.)).py(px(14.)).child(lb(t, Some("SpotifyIcon"), label.clone(), Some(state.clone())));
+        for s in &steps {
+            col = col.child(div().text_size(px(13.)).line_height(px(18.)).text_color(t.text_2).child(s.clone()));
+        }
+        let e = self.set.soloist.clone();
+        col = col.child(div().max_w(px(420.)).child(self.scr_input("soloist-key", &e, false, t, cx)));
+        It { text: format!("{label} {state} {} soloist", steps.join(" ")), el: col, row: true }
+    }
+
     fn sec_general(&mut self, _narrow: bool, tiny: bool, cw: f32, t: &Theme, cx: &mut Context<Self>) -> Vec<It> {
         let s = self.settings.clone();
-        let mut v = vec![];
+        let mut v = self.source_rows(tiny, t, cx);
         let ui_opts = vec![("system".to_string(), tr("System default")), ("en".into(), "English".into()), ("ro".into(), "Română".into())];
         v.push(self.dd_row(
             tiny,
@@ -1710,14 +1801,18 @@ impl Tarn {
             t,
             cx,
         ));
+        let mut q_opts = vec![("high".to_string(), tr("High")), ("medium".into(), tr("Medium")), ("low".into(), tr("Low"))];
+        if tarn_lib::spotify::available() {
+            q_opts.insert(0, ("lossless".into(), tr("Lossless (Spotify)")));
+        }
         v.push(self.dd_row(
             tiny,
             "quality",
             Some("MusicNote01Icon"),
             tr("Audio quality"),
-            None,
+            (s.quality == "lossless").then(|| tr("Spotify songs play in lossless FLAC when your plan has it, else at the best quality. YouTube Music plays at High")),
             &s.quality,
-            vec![("high".into(), tr("High")), ("medium".into(), tr("Medium")), ("low".into(), tr("Low"))],
+            q_opts,
             Rc::new(|this, v, cx| this.set_s(cx, |s| s.quality = v)),
             t,
             cx,

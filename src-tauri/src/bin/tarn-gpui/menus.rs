@@ -330,7 +330,7 @@ impl Tarn {
             "settings" => self.go(crate::app::View::Settings, cx),
             "library" => self.go(crate::app::View::Library, cx),
             "liked" => self.go(crate::app::View::Playlist { playlist_id: "LM".into() }, cx),
-            "signin" => self.send("open_login", serde_json::json!({}), cx),
+            "signin" => self.open_login(cx),
             "signout" => self.sign_out_now(cx),
             _ => {}
         }
@@ -398,6 +398,8 @@ impl Tarn {
                 .child(crate::ui::txt(13., 20., 500., t.text).child(crate::i18n::tr(label)))
                 .on_click(cx.listener(move |this, _, _, cx| this.acct_pick(id, cx)))
         };
+        let spotify = self.settings.music_source == "spotify";
+        let signin_label = if spotify { "Sign in with Spotify" } else { "Sign in with Google" };
         let mut m = div().flex().flex_col().child(head);
         if !signed {
             let (bg, fg) = (t.text, t.bg);
@@ -419,13 +421,13 @@ impl Tarn {
                     .cursor_pointer()
                     .hover(move |s| s.bg(hov))
                     .child(crate::ui::icon("Login03Icon", 19.))
-                    .child(crate::ui::txt(13., 20., 600., fg).child(crate::i18n::tr("Sign in with Google")))
+                    .child(crate::ui::txt(13., 20., 600., fg).child(crate::i18n::tr(signin_label)))
                     .on_click(cx.listener(|this, _, _, cx| this.acct_pick("signin", cx))),
             );
         }
         m = m.child(sep()).child(item("stats", "ChartColumnIcon", "Your stats", cx)).child(item("history", "HistoryIcon", "History", cx));
         if signed {
-            m = m.child(item("liked", "FavouriteIcon", "Liked Music", cx)).child(item("library", "LibraryIcon", "Library", cx));
+            m = m.child(item("liked", "FavouriteIcon", if spotify { "Liked Songs" } else { "Liked Music" }, cx)).child(item("library", "LibraryIcon", "Library", cx));
         }
         m = m.child(item("downloads", "Download04Icon", "Downloads", cx)).child(sep()).child(item("settings", "Settings02Icon", "Settings", cx));
         if signed {

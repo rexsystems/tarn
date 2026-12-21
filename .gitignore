@@ -62,3 +62,6 @@ skills-lock.json
 server/target/
 dist-web/
 web-server/bin/
+dist-bundle/
+target-bundle/
+target-bundle-cache/

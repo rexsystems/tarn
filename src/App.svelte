@@ -4984,6 +4984,7 @@
           <BgVideo
             trackId={player.track?.id ?? null}
             isVideo={!!player.track?.is_video}
+            meta={player.track ? { title: player.track.title, artists: player.track.artists ?? [], duration: player.track.duration ?? null } : null}
             position={player.position}
             playing={player.playing}
             rate={settings.speed ?? 1}

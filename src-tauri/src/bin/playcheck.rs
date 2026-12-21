@@ -26,6 +26,7 @@ const BLOCKED_ENOUGH: u32 = 4;
 
 #[tokio::main]
 async fn main() {
+    tarn_lib::init_tls();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let [flag, query] = args.as_slice() {
         if flag == "--song" {
