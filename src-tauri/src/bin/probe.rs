@@ -7,6 +7,7 @@ use tarn_lib::{player, ytm};
 
 #[tokio::main]
 async fn main() {
+    tarn_lib::init_tls();
     let q = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "daft punk".to_string());

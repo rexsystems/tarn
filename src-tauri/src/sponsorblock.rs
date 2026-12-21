@@ -64,7 +64,8 @@ impl SponsorBlock {
     /// What to do at `pos` (seconds) of video `id`, or None. Starts a lookup
     /// in the background the first time a video is seen.
     pub fn check(self: &Arc<Self>, http: &reqwest::Client, id: &str, pos: f64, duration: f64) -> Option<Action> {
-        if crate::local_files::is_local(id) {
+        // Only YouTube uploads have segments.
+        if crate::local_files::is_local(id) || crate::spotify::is_spotify(id) {
             return None;
         }
         let segs = self.cache.lock().get(id).cloned();

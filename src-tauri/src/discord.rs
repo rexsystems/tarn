@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use discord_rich_presence::{
-    DiscordIpc, DiscordIpcClient,
     activity::{Activity, ActivityType, Assets, Button, StatusDisplayType, Timestamps},
 };
 
@@ -32,7 +31,7 @@ pub fn start(app: Arc<crate::App>) {
 }
 
 fn run(app: Arc<crate::App>) -> Result<(), String> {
-    let mut client: Option<DiscordIpcClient> = None;
+    let mut client: Option<Conn> = None;
     let mut last_sig: Option<String> = None;
     let mut enabled_last = true;
     let mut clear_needed = false;
@@ -45,7 +44,9 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
         if !enabled {
             if enabled_last {
                 if let Some(c) = client.as_mut() {
-                    let _ = c.clear_activity();
+                    if c.clear().is_err() {
+                        client = None;
+                    }
                 }
                 last_sig = None;
                 clear_needed = false;
@@ -87,7 +88,7 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
         let Some(track) = snap.track.as_ref() else {
             if clear_needed {
                 if let Some(c) = client.as_mut() {
-                    if c.clear_activity().is_err() {
+                    if c.clear().is_err() {
                         client = None;
                     }
                 }
@@ -131,8 +132,9 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
         }
 
         // Nothing to link to for the user's own files.
-        let ytm_url = (!crate::local_files::is_local(&track.id))
-            .then(|| format!("https://music.youtube.com/watch?v={}", track.id));
+        let ytm_url = crate::spotify::web_url(&track.id).or_else(|| {
+            (!crate::local_files::is_local(&track.id)).then(|| format!("https://music.youtube.com/watch?v={}", track.id))
+        });
         let album = track.album.as_deref().unwrap_or("");
         let large_text = if !album.is_empty() {
             album
@@ -160,7 +162,8 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
             .buttons({
                 let mut b = Vec::new();
                 if let Some(u) = ytm_url.as_deref() {
-                    b.push(Button::new("Play on YouTube Music", u));
+                    let label = if crate::spotify::is_spotify(&track.id) { "Play on Spotify" } else { "Play on YouTube Music" };
+                    b.push(Button::new(label, u));
                 }
                 if let Some(l) = jam_link.as_deref() {
                     b.push(Button::new("Listen along", l));
@@ -175,8 +178,16 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
         }
 
         let c = client.as_mut().unwrap();
-        match c.set_activity(activity) {
-            Ok(()) => {
+        match c.set(activity) {
+            Ok(None) => {
+                last_sig = Some(sig);
+                last_start = Some(start_est);
+                clear_needed = true;
+            }
+            Ok(Some(reason)) => {
+                // Discord refused this payload (it says why). Log it once per
+                // track and don't resend until something changes.
+                crate::diag::log(format!("discord presence: rejected: {reason}"));
                 last_sig = Some(sig);
                 last_start = Some(start_est);
                 clear_needed = true;
@@ -184,7 +195,7 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
             Err(e) => {
                 eprintln!("discord presence: set_activity: {e}; reconnecting");
                 crate::diag::log(format!("discord presence: set_activity: {e}; reconnecting"));
-                let _ = c.close();
+                c.close();
                 client = None;
                 last_sig = None;
                 std::thread::sleep(Duration::from_secs(2));
@@ -196,16 +207,179 @@ fn run(app: Arc<crate::App>) -> Result<(), String> {
     }
 }
 
-fn connect() -> Result<DiscordIpcClient, String> {
+fn connect() -> Result<Conn, String> {
     let id = client_id();
     if id == "REPLACE_ME_DISCORD_APP_ID" || id.is_empty() {
         return Err("set TARN_DISCORD_CLIENT_ID or CLIENT_ID in discord.rs".into());
     }
-    let mut client = DiscordIpcClient::new(id.as_str());
-    client
-        .connect()
-        .map_err(|e| format!("connect: {e}"))?;
-    Ok(client)
+    Conn::open(&id)
+}
+
+/// Our own IPC client on macOS/Linux. The crate's never reads Discord's
+/// replies, and they pile up in the socket: on macOS a local socket holds
+/// only 8 KB, so after a few songs Discord can't write to us and stops taking
+/// updates. Here every reply is read, with a time limit so a Discord that
+/// stops answering can never freeze this thread.
+#[cfg(unix)]
+struct Conn {
+    sock: std::os::unix::net::UnixStream,
+    buf: Vec<u8>,
+}
+
+#[cfg(unix)]
+impl Conn {
+    const REPLY_WAIT: Duration = Duration::from_secs(4);
+
+    fn open(client_id: &str) -> Result<Self, String> {
+        use std::os::unix::net::UnixStream;
+        let mut bases: Vec<std::path::PathBuf> = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
+            .iter()
+            .filter_map(|k| std::env::var_os(k).map(Into::into))
+            .collect();
+        bases.push("/tmp".into());
+        const SUB: [&str; 7] = [
+            "",
+            "app/com.discordapp.Discord/",
+            "app/dev.vencord.Vesktop/",
+            ".flatpak/com.discordapp.Discord/xdg-run/",
+            ".flatpak/dev.vencord.Vesktop/xdg-run/",
+            "snap.discord-canary/",
+            "snap.discord/",
+        ];
+        let mut found = false;
+        for base in &bases {
+            for sub in SUB {
+                for i in 0..10 {
+                    let path = base.join(sub).join(format!("discord-ipc-{i}"));
+                    if !path.exists() {
+                        continue;
+                    }
+                    found = true;
+                    // A stale socket from a crashed Discord refuses; try the next.
+                    let Ok(sock) = UnixStream::connect(&path) else { continue };
+                    let _ = sock.set_read_timeout(Some(Self::REPLY_WAIT));
+                    let _ = sock.set_write_timeout(Some(Self::REPLY_WAIT));
+                    let mut c = Self { sock, buf: Vec::new() };
+                    c.send(0, &serde_json::json!({ "v": 1, "client_id": client_id }))?;
+                    match c.recv()? {
+                        Some((2, v)) => return Err(format!("handshake refused: {v}")),
+                        Some(_) => return Ok(c),
+                        None => return Err("handshake: no answer from Discord".into()),
+                    }
+                }
+            }
+        }
+        Err(if found { "connect: Discord refused the connection" } else { "connect: Discord is not running" }.into())
+    }
+
+    fn send(&mut self, op: u32, v: &serde_json::Value) -> Result<(), String> {
+        use std::io::Write;
+        let body = v.to_string();
+        let mut frame = Vec::with_capacity(8 + body.len());
+        frame.extend_from_slice(&op.to_le_bytes());
+        frame.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        frame.extend_from_slice(body.as_bytes());
+        self.sock.write_all(&frame).map_err(|e| format!("write: {e}"))
+    }
+
+    /// Next frame, or `None` if Discord said nothing in time. Partial frames
+    /// stay in `buf`, so a timeout never loses our place in the stream.
+    fn recv(&mut self) -> Result<Option<(u32, serde_json::Value)>, String> {
+        use std::io::{ErrorKind, Read};
+        loop {
+            if self.buf.len() >= 8 {
+                let op = u32::from_le_bytes(self.buf[0..4].try_into().unwrap());
+                let len = u32::from_le_bytes(self.buf[4..8].try_into().unwrap()) as usize;
+                if self.buf.len() >= 8 + len {
+                    let v = serde_json::from_slice(&self.buf[8..8 + len]).unwrap_or(serde_json::Value::Null);
+                    self.buf.drain(..8 + len);
+                    return Ok(Some((op, v)));
+                }
+            }
+            let mut chunk = [0u8; 4096];
+            match self.sock.read(&mut chunk) {
+                Ok(0) => return Err("Discord closed the connection".into()),
+                Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return Ok(None),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(format!("read: {e}")),
+            }
+        }
+    }
+
+    /// Send SET_ACTIVITY and read replies until ours arrives. `Ok(Some(msg))`
+    /// is Discord refusing the payload; a late reply (Discord rate-limits
+    /// bursts) is skipped next time by its nonce.
+    fn command(&mut self, activity: serde_json::Value) -> Result<Option<String>, String> {
+        let nonce = format!("{:x}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        let msg = serde_json::json!({
+            "cmd": "SET_ACTIVITY",
+            "args": { "pid": std::process::id(), "activity": activity },
+            "nonce": nonce,
+        });
+        self.send(1, &msg)?;
+        loop {
+            let Some((op, v)) = self.recv()? else {
+                crate::diag::debug("discord presence: no reply in time");
+                return Ok(None);
+            };
+            match op {
+                2 => return Err(format!("closed by Discord: {v}")),
+                3 => {
+                    self.send(4, &v)?;
+                    continue;
+                }
+                _ => {}
+            }
+            if v["nonce"] != nonce.as_str() {
+                continue;
+            }
+            if v["evt"] == "ERROR" {
+                return Ok(Some(v["data"]["message"].as_str().unwrap_or("unknown error").to_string()));
+            }
+            return Ok(None);
+        }
+    }
+
+    fn set(&mut self, a: Activity) -> Result<Option<String>, String> {
+        let v = serde_json::to_value(&a).map_err(|e| e.to_string())?;
+        self.command(v)
+    }
+
+    fn clear(&mut self) -> Result<Option<String>, String> {
+        self.command(serde_json::Value::Null)
+    }
+
+    fn close(&mut self) {
+        let _ = self.send(2, &serde_json::json!({}));
+        let _ = self.sock.shutdown(std::net::Shutdown::Both);
+    }
+}
+
+/// Windows: the crate's named-pipe client.
+#[cfg(not(unix))]
+struct Conn(discord_rich_presence::DiscordIpcClient);
+
+#[cfg(not(unix))]
+impl Conn {
+    fn open(client_id: &str) -> Result<Self, String> {
+        use discord_rich_presence::DiscordIpc;
+        let mut c = discord_rich_presence::DiscordIpcClient::new(client_id);
+        c.connect().map_err(|e| format!("connect: {e}"))?;
+        Ok(Self(c))
+    }
+    fn set(&mut self, a: Activity) -> Result<Option<String>, String> {
+        use discord_rich_presence::DiscordIpc;
+        self.0.set_activity(a).map(|()| None).map_err(|e| e.to_string())
+    }
+    fn clear(&mut self) -> Result<Option<String>, String> {
+        use discord_rich_presence::DiscordIpc;
+        self.0.clear_activity().map(|()| None).map_err(|e| e.to_string())
+    }
+    fn close(&mut self) {
+        use discord_rich_presence::DiscordIpc;
+        let _ = self.0.close();
+    }
 }
 
 fn timestamps(position: f64, duration: f64) -> Option<Timestamps> {

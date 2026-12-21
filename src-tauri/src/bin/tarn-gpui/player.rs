@@ -753,6 +753,46 @@ impl Tarn {
                 .text_size(px(13.))
                 .line_height(px(18.))
                 .text_color(t.text_2);
+            // Where the sound comes from: a Spotify song plays from YouTube
+            // when Spotify won't give this account its audio.
+            let origin = tarn_lib::decode::origin(&track.id).or_else(|| (!tarn_lib::spotify::is_spotify(&track.id) && !tarn_lib::local_files::is_local(&track.id)).then_some("youtube"));
+            if let Some(o) = origin {
+                let (icon_name, label, color) = match o {
+                    "spotify" | "soloist" => ("SpotifyIcon", "Spotify", crate::theme::rgba8(30, 215, 96, 1.)),
+                    "local" => ("FolderMusicIcon", "Local", t.text_2),
+                    _ => ("YoutubeIcon", "YouTube", crate::theme::rgba8(255, 48, 64, 1.)),
+                };
+                let tip = match o {
+                    "spotify" => tr("Streaming from Spotify"),
+                    "soloist" => tr("Streaming from Spotify (through Spotify's Soloist player)"),
+                    "local" => tr("Playing a file on this computer"),
+                    _ if tarn_lib::spotify::is_spotify(&track.id) => tr("Streaming from YouTube Music: Spotify won't give this account its audio"),
+                    _ => tr("Streaming from YouTube Music"),
+                };
+                artists = artists.items_center().child(
+                    div()
+                        .id("np-origin")
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(3.))
+                        .mr(px(6.))
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded(px(4.))
+                        .bg(t.bg_hover)
+                        .text_color(color)
+                        .text_size(px(10.))
+                        .line_height(px(14.))
+                        .font_weight(crate::ui::fw(650.))
+                        .child(crate::ui::icon(icon_name, 12.))
+                        .child(SharedString::from(tr(label).to_uppercase()))
+                        .tooltip(crate::ui::tooltip(tip)),
+                );
+            }
+            if tarn_lib::decode::is_lossless(&track.id) {
+                artists = artists.items_center().child(crate::shell::badge(&tr("Lossless"), &t).ml(px(0.)).mr(px(6.)).flex_none());
+            }
             for (k, a) in track.artists.iter().enumerate() {
                 if k > 0 {
                     artists = artists.child(", ");

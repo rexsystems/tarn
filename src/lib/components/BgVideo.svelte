@@ -5,6 +5,8 @@
   let {
     trackId,
     isVideo = false,
+    /** Song title / artists / seconds: finds the video by search when YouTube links none. */
+    meta = null,
     /** Playback position of the song, seconds. */
     position,
     playing,
@@ -16,6 +18,7 @@
   }: {
     trackId: string | null;
     isVideo?: boolean;
+    meta?: { title: string; artists: string[]; duration?: number | null } | null;
     position: number;
     playing: boolean;
     rate?: number;
@@ -34,6 +37,7 @@
   $effect(() => {
     const id = trackId;
     const v = isVideo;
+    const m = meta ?? undefined;
     if (!id) {
       reqFor = '';
       info = null;
@@ -48,7 +52,7 @@
     // video (flaky answer, slow first download): try once more before giving up.
     const attempt = (left: number) =>
       api
-        .bgVideo(id, v)
+        .bgVideo(id, v, m)
         .then((r) => {
           if (reqFor !== id) return;
           if (r) info = r;

@@ -84,17 +84,53 @@ fn touch(path: &Path) {
     }
 }
 
+/// What the song is, for finding its video by search when YouTube links none.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+pub struct SongMeta {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub artists: Vec<String>,
+    /// Seconds.
+    #[serde(default)]
+    pub duration: Option<u32>,
+}
+
 /// The music video to show behind `track_id`, downloading it if needed.
 /// `Ok(None)`: this song has no video.
-pub async fn resolve(ytm: &Ytm, track_id: &str, is_video: bool) -> Result<Option<BgVideo>> {
-    let (vid, segments) = if is_video {
+pub async fn resolve(
+    ytm: &Ytm,
+    track_id: &str,
+    is_video: bool,
+    meta: Option<SongMeta>,
+) -> Result<Option<BgVideo>> {
+    let (vid, segments) = if is_video && !crate::spotify::is_spotify(track_id) {
         (track_id.to_string(), Vec::new())
     } else {
         let known = memo().lock().unwrap().get(track_id).cloned();
         let pair = match known {
             Some(p) => p,
             None => {
-                let p = ytm.counterpart(track_id).await?;
+                // YouTube's own song <-> video link first (exact timing); a
+                // Spotify song has none.
+                let mut p = if crate::spotify::is_spotify(track_id) {
+                    None
+                } else {
+                    ytm.counterpart(track_id).await.unwrap_or_else(|e| {
+                        crate::diag::log(format!("bg video {track_id}: counterpart: {e}"));
+                        None
+                    })
+                };
+                // Most songs have no link even when the video exists: search
+                // for it. It plays from the start alongside the song.
+                if p.is_none() {
+                    if let Some(m) = meta.as_ref().filter(|m| !m.title.trim().is_empty()) {
+                        if let Some(v) = ytm.find_music_video(&m.title, &m.artists, m.duration).await {
+                            crate::diag::log(format!("bg video {track_id}: found {v} by search"));
+                            p = Some((v, Vec::new()));
+                        }
+                    }
+                }
                 // Only a found pair is remembered: the answer can come back
                 // empty for a song that does have a video, so ask again next time.
                 if p.is_some() {

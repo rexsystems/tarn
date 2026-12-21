@@ -31,6 +31,9 @@ pub fn is_system_playlist(id: &str) -> bool {
 
 /// format.ts `shareUrl`.
 pub fn share_url(kind: &str, id: &str) -> String {
+    if let Some(u) = tarn_lib::spotify::web_url(id) {
+        return u;
+    }
     match kind {
         "video" => format!("https://music.youtube.com/watch?v={id}"),
         "album" => format!("https://music.youtube.com/browse/{id}"),

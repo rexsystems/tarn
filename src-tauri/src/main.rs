@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    tarn_lib::init_tls();
+    tarn_lib::init_runtime();
     // GlitchTip (Sentry-compatible). Keep the guard for the whole process so
     // events flush on exit; panics are captured by the panic integration.
     let _guard = sentry::init(

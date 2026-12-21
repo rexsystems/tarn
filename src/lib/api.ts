@@ -65,7 +65,8 @@ export const api = {
   playlist: (id: string) => invoke<Collection>('get_playlist', { id }),
   playlistHead: (id: string) => invoke<Collection>('get_playlist_head', { id }),
   lyrics: (id: string) => invoke<Lyrics>('get_lyrics', { id }),
-  bgVideo: (id: string, isVideo: boolean) => invoke<BgVideo | null>('bg_video', { id, isVideo }),
+  bgVideo: (id: string, isVideo: boolean, meta?: { title: string; artists: string[]; duration?: number | null }) =>
+    invoke<BgVideo | null>('bg_video', { id, isVideo, meta: meta ?? null }),
   bgVideoCacheSize: () => invoke<number>('bg_video_cache_size'),
   bgVideoCacheClear: () => invoke<void>('bg_video_cache_clear'),
   related: (id: string) => invoke<Related>('get_related', { id }),

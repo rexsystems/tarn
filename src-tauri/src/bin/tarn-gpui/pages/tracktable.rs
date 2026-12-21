@@ -165,7 +165,7 @@ impl Tarn {
             st.prewarmed = key;
             if !self.off.offline {
                 for tr in tracks.iter().take(8).filter(|t| !t.id.is_empty() && !is_local(&t.id)) {
-                    self.send("prefetch", json!({ "videoId": tr.id }), cx);
+                    self.send("prefetch", json!({ "id": tr.id }), cx);
                 }
             }
         }
@@ -340,7 +340,7 @@ impl Tarn {
             let vid = tr_.id.clone();
             row = row.on_hover(cx.listener(move |this, on: &bool, _, cx| {
                 if *on && !vid.is_empty() && !local && !this.off.offline {
-                    this.send("prefetch", json!({ "videoId": vid }), cx);
+                    this.send("prefetch", json!({ "id": vid }), cx);
                 }
             }));
         }

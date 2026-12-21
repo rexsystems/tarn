@@ -63,6 +63,23 @@ impl Backend {
             }
         });
         crate::output::watch(app.player.clone());
+        // Spotify's Soloist player follows Tarn's (see spotify::soloist).
+        #[cfg(feature = "spotify")]
+        {
+            let player = app.player.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    let s = player.snapshot();
+                    let song = s
+                        .track
+                        .as_ref()
+                        .map(|t| t.id.as_str())
+                        .filter(|id| crate::decode::origin(id) == Some("soloist"));
+                    crate::spotify::soloist::sync(song, player.play_gen(), s.playing, s.position, s.volume);
+                }
+            });
+        }
         crate::discord::start(app.clone());
         if app.settings.lock().phone_remote {
             let (app2, host2) = (app.clone(), host.clone());
@@ -206,6 +223,9 @@ impl Backend {
 
     /// Quitting: save the session and flush listening stats.
     pub fn shutdown(&self, geom: Option<crate::persist::WinGeom>) {
+        // Soloist is a separate process: it would keep playing after Tarn.
+        #[cfg(feature = "spotify")]
+        crate::spotify::soloist::stop_child();
         // Give the stop message a moment to leave before the process does.
         #[cfg(feature = "native")]
         self.hub.shutdown();

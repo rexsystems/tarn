@@ -568,7 +568,7 @@ impl Tarn {
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.context_track(e.position, tr2.clone(), cx)))
                 .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                     if *on && !vid.is_empty() {
-                        this.send("prefetch", json!({ "videoId": vid }), cx);
+                        this.send("prefetch", json!({ "id": vid }), cx);
                     }
                 }));
             list = list.child(row);

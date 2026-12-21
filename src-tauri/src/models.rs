@@ -407,6 +407,15 @@ pub struct Settings {
     /// Show an icon in the system tray / menu bar (desktop).
     #[serde(default)]
     pub tray_icon: bool,
+    /// Where search, Home and the library come from, and which account
+    /// signs in: "youtube" (YouTube Music) or "spotify".
+    #[serde(default = "default_music_source")]
+    pub music_source: String,
+    /// The user's Spotify Soloist key (developer.spotify.com/dashboard/soloist).
+    /// Set: Spotify songs play through Spotify's own Soloist player, which
+    /// Tarn downloads from Spotify and runs. Empty: not used.
+    #[serde(default)]
+    pub soloist_key: String,
     /// Closing the main window hides it to the tray instead of quitting.
     #[serde(default)]
     pub close_to_tray: bool,
@@ -494,6 +503,10 @@ pub struct Settings {
     pub jam_discord_button: bool,
 }
 
+fn default_music_source() -> String {
+    "youtube".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -539,6 +552,8 @@ impl Default for Settings {
             shortcuts: Default::default(),
             global_hotkeys: Default::default(),
             tray_icon: false,
+            music_source: default_music_source(),
+            soloist_key: String::new(),
             close_to_tray: false,
             normalize: false,
             normalize_target: default_normalize_target(),

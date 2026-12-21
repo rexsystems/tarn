@@ -137,6 +137,7 @@ fn load_fonts(cx: &App) {
 }
 
 fn main() {
+    tarn_lib::init_tls();
     // The sign-in window runs as its own small process (see lib.rs).
     if std::env::args().nth(1).as_deref() == Some("--login-helper") {
         tarn_lib::login_helper();
@@ -159,6 +160,7 @@ fn main() {
     if !desktop::claim_single_instance() {
         return;
     }
+    tarn_lib::init_runtime();
     let bridge = bridge::Bridge::start().expect("backend");
     let app = gpui_platform::application().with_assets(assets::Assets);
     // macOS: clicking the Dock icon brings the window back, like RunEvent::Reopen.

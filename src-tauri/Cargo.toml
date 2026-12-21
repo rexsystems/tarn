@@ -42,7 +42,9 @@ server = ["dep:axum", "dep:rust-embed"]
 # Lyrics made on the computer with whisper.cpp (desktop app). Not on Windows
 # ARM64: ggml needs clang there (see build.rs).
 whisper = ["dep:whisper-rs"]
-native = ["whisper", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite"]
+# Spotify playback through librespot (desktop app).
+spotify = ["dep:futures", "dep:librespot-core", "dep:librespot-audio", "dep:librespot-metadata", "dep:librespot-oauth", "dep:tokio-tungstenite", "dep:flate2", "dep:tar"]
+native = ["whisper", "spotify", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -88,6 +90,14 @@ url = "2"
 sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "panic", "anyhow", "reqwest", "rustls"] }
 mp3lame-encoder = "0.3"
 id3 = "1"
+# Pins rustls' crypto to ring: librespot also turns on aws-lc-rs, and with two
+# providers rustls refuses to pick one (see `init_tls`).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Spotify: sign-in, decrypted audio and track metadata (unofficial client library).
+librespot-core = { version = "0.8", optional = true, default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-audio = { version = "0.8", optional = true, default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-metadata = { version = "0.8", optional = true, default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-oauth = { version = "0.8", optional = true, default-features = false, features = ["rustls-tls-webpki-roots"] }
 
 
 [target.'cfg(not(all(windows, target_arch = "aarch64")))'.dependencies]
@@ -170,3 +180,7 @@ objc2 = "0.6"
 objc2-avf-audio = "0.3"
 objc2-foundation = "0.3"
 objc2-media-player = "0.3"
+
+# librespot-core without its process exit on Free Spotify accounts (see vendor/README.md).
+[patch.crates-io]
+librespot-core = { path = "vendor/librespot-core" }

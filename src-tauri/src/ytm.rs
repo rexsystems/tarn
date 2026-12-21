@@ -17,6 +17,7 @@ use tokio::process::Command;
 use crate::auth;
 use crate::innertube::{self, InnerTube};
 use crate::local_files;
+use crate::spotify;
 use crate::player_client::{PlayerHub, ResolveCache};
 use crate::models::{
     AccountInfo, ArtistCard, ArtistPage, Collection, Explore, GenrePage, Home, Library, LikeState,
@@ -111,6 +112,17 @@ impl Ytm {
         *self.country.lock().unwrap() = s.region.clone();
         *self.quality.lock().unwrap() = s.quality.clone();
         self.cache.set_max_mb(s.cache_max_mb);
+        let was = crate::spotify::chosen();
+        crate::spotify::set_source(&s.music_source);
+        #[cfg(feature = "spotify")]
+        crate::spotify::soloist::configure(&s.soloist_key);
+        static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if was != crate::spotify::chosen() || !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            crate::diag::log(format!(
+                "music source: {}",
+                if crate::spotify::active() { "Spotify" } else if crate::spotify::chosen() { "Spotify (not signed in: YouTube Music until you sign in)" } else { "YouTube Music" }
+            ));
+        }
     }
 
     pub fn prewarm_players(&self) {
@@ -216,6 +228,40 @@ impl Ytm {
         self.it().counterpart(video_id).await
     }
 
+    /// The music video of a song YouTube links none to, found by searching
+    /// YouTube Music's videos for its title and artist.
+    pub async fn find_music_video(
+        &self,
+        title: &str,
+        artists: &[String],
+        duration: Option<u32>,
+    ) -> Option<String> {
+        let artist = artists.first().map(|a| a.trim()).unwrap_or("");
+        let q = format!("{artist} {title}").trim().to_string();
+        let res = match self.rp.query().music_search_videos(&q).await {
+            Ok(r) => r,
+            Err(e) => {
+                crate::diag::log(format!("bg video search '{q}': {e}"));
+                return None;
+            }
+        };
+        let cands: Vec<(String, String, Vec<String>, Option<u32>)> = res
+            .items
+            .items
+            .iter()
+            .take(10)
+            .map(|t| {
+                (
+                    t.id.clone(),
+                    t.name.clone(),
+                    t.artists.iter().map(|a| a.name.clone()).collect(),
+                    t.duration,
+                )
+            })
+            .collect();
+        pick_music_video(title, artists, duration, &cands)
+    }
+
     pub fn player_hub(&self) -> &PlayerHub {
         &self.players
     }
@@ -251,6 +297,14 @@ impl Ytm {
     }
 
     pub async fn search_tracks(&self, query: &str) -> Result<Vec<Track>> {
+        if spotify::active() && !query.trim().is_empty() {
+            return spotify::search_tracks(query.trim()).await;
+        }
+        self.search_tracks_yt(query).await
+    }
+
+    /// Song search on YouTube Music, whatever the source.
+    async fn search_tracks_yt(&self, query: &str) -> Result<Vec<Track>> {
         let q = query.trim();
         if q.is_empty() {
             return Ok(Vec::new());
@@ -285,6 +339,9 @@ impl Ytm {
     }
 
     pub async fn search_all(&self, query: &str) -> Result<SearchResults> {
+        if spotify::active() && !query.trim().is_empty() {
+            return spotify::search_all(query.trim()).await;
+        }
         let q = query.trim().to_string();
         if q.is_empty() {
             return Ok(SearchResults::default());
@@ -460,6 +517,11 @@ impl Ytm {
     where
         F: FnMut(&Home) + Send,
     {
+        if spotify::active() {
+            let h = spotify::home().await;
+            crate::diag::log(format!("home: from Spotify, {}", h.as_ref().map(|h| format!("{} shelves", h.shelves.len())).unwrap_or_else(|e| e.to_string())));
+            return h;
+        }
         let it = self.it();
         let had_cookie = it.has_cookie();
         let mut home = match it.home_progressive(params, &mut on_partial).await {
@@ -788,6 +850,9 @@ impl Ytm {
     }
 
     pub async fn artist(&self, id: &str) -> Result<ArtistPage> {
+        if spotify::is_spotify(id) {
+            return spotify::artist(id).await;
+        }
         let a = self
             .rp
             .query()
@@ -843,6 +908,9 @@ impl Ytm {
     /// Artist portrait only - skips albums-more / videos / duration enrichment.
     /// Used by Stats so top-artist circles aren't album or video thumbs.
     pub async fn artist_cover(&self, id: &str) -> Result<Option<String>> {
+        if spotify::is_spotify(id) {
+            return Ok(spotify::artist(id).await?.cover);
+        }
         let a = self
             .rp
             .query()
@@ -941,6 +1009,9 @@ impl Ytm {
     }
 
     pub async fn album(&self, id: &str) -> Result<Collection> {
+        if spotify::is_spotify(id) {
+            return spotify::album(id).await;
+        }
         let a = self
             .rp
             .query()
@@ -978,6 +1049,9 @@ impl Ytm {
     }
 
     pub async fn playlist(&self, id: &str) -> Result<Collection> {
+        if spotify_playlist(id) {
+            return spotify::playlist_page(id).await;
+        }
         self.playlist_opt(id, true).await
     }
 
@@ -985,6 +1059,9 @@ impl Ytm {
     /// caller loads the rest with `playlist`. Liked Music, Episodes and
     /// auto mixes are already served whole, so they take the full path.
     pub async fn playlist_head(&self, id: &str) -> Result<Collection> {
+        if spotify_playlist(id) {
+            return spotify::playlist_page(id).await;
+        }
         self.playlist_opt(id, false).await
     }
 
@@ -1202,6 +1279,9 @@ impl Ytm {
     }
 
     pub async fn radio(&self, video_id: &str) -> Result<Vec<Track>> {
+        if spotify::is_spotify(video_id) {
+            return spotify::radio(video_id).await;
+        }
         local_files::youtube_only(video_id)?;
         let r = match self.rp.query().music_radio_track(video_id).await {
             Ok(r) if !r.items.is_empty() => r,
@@ -1265,6 +1345,10 @@ impl Ytm {
     }
 
     pub async fn lyrics(&self, video_id: &str) -> Result<Lyrics> {
+        if spotify::is_spotify(video_id) {
+            // None from Spotify: LRCLIB is tried next.
+            return Ok(spotify::lyrics(video_id).await.unwrap_or_default());
+        }
         local_files::youtube_only(video_id)?;
         let details = self
             .rp
@@ -1304,6 +1388,9 @@ impl Ytm {
     }
 
     pub async fn related(&self, video_id: &str) -> Result<Related> {
+        if spotify::is_spotify(video_id) {
+            return spotify::related(video_id).await;
+        }
         local_files::youtube_only(video_id)?;
         let details = self
             .rp
@@ -1383,6 +1470,9 @@ impl Ytm {
     }
 
     pub async fn account(&self) -> Result<Option<AccountInfo>> {
+        if spotify::active() {
+            return Ok(spotify::account_info());
+        }
         let acc = self.it().account_menu().await?;
         if let Some(ref a) = acc {
             if !innertube::account_name_is_guest(&a.name) {
@@ -1417,24 +1507,41 @@ impl Ytm {
     }
 
     pub async fn like(&self, video_id: &str, action: &str) -> Result<LikeState> {
+        if spotify::is_spotify(video_id) {
+            return spotify::like(video_id, action).await;
+        }
         local_files::youtube_only(video_id)?;
         self.it().like(video_id, action).await
     }
 
     pub async fn subscribe(&self, channel_id: &str, on: bool) -> Result<()> {
+        if spotify::is_spotify(channel_id) {
+            return spotify::library_save(channel_id, on).await;
+        }
         self.it().subscribe(channel_id, on).await
     }
 
     pub async fn playlist_create(&self, title: &str) -> Result<String> {
+        if spotify::active() {
+            return spotify::playlist_create(title, None, None).await;
+        }
         self.it().playlist_create(title).await
     }
 
     pub async fn playlists_containing(&self, video_id: &str) -> Result<Vec<String>> {
+        // Spotify can't say which playlists hold a song.
+        if spotify::is_spotify(video_id) || spotify::active() {
+            return Ok(Vec::new());
+        }
         local_files::youtube_only(video_id)?;
         self.it().playlists_containing(video_id).await
     }
 
     pub async fn playlist_add(&self, playlist_id: &str, video_id: &str) -> Result<()> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_add(playlist_id, &[video_id.to_string()]).await;
+        }
+        not_spotify(video_id)?;
         local_files::youtube_only(video_id)?;
         self.it().playlist_add(playlist_id, video_id).await
     }
@@ -1445,6 +1552,9 @@ impl Ytm {
         video_id: &str,
         set_video_id: Option<&str>,
     ) -> Result<()> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_remove(playlist_id, &[video_id.to_string()]).await.map(|_| ());
+        }
         local_files::youtube_only(video_id)?;
         self.it()
             .playlist_remove(playlist_id, video_id, set_video_id)
@@ -1452,22 +1562,37 @@ impl Ytm {
     }
 
     pub async fn playlist_privacy(&self, playlist_id: &str) -> Result<Option<String>> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_privacy(playlist_id).await;
+        }
         let bare = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
         self.it().playlist_privacy(bare).await
     }
 
     pub async fn playlist_set_privacy(&self, playlist_id: &str, privacy: &str) -> Result<()> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_edit(playlist_id, None, None, Some(privacy)).await;
+        }
         let bare = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
         self.it().playlist_set_privacy(bare, privacy).await
     }
 
     pub async fn playlist_set_description(&self, playlist_id: &str, description: &str) -> Result<()> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_edit(playlist_id, None, Some(description), None).await;
+        }
         self.it()
             .playlist_set_description(playlist_id.trim_start_matches("VL"), description)
             .await
     }
 
     pub async fn playlist_add_all(&self, target: &str, source: &str) -> Result<()> {
+        if spotify::is_spotify(target) {
+            let from = self.playlist(source).await?;
+            let ids: Vec<String> = from.tracks.into_iter().map(|t| t.id).filter(|id| spotify::is_spotify(id)).collect();
+            return spotify::playlist_add(target, &ids).await;
+        }
+        not_spotify(source)?;
         self.it()
             .playlist_add_all(target.trim_start_matches("VL"), source.trim_start_matches("VL"))
             .await
@@ -1479,10 +1604,16 @@ impl Ytm {
         description: Option<&str>,
         privacy: Option<&str>,
     ) -> Result<String> {
+        if spotify::active() {
+            return spotify::playlist_create(title, description, privacy).await;
+        }
         self.it().playlist_create_with(title, description, privacy).await
     }
 
     pub async fn playlist_remove_videos(&self, playlist_id: &str, video_ids: &[String]) -> Result<usize> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_remove(playlist_id, video_ids).await;
+        }
         for id in video_ids {
             local_files::youtube_only(id)?;
         }
@@ -1492,12 +1623,14 @@ impl Ytm {
     }
 
     pub async fn playlist_remove_duplicates(&self, playlist_id: &str) -> Result<usize> {
+        not_spotify(playlist_id)?;
         self.it()
             .playlist_remove_duplicates(playlist_id.trim_start_matches("VL"))
             .await
     }
 
     pub async fn playlist_move(&self, playlist_id: &str, video_id: &str, to_top: bool) -> Result<()> {
+        not_spotify(playlist_id)?;
         local_files::youtube_only(video_id)?;
         self.it()
             .playlist_move(playlist_id.trim_start_matches("VL"), video_id, to_top)
@@ -1505,20 +1638,37 @@ impl Ytm {
     }
 
     pub async fn playlist_delete(&self, playlist_id: &str) -> Result<()> {
+        // Spotify keeps a deleted playlist as one nobody follows.
+        if spotify::is_spotify(playlist_id) {
+            return spotify::library_save(playlist_id, false).await;
+        }
         self.it().playlist_delete(playlist_id.trim_start_matches("VL")).await
     }
 
     pub async fn playlist_copy(&self, source: &str, title: &str) -> Result<String> {
+        if spotify::is_spotify(source) || spotify::active() {
+            let from = self.playlist(source).await?;
+            let ids: Vec<String> = from.tracks.into_iter().map(|t| t.id).filter(|id| spotify::is_spotify(id)).collect();
+            let id = spotify::playlist_create(title, None, None).await?;
+            spotify::playlist_add(&id, &ids).await?;
+            return Ok(id);
+        }
         self.it()
             .playlist_copy(source.trim_start_matches("VL"), title)
             .await
     }
 
     pub async fn playlist_rename(&self, playlist_id: &str, title: &str) -> Result<()> {
+        if spotify::is_spotify(playlist_id) {
+            return spotify::playlist_edit(playlist_id, Some(title), None, None).await;
+        }
         self.it().playlist_rename(playlist_id, title).await
     }
 
     pub async fn library_save(&self, id: &str, save: bool) -> Result<()> {
+        if spotify::is_spotify(id) {
+            return spotify::library_save(id, save).await;
+        }
         // like/like|removelike needs a playlistId (OLAK5…) or channelId.
         // Album cards / context menus often pass the browse id (MPREb…),
         // which YouTube rejects with 404 NOT_FOUND. Resolve first.
@@ -1580,6 +1730,9 @@ impl Ytm {
     /// Sidebar-fast subset of the library: playlists / albums / artists only.
     /// The full load (1500+ liked tracks, history) follows in the background.
     pub async fn library_lite(&self) -> Result<Library> {
+        if spotify::active() {
+            return spotify::library(true).await;
+        }
         if self.cookie_header().is_none() {
             return Ok(Library {
                 signed_in: false,
@@ -1624,6 +1777,14 @@ impl Ytm {
     }
 
     pub async fn library(&self) -> Result<Library> {
+        if spotify::active() {
+            let l = spotify::library(false).await;
+            crate::diag::log(format!(
+                "library: from Spotify, {}",
+                l.as_ref().map(|l| format!("liked={} playlists={} albums={} artists={}", l.liked.len(), l.playlists.len(), l.albums.len(), l.artists.len())).unwrap_or_else(|e| e.to_string())
+            ));
+            return l;
+        }
         if self.cookie_header().is_none() {
             crate::diag::log("library: no cookie, returning signed_in=false");
             return Ok(Library {
@@ -1784,6 +1945,9 @@ impl Ytm {
     }
 
     pub async fn history(&self) -> Result<Vec<Track>> {
+        if spotify::active() {
+            return spotify::history().await;
+        }
         let h = self
             .rp
             .query()
@@ -2013,6 +2177,15 @@ impl Ytm {
     pub async fn stream(&self, video_id: &str) -> Result<Stream> {
         if local_files::is_local(video_id) {
             return local_stream(video_id).await;
+        }
+        if spotify::is_spotify(video_id) {
+            if self.cache.has_complete(video_id) {
+                return Ok(Stream::from_disk(video_id));
+            }
+            if self.is_offline() {
+                return Err(anyhow!("This song isn't downloaded"));
+            }
+            return spotify::stream(video_id).await;
         }
         if self.is_unavailable(video_id) {
             return Err(anyhow!("This song isn't available on YouTube anymore"));
@@ -2308,7 +2481,24 @@ impl Ytm {
             let (cache, id) = (self.cache.clone(), video_id.to_string());
             let bytes = tokio::task::spawn_blocking(move || cache.read_complete(&id)).await?;
             let bytes = bytes.ok_or_else(|| anyhow!(local_files::MISSING))?;
+            crate::decode::note_audio_head(video_id, &bytes[..bytes.len().min(16)]);
+            crate::decode::set_origin(video_id, "local");
             return Ok(crate::decode::GrowingBody::from_complete(bytes));
+        }
+        if spotify::is_spotify(video_id) {
+            #[cfg(feature = "spotify")]
+            if spotify::soloist::wait_ready(Duration::from_secs(8)).await {
+                // Spotify's own Soloist plays the song; Tarn's player runs a
+                // silent stand-in of the same length and Soloist follows it.
+                let secs = match stream.duration {
+                    Some(d) if d > 0.0 => d,
+                    _ => spotify::track_info(video_id).await?.duration.unwrap_or(240) as f64,
+                };
+                crate::decode::set_lossless(video_id, false);
+                crate::decode::set_origin(video_id, "soloist");
+                return Ok(crate::decode::GrowingBody::from_complete(spotify::soloist::silence(secs)));
+            }
+            return self.start_spotify(video_id).await;
         }
         if !video_id.is_empty() {
             if let Some(bytes) = self.cache.read_complete(video_id) {
@@ -2374,6 +2564,89 @@ impl Ytm {
                 }
             }
         }
+    }
+
+    /// A Spotify song: from the cache, from a fetch already running, or a
+    /// new fetch through librespot.
+    async fn start_spotify(&self, id: &str) -> Result<std::sync::Arc<crate::decode::GrowingBody>> {
+        if let Some(bytes) = self.cache.read_complete(id) {
+            if looks_like_audio(&bytes) && spotify::cached_ok(id, &self.quality(), &bytes[..bytes.len().min(16)]) {
+                crate::decode::note_audio_head(id, &bytes[..bytes.len().min(16)]);
+                crate::decode::set_origin(id, "spotify");
+                return Ok(crate::decode::GrowingBody::from_complete(bytes));
+            }
+            // Damaged, or lossy while lossless is asked for: fetch again.
+            if !self.is_offline() {
+                self.cache.forget(id);
+            } else if looks_like_audio(&bytes) {
+                crate::decode::set_origin(id, "spotify");
+                return Ok(crate::decode::GrowingBody::from_complete(bytes));
+            }
+        }
+        let key = format!("spotify://{id}");
+        if let Some(existing) = self.existing_body(&key) {
+            crate::decode::set_origin(id, "spotify");
+            existing.wait_ready().await?;
+            return Ok(existing);
+        }
+        if self.is_offline() {
+            return Err(anyhow!("This song isn't downloaded"));
+        }
+        // One fetch per song: a prefetch and a click can arrive together.
+        let gate = {
+            let mut g = resolving().lock().unwrap();
+            g.entry(key.clone()).or_insert_with(|| std::sync::Arc::new(tokio::sync::Mutex::new(()))).clone()
+        };
+        let held = gate.lock().await;
+        let body = match self.existing_body(&key) {
+            Some(b) => b,
+            None if spotify::audio_refused() => {
+                drop(held);
+                return Box::pin(self.spotify_from_youtube(id)).await;
+            }
+            None => match spotify::start_audio(id, &self.quality(), Some(self.cache.clone())).await {
+                Ok(b) => {
+                    self.remember_body(&key, b.clone());
+                    b
+                }
+                // Refused, or any other Spotify failure: the same song
+                // from YouTube Music, else Spotify's own error.
+                Err(e) => {
+                    eprintln!("spotify audio {id}: {e}; playing it from YouTube");
+                    drop(held);
+                    return Box::pin(self.spotify_from_youtube(id)).await.map_err(|yt| {
+                        eprintln!("spotify audio {id}: YouTube didn't have it either: {yt}");
+                        e
+                    });
+                }
+            },
+        };
+        drop(held);
+        crate::decode::set_origin(id, "spotify");
+        body.wait_ready().await?;
+        Ok(body)
+    }
+
+    /// Spotify won't give this account its audio (it refuses the keys to some
+    /// accounts): play the same song from YouTube Music instead, found by
+    /// artist, title and length.
+    async fn spotify_from_youtube(&self, id: &str) -> Result<std::sync::Arc<crate::decode::GrowingBody>> {
+        let known = yt_twins().lock().unwrap().get(id).cloned();
+        let yt = match known {
+            Some(v) => v,
+            None => {
+                let t = spotify::track_info(id).await?;
+                let q = format!("{} {}", t.artists.first().cloned().unwrap_or_default(), t.title);
+                let found = self.search_tracks_yt(&q).await?;
+                let pick = best_twin(&t, &found).ok_or_else(|| anyhow!("Couldn't find this song on YouTube Music"))?;
+                yt_twins().lock().unwrap().insert(id.to_string(), pick.clone());
+                pick
+            }
+        };
+        crate::decode::set_lossless(id, false);
+        crate::decode::set_origin(id, "youtube");
+        let stream = self.stream(&yt).await?;
+        Box::pin(self.start_audio(&yt, &stream)).await
     }
 
     async fn try_start(
@@ -2625,6 +2898,44 @@ async fn local_stream(id: &str) -> Result<Stream> {
     s.duration = duration;
     s.mime = None;
     Ok(s)
+}
+
+/// Spotify song id → the YouTube Music song played in its place.
+fn yt_twins() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// The YouTube song that is the Spotify one: same title words and an artist
+/// in common, closest in length; else the first result close in length.
+fn best_twin(want: &Track, found: &[Track]) -> Option<String> {
+    let norm = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).collect::<String>();
+    let title = norm(want.title.split(" (").next().unwrap_or(&want.title));
+    let artists: Vec<String> = want.artists.iter().map(|a| norm(a)).collect();
+    let len_gap = |t: &Track| match (want.duration, t.duration) {
+        (Some(a), Some(b)) => a.abs_diff(b),
+        _ => 30,
+    };
+    let fits = |t: &Track| len_gap(t) <= 15 && !t.id.is_empty() && !t.is_episode;
+    found
+        .iter()
+        .filter(|t| fits(t) && norm(&t.title).contains(title.trim()) && t.artists.iter().any(|a| artists.contains(&norm(a))))
+        .min_by_key(|t| len_gap(t))
+        .or_else(|| found.iter().filter(|t| fits(t)).min_by_key(|t| len_gap(t)))
+        .map(|t| t.id.clone())
+}
+
+/// YouTube Music can't take a Spotify song or playlist.
+fn not_spotify(id: &str) -> Result<()> {
+    if spotify::is_spotify(id) {
+        anyhow::bail!("Not available for Spotify songs and playlists");
+    }
+    Ok(())
+}
+
+/// A Spotify playlist, or Liked Songs while Spotify is the source.
+fn spotify_playlist(id: &str) -> bool {
+    spotify::is_spotify(id) || (spotify::active() && matches!(id, "LM" | "VLLM"))
 }
 
 fn looks_like_audio(bytes: &[u8]) -> bool {
@@ -4251,5 +4562,91 @@ impl rustypipe::report::Reporter for CountingReporter {
         if report.level > rustypipe::report::Level::DBG {
             self.0.report(report);
         }
+    }
+}
+
+/// Words of a title or name, lowercased, without "(feat. ...)"-style extras.
+fn mv_words(s: &str) -> Vec<String> {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in s.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ if depth > 0 => {}
+            c if c.is_alphanumeric() => out.extend(c.to_lowercase()),
+            _ => out.push(' '),
+        }
+    }
+    out.split_whitespace()
+        .filter(|w| !matches!(*w, "feat" | "ft" | "the" | "a" | "official" | "video" | "music" | "audio" | "lyrics" | "lyric" | "hd" | "4k"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The search result (id, title, artists, seconds) most likely to be the
+/// song's music video, if any is close enough.
+fn pick_music_video(
+    title: &str,
+    artists: &[String],
+    duration: Option<u32>,
+    cands: &[(String, String, Vec<String>, Option<u32>)],
+) -> Option<String> {
+    let want = mv_words(title);
+    if want.is_empty() {
+        return None;
+    }
+    let want_artists: Vec<Vec<String>> = artists.iter().map(|a| mv_words(a)).filter(|w| !w.is_empty()).collect();
+    let mut best: Option<(f64, &str)> = None;
+    for (rank, (id, name, by, secs)) in cands.iter().enumerate() {
+        let mut hay = mv_words(name);
+        for a in by {
+            hay.extend(mv_words(a));
+        }
+        let hit = want.iter().filter(|w| hay.contains(w)).count() as f64 / want.len() as f64;
+        if hit < 0.6 {
+            continue;
+        }
+        let artist_ok = want_artists.is_empty()
+            || want_artists.iter().any(|aw| aw.iter().all(|w| hay.contains(w)));
+        let mut score = hit * 2. + if artist_ok { 1.5 } else { 0. } - rank as f64 * 0.1;
+        // Music videos run longer than the song (intro, outro), rarely shorter.
+        if let (Some(s), Some(v)) = (duration, *secs) {
+            let d = v as f64 - s as f64;
+            if !(-25.0..=240.0).contains(&d) {
+                continue;
+            }
+            score -= d.abs() / 240.;
+        }
+        if best.map_or(true, |(b, _)| score > b) {
+            best = Some((score, id));
+        }
+    }
+    best.filter(|(s, _)| *s >= 2.2).map(|(_, id)| id.to_string())
+}
+
+#[cfg(test)]
+mod music_video_pick {
+    use super::*;
+
+    fn c(id: &str, name: &str, by: &str, secs: u32) -> (String, String, Vec<String>, Option<u32>) {
+        (id.into(), name.into(), vec![by.into()], Some(secs))
+    }
+
+    #[test]
+    fn picks_the_official_video() {
+        let cands = vec![
+            c("aaaaaaaaaaa", "Something Else", "Other", 200),
+            c("bbbbbbbbbbb", "Blinding Lights (Official Video)", "The Weeknd", 262),
+            c("ccccccccccc", "Blinding Lights (Live)", "Some Cover Band", 200),
+        ];
+        let got = pick_music_video("Blinding Lights", &["The Weeknd".into()], Some(200), &cands);
+        assert_eq!(got.as_deref(), Some("bbbbbbbbbbb"));
+    }
+
+    #[test]
+    fn nothing_close_is_none() {
+        let cands = vec![c("aaaaaaaaaaa", "Totally Different", "Nobody", 200)];
+        assert_eq!(pick_music_video("Blinding Lights", &["The Weeknd".into()], Some(200), &cands), None);
     }
 }
