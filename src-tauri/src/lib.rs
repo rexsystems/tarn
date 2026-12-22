@@ -8,6 +8,7 @@ mod color;
 pub mod decode;
 mod eq;
 mod fx;
+pub mod karaoke;
 mod viz;
 #[cfg(feature = "native")]
 mod haptics;
@@ -66,6 +67,9 @@ mod thumbbar;
 #[cfg(target_os = "macos")]
 mod dock;
 pub mod remote;
+#[cfg(desktop)]
+mod votes;
+mod quiz;
 mod jam;
 mod rpm_update;
 pub mod cast;
@@ -224,7 +228,7 @@ impl App {
             settings.crossfade_manual,
         );
         player.set_eq(settings.eq_bands, settings.eq_enabled);
-        player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb);
+        player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb, settings.karaoke_cut());
         output::set_prefs(settings.output_device.clone(), settings.output_auto_switch);
         if settings.output_device.is_some() {
             player.set_output_device(settings.output_device.clone());
@@ -1796,6 +1800,51 @@ async fn remote_new_link(app: AppS, handle: Host) -> Result<remote::RemoteInfo, 
     remote_start(app, handle).await
 }
 
+/// Party: friends ask for songs and vote from their phones.
+#[cfg(desktop)]
+#[tauri::command]
+async fn party_start(app: AppS, handle: Host) -> Result<votes::PartyInfo, String> {
+    if !handle.is_desktop() {
+        return Err("Parties run in the desktop app".into());
+    }
+    Ok(votes::start(app.inner().clone()).await)
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn party_stop() {
+    votes::stop();
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn party_status() -> votes::PartyInfo {
+    votes::info()
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn party_remove(app: AppS, key: u64) {
+    votes::remove(app.inner(), key);
+}
+
+/// Guess the song: load a song ahead of its round.
+#[tauri::command]
+async fn quiz_prepare(app: AppS, id: String) -> Result<(), String> {
+    quiz::prepare(app.inner(), &id).await
+}
+
+/// Guess the song: play a few seconds of it.
+#[tauri::command]
+async fn quiz_play(app: AppS, id: String, at: f64, secs: f64) -> Result<(), String> {
+    quiz::play(app.inner(), &id, at, secs).await
+}
+
+#[tauri::command]
+fn quiz_stop() {
+    quiz::stop();
+}
+
 /// Listen together: host a session on this network, or on a self-hosted relay
 /// when `server` is given.
 #[cfg(desktop)]
@@ -1847,6 +1896,30 @@ fn jam_take_invite() -> Option<String> {
 #[tauri::command]
 async fn jam_add(track: Track) -> Result<(), String> {
     jam::add_to_host(track).await
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn party_start() -> Result<(), String> {
+    Err("Parties run in the desktop app".into())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn party_stop() -> Result<(), String> {
+    Err("Parties run in the desktop app".into())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn party_status() -> Result<(), String> {
+    Err("Parties run in the desktop app".into())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn party_remove(_key: u64) -> Result<(), String> {
+    Err("Parties run in the desktop app".into())
 }
 
 #[cfg(mobile)]
@@ -3049,7 +3122,7 @@ fn set_settings(app: AppS, handle: Host, settings: Settings) {
     }
     settings.eq_bands = bands;
     app.player.set_eq(settings.eq_bands, settings.eq_enabled);
-    app.player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb);
+    app.player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb, settings.karaoke_cut());
     {
         let before = output::prefs().0;
         output::set_prefs(settings.output_device.clone(), settings.output_auto_switch);
@@ -4139,6 +4212,13 @@ pub fn run() {
             remote_stop,
             remote_status,
             remote_new_link,
+            party_start,
+            party_stop,
+            party_status,
+            party_remove,
+            quiz_prepare,
+            quiz_play,
+            quiz_stop,
             jam_host,
             jam_join,
             jam_leave,

@@ -270,7 +270,7 @@ impl Tarn {
 
     /// Capture-phase keys while Wrapped is open (owns the keyboard).
     pub fn wrapped_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
-        if !self.stats.wrapped_open {
+        if !self.stats.wrapped_open || self.card.open {
             return false;
         }
         match e.keystroke.key.as_str() {
@@ -293,7 +293,7 @@ impl Tarn {
         let now = Instant::now();
         if let Some(t0) = self.wr.tick {
             let dt = (now - t0).as_secs_f32() * 1000.;
-            if !self.wr.held && !last {
+            if !self.wr.held && !last && !self.card.open {
                 self.wr.elapsed += dt;
                 if self.wr.elapsed >= SLIDE_MS {
                     self.wr_go(self.wr.idx as isize + 1, cx);
@@ -758,6 +758,25 @@ impl Tarn {
                         this.close_wrapped(cx);
                     })));
                 }
+                let recap = crate::card::Recap {
+                    title: title.to_string(),
+                    minutes: group(f.minutes.max(0) as u64),
+                    minutes_label: tr("minutes"),
+                    artists_label: tr("Top artists"),
+                    artists: s.top_artists.iter().take(5).map(|a| a.item.name.clone()).collect(),
+                    songs_label: tr("Top songs"),
+                    songs: s.top_tracks.iter().take(5).map(|t| t.item.title.clone()).collect(),
+                    persona: f.persona.0.clone(),
+                    cover: None,
+                };
+                let recap = std::cell::Cell::new(Some(recap));
+                let art = artist_art.map(str::to_string).or_else(|| s.top_tracks.first().and_then(|t| t.item.cover.clone()));
+                actions = actions.child(btn("wr-share", tr("Share as picture"), false).on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Some(r) = recap.take() {
+                        this.open_recap_card(r, art.clone(), cx);
+                    }
+                })));
                 actions = actions.child(btn("wr-again", tr("Watch again"), false).on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.wr_go(0, cx);

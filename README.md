@@ -49,6 +49,8 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 - Synced lyrics from YouTube Music and [LRCLIB](https://lrclib.net), filled in letter by letter as they are sung
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, after a one-time model download of 57 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
+- Karaoke: turn the singer down, or off, and sing along. It works live on what is playing, best on studio recordings
+- Share a few lines as a picture, with the cover and its colours, sized for a story or a post (desktop app)
 - Translation under each line, and how Korean, Japanese and other scripts read in Latin letters. Off by default, because it sends the lyrics to Google Translate
 - Fullscreen player with eight lyric styles, a visualizer and the song's music video in the background
 
@@ -61,7 +63,8 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Local files: add folders from your computer and play MP3, M4A, FLAC, OGG and WAV next to everything else, crossfades included. The files are not changed or uploaded
 - Podcasts: search for shows and episodes, and pick up an episode where you stopped. Episodes stay out of autoplay, crossfades, stats and scrobbling
 - Offline downloads, and export to tagged MP3 files in your Music folder
-- Listening stats and a yearly Wrapped, kept on your computer
+- Listening stats and a yearly Wrapped, kept on your computer. The summary can be saved as a picture (desktop app)
+- Guess the song: ten songs of yours, fifteen seconds each, four answers (desktop app)
 
 ### On your desktop
 
@@ -75,6 +78,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 ### With other people and devices
 
 - Listen along: play the same music in sync with friends, on your Wi-Fi or over the internet. You can host the relay yourself with [one command](#self-hosted-listen-along-server)
+- Party: friends in the room scan a QR code, ask for songs and vote for what plays next. Same Wi-Fi, nothing to install (desktop app)
 - Phone remote: scan a QR code and control Tarn from your phone's browser on the same Wi-Fi
 - Discord Rich Presence, and scrobbling to Last.fm and ListenBrainz
 - Now playing page for OBS, Home Assistant controls, and the current song as your Slack status or in a Telegram message

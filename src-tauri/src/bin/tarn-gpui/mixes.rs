@@ -78,13 +78,13 @@ fn rng(seed: &str) -> impl FnMut() -> f64 {
     }
 }
 
-fn artist_of(t: &Track) -> String {
+pub fn artist_of(t: &Track) -> String {
     let first = |v: &[String]| v.first().filter(|s| !s.is_empty()).cloned();
     first(&t.artist_ids).or_else(|| first(&t.artists)).unwrap_or_else(|| t.id.clone()).to_lowercase()
 }
 
 /// The same song from two uploads: no "(Official Video)", no punctuation.
-fn song_of(t: &Track) -> String {
+pub fn song_of(t: &Track) -> String {
     let mut depth = 0;
     let mut title = String::new();
     for c in t.title.to_lowercase().chars() {

@@ -1454,7 +1454,7 @@ impl Tarn {
                 .tooltip(ui::tooltip(tr("Like")))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
         );
-        if side > 321. {
+        if side > 367. {
             row = row.child(
                 IconBtn::new("np-dislike", "ThumbsDownIcon", 22.)
                     .on(disliked)
@@ -1467,7 +1467,7 @@ impl Tarn {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_dislike(cx))),
             );
         }
-        if side > 275. {
+        if side > 321. {
             let dis = !has || off || local;
             row = row.child(
                 IconBtn::new("np-save", "PlayListAddIcon", 22.)
@@ -1491,7 +1491,7 @@ impl Tarn {
                     })),
             );
         }
-        if side > 229. {
+        if side > 275. {
             row = row.child(
                 IconBtn::new("np-radio", "Radio02Icon", 22.)
                     .disabled(!has || local)
@@ -1533,6 +1533,9 @@ impl Tarn {
             );
         }
         if side > 183. {
+            row = row.child(self.render_sing_btn(cx));
+        }
+        if side > 229. {
             let left = self.sleep_left();
             let on = self.pui.sleep.is_some() || (self.menu_kind == Some("sleep") && self.menu.is_some());
             let mut st = div().relative().flex().items_center().child(
@@ -1573,7 +1576,7 @@ impl Tarn {
         row.into_any_element()
     }
 
-    fn np_transport(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn np_transport(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let p = &self.player;
         let playing_shown = p.playing && !p.buffering;
         let spinning = p.buffering || (p.loading && !p.playing);

@@ -201,6 +201,22 @@ impl Tarn {
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.ctx_coll(e.position, target.clone(), cx)));
             cards.push(card.into_any_element());
         }
+        // The game is made of the same songs.
+        let art = div()
+            .size(px(152.))
+            .rounded(px(8.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::linear_gradient(150., gpui::linear_color_stop(hex(0x6a3fb5), 0.), gpui::linear_color_stop(hex(0x2a1838), 1.)))
+            .text_color(gpui::white())
+            .child(ui::icon("GameController02Icon", 58.))
+            .into_any_element();
+        let go: Act = std::rc::Rc::new(|this, cx| this.open_quiz(cx));
+        let card = self
+            .plain_card("quiz".into(), false, art, tr("Guess the song"), None, go.clone(), go, &t, cx)
+            .child(ui::txt(12., 16., 400., t.text_2).mt(px(2.)).child(tr("Ten songs of yours, fifteen seconds each")));
+        cards.push(card.into_any_element());
         Some(self.lib_shelf("mixes", tr("Made for you today"), cards, cx))
     }
 }

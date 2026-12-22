@@ -419,6 +419,13 @@ impl Player {
     }
 
     /// True while a shaped crossfade is reporting UI progress (or arming).
+    /// The current song played to its end and nothing came after it.
+    #[cfg(desktop)]
+    pub fn ran_out(&self) -> bool {
+        let id = self.state.lock().track.as_ref().map(|t| t.id.clone());
+        self.phase.load(Ordering::Relaxed) == 0 && id.is_some() && *self.last_ended.lock() == id
+    }
+
     pub fn xfade_active(&self) -> bool {
         self.xf_milli.load(Ordering::Relaxed) > 0 || self.xfade_from.lock().is_some()
     }
@@ -1144,11 +1151,13 @@ impl Player {
         }
         let _ = self.tx.send(Cmd::Eq(cleaned, enabled));
     }
-    /// Playback speed (0.5..=2), keep pitch, reverb wet (0..=1).
-    pub fn set_fx(&self, speed: f64, keep_pitch: bool, reverb: f64) {
+    /// Playback speed (0.5..=2), keep pitch, reverb wet (0..=1),
+    /// karaoke (0 = off, 1 = the singer is gone).
+    pub fn set_fx(&self, speed: f64, keep_pitch: bool, reverb: f64, karaoke: f64) {
         let speed = if speed.is_finite() { (speed.clamp(0.5, 2.0) * 100.0).round() / 100.0 } else { 1.0 };
         let reverb = if reverb.is_finite() { reverb.clamp(0.0, 1.0) as f32 } else { 0.0 };
-        let _ = self.tx.send(Cmd::Fx(crate::mix::Fx { speed, keep_pitch, reverb }));
+        let karaoke = if karaoke.is_finite() { karaoke.clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let _ = self.tx.send(Cmd::Fx(crate::mix::Fx { speed, keep_pitch, reverb, karaoke }));
     }
     /// Reopen the audio output on `name` (None = system default).
     pub fn set_output_device(&self, name: Option<String>) {

@@ -73,7 +73,7 @@
   import { fail, authPrompt, toast } from './lib/toast';
   import { friendlyError, isAuthError } from './lib/errors';
   import { localLikes, isLocalLiked, setLocalLiked, localRecents, recordRecent, localSearchHistory, recordSearch, removeSearch, loadSidePanel, saveSidePanel, type SidePanelId } from './lib/local';
-  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon, CastIcon, SubtitleIcon, ChartColumnIcon} from './lib/icons';
+  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon, CastIcon, SubtitleIcon, ChartColumnIcon, Mic01Icon} from './lib/icons';
   import EditPlaylist from './lib/components/EditPlaylist.svelte';
   import { isPinned, togglePinned, withPinnedFirst } from './lib/pinnedPlaylists.svelte';
   import { customCover, setCustomCover, clearCustomCover, fileToCover, pickImage } from './lib/customCovers.svelte';
@@ -1621,6 +1621,11 @@
       ? (settings.automix_mode === 'dj' ? tr('AutoMix DJ on: club-style mixes') : tr('AutoMix on: songs blend like a DJ set'))
       : tr('AutoMix off'), 'info', 2200);
   }
+  function toggleKaraoke() {
+    settings.karaoke = !settings.karaoke;
+    api.setSettings(settings);
+    toast(settings.karaoke ? tr('Karaoke on: the voice is turned down') : tr('Karaoke off'), 'info', 2200);
+  }
   let xfP = $derived(player.xfade ?? 0);
   let xfFromCover = $derived.by(() => {
     const t = player.xfade_from;
@@ -2117,6 +2122,7 @@
     add('shuffle', tr('Shuffle'), ShuffleIcon, toggleShuffle, { hint: player.shuffle ? tr('On') : tr('Off'), keywords: 'shuffle amesteca aleatoriu' });
     add('repeat', tr('Repeat'), RepeatIcon, cycleRepeatUi, { hint: player.repeat === 'off' ? tr('Off') : player.repeat === 'one' ? tr('One song') : tr('All'), keywords: 'repeat repeta loop', onType: true });
     add('automix', 'AutoMix', AudioWave01Icon, toggleAutoMix, { hint: settings.automix ? tr('On') : tr('Off'), keywords: 'dj mix blend crossfade' });
+    add('karaoke', tr('Karaoke'), Mic01Icon, toggleKaraoke, { hint: settings.karaoke ? tr('On') : tr('Off'), keywords: 'karaoke sing voice vocals voce canta' });
     add('mute', player.volume < 0.01 ? tr('Unmute') : tr('Mute'), VolumeMute01Icon, toggleMute, { keywords: 'mute volume sunet volum', onType: true });
 
     if (online) for (const m of shownMixes) add(`mix:${m.id}`, tr(MIX_NAMES[m.id].name), PlayIcon, () => playMix(m), { hint: tr('Mix'), keywords: 'mix daily zilnic' });
@@ -4707,6 +4713,30 @@
               </div>
             </div>
           {/if}
+          <div class="set-row">
+            <span class="lb"><Hi icon={Mic01Icon} size={20} /> {tr('Karaoke')}
+              <span class="set-meta">{tr('Turns the singer down so you can sing')}. {tr('Works best on studio recordings. Backing vocals and echo can stay')}</span>
+            </span>
+            <Toggle checked={!!settings.karaoke} label={tr('Karaoke')} onchange={(v) => { settings.karaoke = v; api.setSettings(settings); }} />
+          </div>
+          {#if settings.karaoke}
+            <div class="set-row">
+              <span class="lb">{tr('Voice')}
+                <span class="set-meta">{(settings.karaoke_voice ?? 0) < 0.01 ? tr('Gone') : tr('{n}% left', { n: Math.round((settings.karaoke_voice ?? 0) * 100) })}</span>
+              </span>
+              <div class="set-ctl">
+                <Slider
+                  value={Math.round((settings.karaoke_voice ?? 0) * 100)}
+                  max={100}
+                  live={true}
+                  showTip={true}
+                  format={(v) => `${Math.round(v)}%`}
+                  oninput={(v) => { settings.karaoke_voice = Math.round(v) / 100; api.setSettings(settings); }}
+                  onchange={(v) => { settings.karaoke_voice = Math.round(v) / 100; api.setSettings(settings); }}
+                />
+              </div>
+            </div>
+          {/if}
           <div class="set-row set-eq">
             <div class="set-eq-head">
               <span class="lb"><Hi icon={SlidersHorizontalIcon} size={20} /> {tr('Equalizer')}
@@ -5452,6 +5482,15 @@
               btnSize="lg"
             />
             <span class="np-x np-look"><LyricsLook {settings} onsave={() => api.setSettings(settings)} /></span>
+            <IconBtn
+              class="np-sing"
+              icon={Mic01Icon}
+              size={22}
+              on={!!settings.karaoke}
+              onclick={toggleKaraoke}
+              title={tr('Karaoke: turn the voice down')}
+              btnSize="lg"
+            />
             <span class="np-x np-sleep">
               <SleepTimer
                 trackId={player.track?.id ?? null}

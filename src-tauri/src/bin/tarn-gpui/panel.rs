@@ -960,6 +960,29 @@ impl Tarn {
         if let Some(b) = wh_top {
             col = col.child(div().mb(px(20.)).child(b));
         }
+        col = col.child(
+            div()
+                .flex()
+                .justify_end()
+                .gap(px(2.))
+                .mb(px(4.))
+                .child(
+                    IconBtn::new("ly-sing", "Mic01Icon", 18.)
+                        .on(self.settings.karaoke)
+                        .render(t)
+                        .tooltip(ui::tooltip(tr("Karaoke: turn the voice down")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let on = !this.settings.karaoke;
+                            this.set_karaoke(on, cx)
+                        })),
+                )
+                .child(
+                    IconBtn::new("ly-card", "Image01Icon", 18.)
+                        .render(t)
+                        .tooltip(ui::tooltip(tr("Share lyrics as picture")))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_lyric_card(None, cx))),
+                ),
+        );
         let focus = self.pnl.ly_focus.clone();
         for (i, ln) in l.lines.iter().enumerate() {
             if self.settings.lyrics_dots && st.gaps.get(i).copied().flatten().is_some() {
@@ -984,7 +1007,8 @@ impl Tarn {
                 .font_family(ui::fam(size))
                 .line_height(px(lh))
                 .font_weight(fw(weight))
-                .text_color(color);
+                .text_color(color)
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.lyric_menu(e.position, i, cx)));
             if !stat {
                 let s = ln.start_ms.unwrap_or(0) as f64 / 1000.;
                 line = line.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
@@ -1012,6 +1036,15 @@ impl Tarn {
             col = col.child(div().mt(px(16.)).child(b));
         }
         col.into_any_element()
+    }
+
+    /// Right click on a lyric line.
+    pub fn lyric_menu(&mut self, at: gpui::Point<gpui::Pixels>, i: usize, cx: &mut Context<Self>) {
+        let mut out = vec![crate::menus::MenuEntry::new(tr("Share as picture"), move |this, _, cx| this.open_lyric_card(Some(i), cx)).icon("Image01Icon")];
+        if let Some(text) = self.lyrics.as_ref().and_then(|l| l.lines.get(i)).map(|l| l.text.clone()).filter(|t| !t.trim().is_empty()) {
+            out.push(crate::menus::MenuEntry::new(tr("Copy line"), move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()))).icon("Copy01Icon"));
+        }
+        self.open_menu(f32::from(at.x), f32::from(at.y), out, cx);
     }
 
     /// `scrollIntoView({ block: 'center', behavior: 'smooth' })` on the focus line.

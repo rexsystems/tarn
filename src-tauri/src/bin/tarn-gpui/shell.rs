@@ -603,7 +603,7 @@ impl Tarn {
             .key_context("Tarn")
             .track_focus(&focus)
             .capture_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| {
-                if this.wrapped_key(e, cx) {
+                if this.quiz_key(e, cx) || this.wrapped_key(e, cx) {
                     cx.stop_propagation();
                 }
             }))

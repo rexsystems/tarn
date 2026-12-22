@@ -210,6 +210,10 @@ export interface Settings {
   speed_keep_pitch?: boolean;
   /** Reverb wet amount 0..1 (0 = off). */
   reverb?: number;
+  /** Turn the singer down (karaoke). */
+  karaoke?: boolean;
+  /** How much of the voice stays, 0..1. */
+  karaoke_voice?: number;
   /** Colour theme. */
   theme?: 'dark' | 'light' | 'oled' | 'system';
   /** Fixed accent "#rrggbb"; null = from the cover art. */

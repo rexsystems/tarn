@@ -8501,6 +8501,7 @@ dependencies = [
  "rand 0.8.8",
  "raw-window-handle",
  "reqwest 0.12.28",
+ "resvg",
  "rodio",
  "rquickjs-sys",
  "rust-embed",

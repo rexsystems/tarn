@@ -2045,6 +2045,17 @@ impl Tarn {
             ));
             v.push(self.slider_row(tiny, w, "reverb", "Reverb".into(), format!("{}%", (s.reverb * 100.).round()), (s.reverb * 100.).round() as f32, t, cx));
         }
+        v.push(self.tog_row(
+            "karaoke",
+            None,
+            tr("Karaoke"),
+            Some(tr("Turns the singer down. The microphone button in the player sets how much")),
+            s.karaoke,
+            false,
+            |this, v, cx| this.set_karaoke(v, cx),
+            t,
+            cx,
+        ));
         // ---- equalizer
         {
             let label = tr("Equalizer");

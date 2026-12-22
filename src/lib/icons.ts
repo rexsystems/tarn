@@ -151,3 +151,8 @@ export const CastIcon = [
   ['path', { d: 'M2 16a4 4 0 0 1 4 4', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '1.5', key: '2' }],
   ['path', { d: 'M2 20h.01', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: '2', key: '3' }],
 ] as const;
+export { Mic01Icon } from '@hugeicons/core-free-icons';
+export { PartyPopperIcon } from '@hugeicons/core-free-icons';
+export { GameController02Icon } from '@hugeicons/core-free-icons';
+export { Image01Icon } from '@hugeicons/core-free-icons';
+export { ChampionIcon } from '@hugeicons/core-free-icons';

@@ -46,6 +46,9 @@ impl Tarn {
     pub fn render_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.palette_focus(window, cx);
         let mut out = vec![];
+        out.extend(self.render_votes(window, cx));
+        out.extend(self.render_quiz(window, cx));
+        out.extend(self.render_sing(window, cx));
         if let Some(p) = self.render_popovers(window, cx) {
             out.push(p);
         }
@@ -79,6 +82,7 @@ impl Tarn {
         if let Some(m) = self.render_wrapped(window, cx) {
             out.push(m);
         }
+        out.extend(self.render_share(window, cx));
         if let Some(p) = self.render_party(window, cx) {
             out.push(p);
         }
@@ -332,6 +336,8 @@ impl Tarn {
             "history" => self.go(crate::app::View::History, cx),
             "downloads" => self.go(crate::app::View::Downloads, cx),
             "settings" => self.go(crate::app::View::Settings, cx),
+            "party" => self.open_votes(cx),
+            "quiz" => self.open_quiz(cx),
             "library" => self.go(crate::app::View::Library, cx),
             "liked" => self.go(crate::app::View::Playlist { playlist_id: "LM".into() }, cx),
             "signin" => self.send("open_login", serde_json::json!({}), cx),
@@ -431,7 +437,9 @@ impl Tarn {
         if signed {
             m = m.child(item("liked", "FavouriteIcon", "Liked Music", cx)).child(item("library", "LibraryIcon", "Library", cx));
         }
-        m = m.child(item("downloads", "Download04Icon", "Downloads", cx)).child(sep()).child(item("settings", "Settings02Icon", "Settings", cx));
+        m = m.child(item("downloads", "Download04Icon", "Downloads", cx));
+        m = m.child(sep()).child(item("party", "PartyPopperIcon", "Party", cx)).child(item("quiz", "GameController02Icon", "Guess the song", cx));
+        m = m.child(sep()).child(item("settings", "Settings02Icon", "Settings", cx));
         if signed {
             m = m.child(item("signout", "Logout03Icon", "Sign out", cx));
         }

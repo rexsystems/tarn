@@ -460,7 +460,8 @@ impl Tarn {
     }
 
     pub fn main_w(&self) -> f32 {
-        self.win_w - crate::shell::SIDE
+        // The side panel takes its share (358 with the floating look).
+        self.win_w - crate::shell::SIDE - if self.pnl.vis { 360. } else { 0. }
     }
 
     pub fn render_stats(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -612,7 +613,8 @@ impl Tarn {
 
         // .st-hero-main
         let vw = self.win_w;
-        let n_size = (0.058 * vw).clamp(36., 64.);
+        // Smaller next to an open side panel, or it runs into the artist.
+        let n_size = (0.058 * vw).min(0.07 * w_out).clamp(32., 64.);
         let big = div()
             .flex()
             .flex_col()

@@ -102,7 +102,7 @@ pub async fn start(_app: Arc<crate::App>, _handle: Host) -> RemoteInfo {
     RemoteInfo { running: false, url: None, qr_svg: None, error: Some("Phone remote runs on desktop".into()) }
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut b = [0u8; 24];
     rand::rngs::OsRng.fill_bytes(&mut b);
     hex::encode(b)
@@ -138,7 +138,7 @@ pub fn forget_token(dir: &std::path::Path) {
 /// The address other devices on the LAN reach us at. Connecting a UDP
 /// socket sends nothing; it only asks the OS which interface it would use.
 #[cfg(desktop)]
-fn lan_ip() -> Option<IpAddr> {
+pub(crate) fn lan_ip() -> Option<IpAddr> {
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
     s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, never routed
     let ip = s.local_addr().ok()?.ip();
@@ -146,7 +146,7 @@ fn lan_ip() -> Option<IpAddr> {
 }
 
 #[cfg(desktop)]
-fn qr(text: &str) -> Option<String> {
+pub(crate) fn qr(text: &str) -> Option<String> {
     use qrcode::render::svg;
     let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
     Some(
@@ -175,7 +175,7 @@ pub(crate) fn is_local_peer(ip: IpAddr) -> bool {
 
 /// Constant-time token check.
 #[cfg(desktop)]
-fn token_ok(given: &str, want: &str) -> bool {
+pub(crate) fn token_ok(given: &str, want: &str) -> bool {
     let (a, b) = (given.as_bytes(), want.as_bytes());
     if a.len() != b.len() {
         return false;
@@ -217,15 +217,17 @@ async fn serve(listener: TcpListener, srv: Arc<Server>, mut stop: tokio::sync::w
 }
 
 #[cfg(desktop)]
-struct Request {
-    method: String,
-    path: String,
-    token: Option<String>,
-    body: Vec<u8>,
+pub(crate) struct Request {
+    pub method: String,
+    pub path: String,
+    pub token: Option<String>,
+    /// Party guests only (`votes.rs`).
+    pub guest: Option<String>,
+    pub body: Vec<u8>,
 }
 
 #[cfg(desktop)]
-async fn read_request(sock: &mut TcpStream) -> Option<Request> {
+pub(crate) async fn read_request(sock: &mut TcpStream) -> Option<Request> {
     let mut buf = Vec::with_capacity(1024);
     let mut tmp = [0u8; 1024];
     let head_end = loop {
@@ -248,12 +250,14 @@ async fn read_request(sock: &mut TcpStream) -> Option<Request> {
     let path = first.next()?.to_string();
     let mut len = 0usize;
     let mut token = None;
+    let mut guest = None;
     for l in lines {
         let Some((k, v)) = l.split_once(':') else { continue };
         let v = v.trim();
         match k.trim().to_ascii_lowercase().as_str() {
             "content-length" => len = v.parse().ok()?,
             "x-tarn-token" => token = Some(v.to_string()),
+            "x-tarn-guest" => guest = Some(v.to_string()),
             _ => {}
         }
     }
@@ -269,11 +273,11 @@ async fn read_request(sock: &mut TcpStream) -> Option<Request> {
         body.extend_from_slice(&tmp[..n]);
     }
     body.truncate(len);
-    Some(Request { method, path, token, body })
+    Some(Request { method, path, token, guest, body })
 }
 
 #[cfg(desktop)]
-async fn respond(sock: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
+pub(crate) async fn respond(sock: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n\
@@ -287,7 +291,7 @@ async fn respond(sock: &mut TcpStream, status: &str, ctype: &str, body: &[u8]) {
 }
 
 #[cfg(desktop)]
-async fn json<T: Serialize>(sock: &mut TcpStream, v: &T) {
+pub(crate) async fn json<T: Serialize>(sock: &mut TcpStream, v: &T) {
     let b = serde_json::to_vec(v).unwrap_or_default();
     respond(sock, "200 OK", "application/json", &b).await;
 }
@@ -320,7 +324,7 @@ struct Cmd {
     track: Option<Track>,
 }
 
-fn query_param<'a>(path: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn query_param<'a>(path: &'a str, key: &str) -> Option<&'a str> {
     let q = path.split_once('?')?.1;
     for part in q.split('&') {
         let (k, v) = part.split_once('=')?;
@@ -331,7 +335,7 @@ fn query_param<'a>(path: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
-fn url_decode(s: &str) -> String {
+pub(crate) fn url_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

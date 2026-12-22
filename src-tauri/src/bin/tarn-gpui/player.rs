@@ -508,6 +508,35 @@ impl Tarn {
                     .child(SharedString::from(label)),
             );
         }
+        let mut extra: Vec<(&'static str, String, String, fn(&mut Tarn, &mut Context<Tarn>))> = vec![];
+        if self.votes.info.running {
+            let label = format!("{} · {}", tr("Party"), crate::votes_ui::guests_label(self.votes.info.guests));
+            extra.push(("party-chip", label, tr("Show the party"), |this, cx| this.open_votes(cx)));
+        }
+        if self.settings.karaoke {
+            extra.push(("sing-chip", tr("Karaoke"), tr("Bring the voice back"), |this, cx| this.set_karaoke(false, cx)));
+        }
+        for (id, label, tip, run) in extra {
+            let tc = t.text;
+            chips = chips.child(
+                div()
+                    .id(id)
+                    .px(px(7.))
+                    .py(px(1.))
+                    .border_1()
+                    .border_color(t.accent)
+                    .rounded_full()
+                    .bg(t.bg_player)
+                    .text_color(t.text_2)
+                    .text_size(px(10.5))
+                    .line_height(px(14.))
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(tc))
+                    .tooltip(ui::tooltip(tip))
+                    .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
+                    .child(SharedString::from(label)),
+            );
+        }
         if fx_on {
             let fx = self.fx_preset();
             let label: SharedString = match fx {
@@ -997,6 +1026,9 @@ impl Tarn {
         }
         if w >= 379. {
             row = row.child(self.render_jam_btn(cx));
+        }
+        if w >= 425. {
+            row = row.child(self.render_sing_btn(cx));
         }
         if w >= 149. {
             let muted = volume < 0.01;

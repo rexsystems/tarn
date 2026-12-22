@@ -727,6 +727,16 @@ impl Tarn {
             if let Some(e) = &j.error {
                 col = col.child(div().text_size(px(12.)).text_color(t.danger).child(e.clone()));
             }
+            // In the same room it's the other thing: one speaker, many phones.
+            col = col.child(div().h(px(1.)).bg(t.line)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().child(ui::txt(13.5, 18., 550., t.text).child(tr("Party"))).child(meta2(t, tr("Everyone in the room asks for songs and votes from their phone"))))
+                    .child(sec_btn("jq-party", tr("Start"), false, t).on_click(cx.listener(|this, _, _, cx| this.open_votes(cx)))),
+            );
         }
         col.into_any_element()
     }

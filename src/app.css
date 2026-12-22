@@ -2288,10 +2288,11 @@ html[data-float='1'] .main.with-panel {
   border-radius: 50%;
 }
 /* Least important first. Sizes assume 44px buttons. */
-@container np-l (max-width: 321px) { .np-dislike { display: none; } }
-@container np-l (max-width: 275px) { .np-save { display: none; } }
-@container np-l (max-width: 229px) { .np-radio { display: none; } }
-@container np-l (max-width: 183px) { .np-sleep { display: none; } }
+@container np-l (max-width: 367px) { .np-dislike { display: none; } }
+@container np-l (max-width: 321px) { .np-save { display: none; } }
+@container np-l (max-width: 275px) { .np-radio { display: none; } }
+@container np-l (max-width: 229px) { .np-sleep { display: none; } }
+@container np-l (max-width: 183px) { .np-sing { display: none; } }
 @container np-l (max-width: 137px) { .np-look { display: none; } }
 @container np-r (max-width: 365px) { .np-jam { display: none; } }
 @container np-r (max-width: 319px) { .np-remote { display: none; } }
@@ -4646,20 +4647,23 @@ img, svg { -webkit-user-drag: none; }
     gap: 8px;
   }
   .np-ctrls {
-    /* Transport on top, then one row: AutoMix, look, sleep | lyrics, queue. */
+    /* Transport on top, then one row: AutoMix, look, karaoke, sleep | lyrics, queue. */
     grid-template-columns: auto auto;
+    /* Seven buttons (with Cast) have to fit a 320px phone. */
+    --np-gap: clamp(0px, calc((100vw - 342px) / 6), 18px);
     justify-content: center;
-    gap: 10px 18px;
+    gap: 10px var(--np-gap);
   }
   .np-transport { grid-column: 1 / -1; order: -1; }
   .np-side,
   .np-side.end {
     display: flex;
     justify-content: center;
-    gap: 18px;
+    gap: var(--np-gap);
     container-type: normal;
     overflow: visible;
   }
+  .np-side .ibtn.lg { min-width: 0; flex-shrink: 0; width: min(44px, calc((100vw - 34px) / 7)); }
   .np-side .np-like,
   .np-side .np-dislike,
   .np-side .np-save,

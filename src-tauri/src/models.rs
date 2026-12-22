@@ -347,6 +347,12 @@ pub struct Settings {
     /// Reverb amount 0..=1 (0 = off).
     #[serde(default)]
     pub reverb: f64,
+    /// Karaoke: the singer is turned down to `karaoke_voice`.
+    #[serde(default)]
+    pub karaoke: bool,
+    /// What is left of the voice in karaoke, 0..=1.
+    #[serde(default)]
+    pub karaoke_voice: f64,
     /// Output device name (None = system default).
     #[serde(default)]
     pub output_device: Option<String>,
@@ -534,6 +540,8 @@ impl Default for Settings {
             speed: default_speed(),
             speed_keep_pitch: false,
             reverb: 0.0,
+            karaoke: false,
+            karaoke_voice: 0.0,
             output_device: None,
             output_auto_switch: false,
             crossfade_curve_out: default_curve(),
@@ -620,6 +628,15 @@ impl Settings {
             crate::automix::config(&base, self.automix_style())
         } else {
             base
+        }
+    }
+
+    /// How much of the voice to take out, 0 = karaoke off.
+    pub fn karaoke_cut(&self) -> f64 {
+        if self.karaoke {
+            1.0 - self.karaoke_voice.clamp(0.0, 0.95)
+        } else {
+            0.0
         }
     }
 

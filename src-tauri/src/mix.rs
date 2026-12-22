@@ -210,6 +210,7 @@ struct Inner {
     fx: Fx,
     speed_stage: Option<Vari>,
     reverb: Option<crate::fx::Reverb>,
+    karaoke: Option<crate::karaoke::Karaoke>,
     fx_fmt: (u32, usize),
 }
 
@@ -219,11 +220,13 @@ pub struct Fx {
     pub speed: f64,
     pub keep_pitch: bool,
     pub reverb: f32,
+    /// How much of the singer to take out, 0 = karaoke off.
+    pub karaoke: f32,
 }
 
 impl Default for Fx {
     fn default() -> Self {
-        Self { speed: 1.0, keep_pitch: false, reverb: 0.0 }
+        Self { speed: 1.0, keep_pitch: false, reverb: 0.0, karaoke: 0.0 }
     }
 }
 
@@ -290,6 +293,7 @@ impl Mixer {
                 fx: Fx::default(),
                 speed_stage: None,
                 reverb: None,
+                karaoke: None,
                 fx_fmt: (sr, ch as usize),
             })),
             samples,
@@ -640,6 +644,12 @@ impl Mixer {
             }
             (_, false) => g.reverb = None,
         }
+        // Turned off, it fades out and drops itself in `render_fx`.
+        match g.karaoke.as_mut() {
+            Some(k) => k.set(fx.karaoke),
+            None if fx.karaoke > 0.0 => g.karaoke = Some(crate::karaoke::Karaoke::new(g.sr, fx.karaoke)),
+            None => {}
+        }
     }
 
 
@@ -704,6 +714,7 @@ impl Inner {
         self.rebuild_speed();
         self.reverb = (self.fx.reverb > 0.0)
             .then(|| crate::fx::Reverb::new(self.sr, self.ch.max(1) as usize, self.fx.reverb));
+        self.karaoke = (self.fx.karaoke > 0.0).then(|| crate::karaoke::Karaoke::new(self.sr, self.fx.karaoke));
     }
 
     fn take_next_gain(&mut self) {
@@ -802,7 +813,7 @@ impl MixerSource {
             g.frame_i += 1;
             return Some(v);
         }
-        if g.fx.speed == 1.0 && g.fx.reverb <= 0.0 && g.speed_stage.is_none() {
+        if g.fx.speed == 1.0 && g.fx.reverb <= 0.0 && g.speed_stage.is_none() && g.karaoke.is_none() {
             self.render(g);
         } else {
             self.render_fx(g);
@@ -839,6 +850,12 @@ impl MixerSource {
             self.render(g);
             let n = ch.min(g.frame.len());
             out[..n].copy_from_slice(&g.frame[..n]);
+        }
+        if let Some(k) = g.karaoke.as_mut() {
+            k.process(&mut out);
+            if k.done() {
+                g.karaoke = None;
+            }
         }
         if let Some(r) = g.reverb.as_mut() {
             r.process(&mut out);

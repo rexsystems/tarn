@@ -120,10 +120,26 @@ impl Tarn {
         let map = app_shortcuts(&self.settings.shortcuts);
         let action = combo.as_deref().and_then(|c| action_for(&map, c));
         let m = &k.modifiers;
-        if action.as_deref() == Some("palette") && self.dialog.is_none() {
+        if action.as_deref() == Some("palette") && self.dialog.is_none() && !self.card.open {
             self.toggle_palette(cx);
             cx.stop_propagation();
             return;
+        }
+        if self.card.open || self.sing.open || self.votes.open && !self.pal.open {
+            if k.key == "escape" {
+                if self.card.open {
+                    self.close_card(cx);
+                } else if self.sing.open {
+                    self.close_sing(cx);
+                } else {
+                    self.close_votes(cx);
+                }
+                cx.stop_propagation();
+                return;
+            }
+            if self.card.open {
+                return;
+            }
         }
         if self.pal.open {
             if k.key == "escape" {
