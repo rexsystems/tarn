@@ -7,6 +7,10 @@ fn main() {
     if std::env::var_os("CARGO_FEATURE_WHISPER").is_some() && target != "aarch64-pc-windows-msvc" {
         println!("cargo:rustc-cfg=tarn_whisper");
     }
+    println!("cargo::rustc-check-cfg=cfg(tarn_vulkan)");
+    if std::env::var_os("CARGO_FEATURE_VULKAN").is_some() && !target.contains("apple") {
+        println!("cargo:rustc-cfg=tarn_vulkan");
+    }
     // oboe (audio) is C++ and is built without a C++ runtime; Android's libc
     // does not provide one, so link libc++ statically or the .so fails to
     // load (`cannot locate symbol "__cxa_pure_virtual"`).

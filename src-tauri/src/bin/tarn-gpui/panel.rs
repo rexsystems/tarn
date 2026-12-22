@@ -82,6 +82,29 @@ fn sung_ms(text: &str) -> f64 {
     (text.chars().count() as f64 * 85.).max(900.)
 }
 
+/// 0..1 through a line whose words have their own times.
+fn sung_share(words: &[(u32, u32)], ms: f64) -> Option<f64> {
+    let total = words.last()?.1.max(1) as f64;
+    let k = words.partition_point(|w| w.0 as f64 <= ms);
+    if k == 0 {
+        return Some(0.);
+    }
+    let (t0, n0) = words[k - 1];
+    let Some(&(t1, n1)) = words.get(k) else { return Some(1.) };
+    let p = (ms - t0 as f64) / (t1 - t0).max(1) as f64;
+    Some((n0 as f64 + (n1 as f64 - n0 as f64) * p) / total)
+}
+
+#[cfg(test)]
+#[test]
+fn letters_follow_the_words() {
+    // Two words of five letters with a pause between them.
+    let w = [(1000, 0), (1500, 5), (3000, 5), (3500, 10)];
+    let at = |ms| sung_share(&w, ms).unwrap();
+    assert_eq!((at(500.), at(1000.), at(1250.), at(2000.), at(3250.), at(9000.)), (0., 0., 0.25, 0.5, 0.75, 1.));
+    assert_eq!(sung_share(&[], 5.), None);
+}
+
 pub fn ly_state(l: Option<&Lyrics>, ms: f64, dots: bool) -> LyState {
     let mut s = LyState::default();
     let Some(l) = l.filter(|l| l.synced) else { return s };
@@ -99,7 +122,7 @@ pub fn ly_state(l: Option<&Lyrics>, ms: f64, dots: bool) -> LyState {
         let gap_start = if i == 0 { 0. } else { prev_end + 400. };
         let min = if i == 0 { 5000. } else { 4500. };
         s.gaps.push((st - gap_start >= min).then_some((gap_start, st)));
-        prev_end = st + sung_ms(&ln.text);
+        prev_end = ln.words.last().map(|w| w.0 as f64).unwrap_or(st + sung_ms(&ln.text));
     }
     if dots {
         s.gap_now = s.gaps.iter().position(|g| g.is_some_and(|(a, b)| ms >= a && ms < b));
@@ -112,7 +135,9 @@ pub fn ly_state(l: Option<&Lyrics>, ms: f64, dots: bool) -> LyState {
         let start = ln.start_ms.unwrap_or(0) as f64;
         let next = l.lines[a + 1..].iter().find_map(|n| n.start_ms).map(|v| v as f64).unwrap_or(f64::INFINITY);
         let dur = (next - start).min(sung_ms(&ln.text));
-        s.progress = if !dur.is_finite() || dur <= 0. { 1. } else { ((ms - start) / dur).clamp(0., 1.) };
+        s.progress = if let Some(p) = sung_share(&ln.words, ms) {
+            p
+        } else if !dur.is_finite() || dur <= 0. { 1. } else { ((ms - start) / dur).clamp(0., 1.) };
     }
     s
 }

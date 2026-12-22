@@ -717,6 +717,13 @@ impl Inner {
         self.karaoke = (self.fx.karaoke > 0.0).then(|| crate::karaoke::Karaoke::new(self.sr, self.fx.karaoke));
     }
 
+    /// Every deck that sounds already has the voice out (see `stem`).
+    fn unsung(&self) -> bool {
+        let out = self.current.as_ref().is_none_or(|s| s.unsung());
+        let mixing = self.xf_len > 0 && self.xf_wait == 0;
+        out && (!mixing || self.incoming.as_ref().is_none_or(|s| s.unsung()))
+    }
+
     fn take_next_gain(&mut self) {
         let g = std::mem::replace(&mut self.next_gain, 1.0);
         self.cur_gain = g;
@@ -813,7 +820,9 @@ impl MixerSource {
             g.frame_i += 1;
             return Some(v);
         }
-        if g.fx.speed == 1.0 && g.fx.reverb <= 0.0 && g.speed_stage.is_none() && g.karaoke.is_none() {
+        // Karaoke with AI ran out of ready song: the live version takes over.
+        let live = g.fx.karaoke > 0.0 && !g.unsung();
+        if g.fx.speed == 1.0 && g.fx.reverb <= 0.0 && g.speed_stage.is_none() && g.karaoke.is_none() && !live {
             self.render(g);
         } else {
             self.render_fx(g);
@@ -851,7 +860,12 @@ impl MixerSource {
             let n = ch.min(g.frame.len());
             out[..n].copy_from_slice(&g.frame[..n]);
         }
+        let live = if g.unsung() { 0.0 } else { g.fx.karaoke };
+        if g.karaoke.is_none() && live > 0.0 {
+            g.karaoke = Some(crate::karaoke::Karaoke::new(g.sr, live));
+        }
         if let Some(k) = g.karaoke.as_mut() {
+            k.set(live);
             k.process(&mut out);
             if k.done() {
                 g.karaoke = None;

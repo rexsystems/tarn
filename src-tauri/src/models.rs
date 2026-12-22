@@ -222,10 +222,14 @@ pub struct Collection {
     pub saved: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct LyricLine {
     pub text: String,
     pub start_ms: Option<u32>,
+    /// When known, how far into the line the singer is: (ms, letters sung by
+    /// then, spaces not counted), in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -353,6 +357,16 @@ pub struct Settings {
     /// What is left of the voice in karaoke, 0..=1.
     #[serde(default)]
     pub karaoke_voice: f64,
+    /// Karaoke uses the neural network (`separate`) rather than the live
+    /// version alone.
+    #[serde(default)]
+    pub karaoke_ai: bool,
+    /// Karaoke listens to the microphone and gives a score.
+    #[serde(default)]
+    pub karaoke_mic: bool,
+    /// Microphone for it (None = system default).
+    #[serde(default)]
+    pub karaoke_mic_device: Option<String>,
     /// Output device name (None = system default).
     #[serde(default)]
     pub output_device: Option<String>,
@@ -459,7 +473,7 @@ pub struct Settings {
     /// once the model is downloaded).
     #[serde(default)]
     pub lyrics_whisper_auto: bool,
-    /// Whisper model: "fast" | "balanced" | "best".
+    /// Whisper model: "auto" | "fast" | "balanced" | "best".
     #[serde(default = "default_whisper_model")]
     pub lyrics_whisper_model: String,
     /// Lyrics: soft glow on the letters being sung.
@@ -542,6 +556,9 @@ impl Default for Settings {
             reverb: 0.0,
             karaoke: false,
             karaoke_voice: 0.0,
+            karaoke_ai: false,
+            karaoke_mic: false,
+            karaoke_mic_device: None,
             output_device: None,
             output_auto_switch: false,
             crossfade_curve_out: default_curve(),
@@ -631,6 +648,11 @@ impl Settings {
         }
     }
 
+    /// The same for the neural network, 0 when it is off.
+    pub fn karaoke_ai_cut(&self) -> f32 {
+        if self.karaoke_ai { self.karaoke_cut() as f32 } else { 0.0 }
+    }
+
     /// How much of the voice to take out, 0 = karaoke off.
     pub fn karaoke_cut(&self) -> f64 {
         if self.karaoke {
@@ -700,7 +722,7 @@ fn default_speed() -> f64 {
     1.0
 }
 fn default_whisper_model() -> String {
-    "balanced".into()
+    "auto".into()
 }
 fn default_lyrics_style() -> String {
     "classic".into()

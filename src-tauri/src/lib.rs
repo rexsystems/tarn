@@ -8,7 +8,12 @@ mod color;
 pub mod decode;
 mod eq;
 mod fx;
+pub mod ears;
 pub mod karaoke;
+pub mod separate;
+#[cfg(desktop)]
+pub mod sing;
+pub mod stem;
 mod viz;
 #[cfg(feature = "native")]
 mod haptics;
@@ -182,10 +187,19 @@ pub struct App {
 impl App {
     fn new() -> anyhow::Result<Self> {
         let store = SessionStore::new()?;
-        let settings = load_settings(store.data_dir());
+        let mut settings = load_settings(store.data_dir());
         smart::init(store.data_dir());
         netstats::init(store.data_dir());
         whisper::init(store.data_dir());
+        // "balanced" was the default before "auto": whoever has no model yet
+        // never chose it.
+        if settings.lyrics_whisper_model == "balanced" && !whisper::any_model() {
+            settings.lyrics_whisper_model = "auto".into();
+        }
+        separate::init(store.data_dir());
+        #[cfg(desktop)]
+        sing::init(store.data_dir());
+        stem::set_cut(settings.karaoke_ai_cut());
         let ytm = std::sync::Arc::new(Ytm::new()?);
         ytm.apply_settings(&settings);
         ytm.set_offline(settings.offline_mode);
@@ -1089,6 +1103,72 @@ pub(crate) async fn lyrics_online(app: &App, id: &str) -> Result<Lyrics, String>
         }
     }
     yt
+}
+
+/// Karaoke with AI: the model, and the song being worked on.
+#[tauri::command]
+fn voices_status() -> separate::Status {
+    separate::status()
+}
+
+#[tauri::command]
+async fn voices_download() -> Result<(), String> {
+    separate::download().await
+}
+
+#[tauri::command]
+fn voices_cancel() {
+    separate::cancel_download();
+}
+
+/// Drop the model and the voices made with it.
+#[tauri::command]
+fn voices_delete() {
+    separate::delete();
+}
+
+/// The player, as the voice worker sees it.
+#[cfg(feature = "stems")]
+pub(crate) struct VoiceDeck(pub(crate) std::sync::Arc<App>);
+
+#[cfg(feature = "stems")]
+impl separate::Deck for VoiceDeck {
+    fn wanted(&self) -> bool {
+        let s = self.0.settings.lock();
+        s.karaoke && s.karaoke_ai
+    }
+    fn now(&self) -> Option<(String, std::sync::Arc<decode::GrowingBody>, f64)> {
+        self.0.player.heard()
+    }
+    fn next(&self) -> Option<String> {
+        let (q, i) = self.0.player.queue_and_index();
+        q.get(i + 1).map(|t| t.id.clone())
+    }
+    fn audio(&self, id: &str) -> Option<std::sync::Arc<decode::GrowingBody>> {
+        self.0.ytm.cache.read_complete(id).map(decode::GrowingBody::from_complete)
+    }
+}
+
+#[cfg(all(feature = "stems", desktop))]
+impl sing::Stage for VoiceDeck {
+    fn wanted(&self) -> Option<Option<String>> {
+        let s = self.0.settings.lock();
+        (s.karaoke && s.karaoke_ai && s.karaoke_mic && separate::have_model()).then(|| s.karaoke_mic_device.clone())
+    }
+    fn now(&self) -> Option<(String, Option<std::sync::Arc<stem::Stem>>, f64, f64, bool)> {
+        let (id, body, _) = self.0.player.heard()?;
+        let s = self.0.player.snapshot();
+        Some((id, body.stem(), s.position, s.duration, s.playing))
+    }
+}
+
+/// Microphones for the karaoke score.
+#[tauri::command]
+fn microphones() -> Vec<String> {
+    #[cfg(desktop)]
+    return sing::microphones();
+    #[cfg(not(desktop))]
+    Vec::new()
 }
 
 /// Whisper lyrics: models, the running job, songs done.
@@ -3123,6 +3203,7 @@ fn set_settings(app: AppS, handle: Host, settings: Settings) {
     settings.eq_bands = bands;
     app.player.set_eq(settings.eq_bands, settings.eq_enabled);
     app.player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb, settings.karaoke_cut());
+    stem::set_cut(settings.karaoke_ai_cut());
     {
         let before = output::prefs().0;
         output::set_prefs(settings.output_device.clone(), settings.output_auto_switch);
@@ -4132,6 +4213,11 @@ pub fn run() {
             whisper_forget,
             whisper_delete_model,
             whisper_clear,
+            voices_status,
+            voices_download,
+            voices_cancel,
+            voices_delete,
+            microphones,
             get_related,
             start_radio,
             play_song_radio,

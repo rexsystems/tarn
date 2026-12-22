@@ -2056,6 +2056,15 @@ impl Tarn {
             t,
             cx,
         ));
+        if self.voices.have_model {
+            let label = tr("Karaoke model and voices");
+            let meta = format!("{} MB", tarn_lib::separate::disk() / 1_000_000);
+            let b = self.btn("vox-del", tr("Delete"), true, t).on_click(cx.listener(|this, _, _, cx| {
+                this.set_s(cx, |s| s.karaoke_ai = false);
+                this.call::<()>("voices_delete", json!({}), cx, |this, _, cx| this.voices_refresh(cx));
+            }));
+            v.push(It { text: format!("{label} {meta} {}", tr("Delete")), el: self.row(tiny, lb(t, None, label, Some(meta)), b), row: true });
+        }
         // ---- equalizer
         {
             let label = tr("Equalizer");
@@ -2296,17 +2305,21 @@ impl Tarn {
         let opts = crate::wgen::MODELS
             .iter()
             .map(|(id, name)| {
-                let mb = st.models.iter().find(|m| m.id == *id).map(|m| m.mb).unwrap_or(0);
+                let real = if *id == "auto" { st.auto.as_str() } else { *id };
+                let mb = st.models.iter().find(|m| m.id == real).map(|m| m.mb).unwrap_or(0);
                 (id.to_string(), trf("{name} ({mb} MB)", &[("name", &tr(name)), ("mb", &mb.to_string())]))
             })
             .collect();
-        let cur = if s.lyrics_whisper_model.is_empty() { "balanced" } else { s.lyrics_whisper_model.as_str() };
+        let cur = if s.lyrics_whisper_model.is_empty() { "auto" } else { s.lyrics_whisper_model.as_str() };
         v.push(self.dd_row(
             tiny,
             "ly_whisper_model",
             None,
             tr("Whisper lyrics"),
-            Some(tr("Makes synced lyrics on this computer for songs that have none. Bigger models are slower and more accurate")),
+            Some(match &st.gpu {
+                Some(g) => trf("Makes synced lyrics on this computer for songs that have none, on the graphics card ({gpu})", &[("gpu", g)]),
+                None => tr("Makes synced lyrics on this computer for songs that have none. Bigger models are slower and more accurate"),
+            }),
             cur,
             opts,
             Rc::new(|this, v, cx| this.set_s(cx, |s| s.lyrics_whisper_model = v)),

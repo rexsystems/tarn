@@ -50,6 +50,8 @@ pub struct GrowingBody {
     last_progress: Mutex<Instant>,
     /// Optional media duration in seconds, used to map a seek time to a byte.
     duration_ms: AtomicU64,
+    /// The voice of this song on its own, once karaoke with AI made it.
+    stem: parking_lot::Mutex<Option<Arc<crate::stem::Stem>>>,
 }
 
 impl GrowingBody {
@@ -64,6 +66,7 @@ impl GrowingBody {
             buffering: AtomicBool::new(false),
             last_progress: Mutex::new(Instant::now()),
             duration_ms: AtomicU64::new(0),
+            stem: parking_lot::Mutex::new(None),
         })
     }
 
@@ -74,6 +77,14 @@ impl GrowingBody {
         *b.data.lock().unwrap() = bytes;
         b.finish();
         b
+    }
+
+    pub fn set_stem(&self, s: Option<Arc<crate::stem::Stem>>) {
+        *self.stem.lock() = s;
+    }
+
+    pub fn stem(&self) -> Option<Arc<crate::stem::Stem>> {
+        self.stem.lock().clone()
     }
 
     pub fn append(&self, chunk: &[u8]) {
@@ -465,6 +476,9 @@ pub struct AudioSource {
     pulled: u64,
     reopens: u8,
     len_at_packet: usize,
+    /// Frame of the song `leftover` starts at.
+    at: u64,
+    unsing: crate::stem::Unsing,
 }
 
 impl AudioSource {
@@ -505,8 +519,8 @@ impl AudioSource {
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| anyhow!("codec: {e}"))?;
 
-        let (leftover, spec) = match decode_next(&mut *format, &mut *decoder, track_id, &body)? {
-            DecodeOut::Packet(s, spec) => (s, spec),
+        let (leftover, spec, at) = match decode_next(&mut *format, &mut *decoder, track_id, &body)? {
+            DecodeOut::Packet(s, spec, at) => (s, spec, at),
             DecodeOut::Ended => return Err(anyhow!("no audio packets")),
             DecodeOut::Underrun => return Err(anyhow!("no audio packets (underrun at start)")),
             DecodeOut::Stall(e) => return Err(anyhow!("{e}")),
@@ -521,7 +535,7 @@ impl AudioSource {
         }
 
         let len_at_packet = body.len();
-        Ok(Self {
+        let mut src = Self {
             body,
             decoder,
             format,
@@ -533,7 +547,11 @@ impl AudioSource {
             pulled: 0,
             reopens: 0,
             len_at_packet,
-        })
+            at,
+            unsing: Default::default(),
+        };
+        src.take_voice();
+        Ok(src)
     }
 
     fn jump(&mut self, start: f64) -> Result<()> {
@@ -594,10 +612,12 @@ impl AudioSource {
             self.track_id,
             &self.body,
         )? {
-            DecodeOut::Packet(samples, spec) => {
+            DecodeOut::Packet(samples, spec, at) => {
                 self.leftover = samples;
                 self.leftover_pos = 0;
                 self.sample_rate = spec.rate;
+                self.at = at;
+                self.take_voice();
             }
             DecodeOut::Underrun => {
                 // Range isn't here yet - caller shows buffering and retries.
@@ -606,6 +626,23 @@ impl AudioSource {
             DecodeOut::Stall(e) => return Err(anyhow!("{e}")),
         }
         Ok(())
+    }
+
+    /// Karaoke with AI: the packet just decoded, without the voice.
+    fn take_voice(&mut self) {
+        let stem = self.body.stem();
+        self.unsing.run(stem.as_deref(), self.sample_rate, self.at, &mut self.leftover);
+    }
+
+    /// The voice is already out of what plays now.
+    pub fn unsung(&self) -> bool {
+        self.unsing.covers()
+    }
+
+    /// Frame of the song (by its own timestamps, so the same after a seek)
+    /// that the next sample belongs to.
+    pub fn frame(&self) -> u64 {
+        self.at + (self.leftover_pos / self.channels.max(1) as usize) as u64
     }
 
     fn playhead(&self) -> f64 {
@@ -667,10 +704,12 @@ impl AudioSource {
             self.track_id,
             &self.body,
         ) {
-            Ok(DecodeOut::Packet(samples, spec)) => {
+            Ok(DecodeOut::Packet(samples, spec, at)) => {
                 self.leftover = samples;
                 self.leftover_pos = 0;
                 self.sample_rate = spec.rate;
+                self.at = at;
+                self.take_voice();
                 self.len_at_packet = self.body.len();
                 Fill::Ok
             }
@@ -837,7 +876,8 @@ fn to_stereo(samples: &[i16], channels: Channels) -> Vec<i16> {
 }
 
 enum DecodeOut {
-    Packet(Vec<i16>, SignalSpec),
+    /// Samples, format, and the frame of the song they start at.
+    Packet(Vec<i16>, SignalSpec, u64),
     Underrun,
     Ended,
     Stall(String),
@@ -877,7 +917,14 @@ fn decode_next(
                 let spec = *decoded.spec();
                 let mut buf = SampleBuffer::<i16>::new(decoded.capacity() as u64, spec);
                 buf.copy_interleaved_ref(decoded);
-                return Ok(DecodeOut::Packet(to_stereo(buf.samples(), spec.channels), spec));
+                let at = match decoder.codec_params().time_base {
+                    Some(tb) => {
+                        let den = tb.denom.max(1) as u128;
+                        ((packet.ts() as u128 * tb.numer as u128 * spec.rate as u128 + den / 2) / den) as u64
+                    }
+                    None => packet.ts(),
+                };
+                return Ok(DecodeOut::Packet(to_stereo(buf.samples(), spec.channels), spec, at));
             }
             Err(SymError::DecodeError(_)) => {
                 decode_errors += 1;

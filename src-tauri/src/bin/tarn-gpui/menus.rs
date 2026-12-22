@@ -49,6 +49,7 @@ impl Tarn {
         out.extend(self.render_votes(window, cx));
         out.extend(self.render_quiz(window, cx));
         out.extend(self.render_sing(window, cx));
+        out.extend(self.render_sang(cx));
         if let Some(p) = self.render_popovers(window, cx) {
             out.push(p);
         }

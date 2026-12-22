@@ -139,7 +139,7 @@ jobs:
           workspaces: src-tauri -> target
           # Bump when .cargo/config.toml's GGML_* flags change: whisper-rs-sys
           # does not rebuild on its own.
-          key: ggml-avx2
+          key: ggml-avx2-llamafile
           shared-key: desktop-${{ matrix.platform_key }}
           cache-on-failure: true
 
@@ -190,11 +190,30 @@ jobs:
           "LIBCLANG_PATH=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "LIBCLANG_PATH=$found"
 
+      # Whisper lyrics on the graphics card: ggml's shaders are compiled with
+      # glslc, and need the Vulkan headers. Nothing of it is shipped.
+      - name: Vulkan SDK
+        if: matrix.rust_target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $v = "1.4.313.2"
+          $exe = "$env:RUNNER_TEMP\vulkan.exe"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$v/windows/vulkansdk-windows-X64-$v.exe" -OutFile $exe -MaximumRetryCount 5 -RetryIntervalSec 10
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash
+          Write-Host "sha256 $sum"
+          $sig = Get-AuthenticodeSignature $exe
+          if ($sig.Status -ne "Valid") { throw "Vulkan SDK installer signature: $($sig.Status)" }
+          Start-Process $exe -ArgumentList "--accept-licenses", "--default-answer", "--confirm-command", "install" -Wait
+          $dir = "C:\VulkanSDK\$v"
+          if (-not (Test-Path "$dir\Bin\glslc.exe")) { throw "glslc.exe not found" }
+          "VULKAN_SDK=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$dir\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
       - name: Build Tarn (Windows)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:ci --target ${{ matrix.rust_target }} --bundles nsis,msi --features native
+        run: pnpm run build:ci --target ${{ matrix.rust_target }} --bundles nsis,msi --features ${{ matrix.rust_target == 'x86_64-pc-windows-msvc' && 'native,vulkan' || 'native' }}
 
       - name: Resolve bundle dir
         id: bundle
@@ -300,7 +319,7 @@ jobs:
           workspaces: src-tauri -> target
           # Bump when .cargo/config.toml's GGML_* flags change: whisper-rs-sys
           # does not rebuild on its own.
-          key: ggml-avx2
+          key: ggml-avx2-llamafile
           shared-key: desktop-${{ matrix.platform_key }}
           cache-on-failure: true
 
@@ -339,6 +358,7 @@ jobs:
             libwayland-dev \
             wayland-protocols \
             libvulkan-dev \
+            glslc \
             libegl-dev \
             libfontconfig-dev \
             libfreetype-dev \
@@ -366,7 +386,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:linux:ci --features native
+        run: pnpm run build:linux:ci --features native,vulkan
 
       - name: Sign Linux package updaters
         # createUpdaterArtifacts signs AppImage; rpm/deb need an explicit sign for
@@ -484,7 +504,7 @@ jobs:
           workspaces: src-tauri -> target
           # Bump when .cargo/config.toml's GGML_* flags change: whisper-rs-sys
           # does not rebuild on its own.
-          key: ggml-avx2
+          key: ggml-avx2-llamafile
           shared-key: desktop-macos-${{ matrix.rust_target }}
           cache-on-failure: true
 

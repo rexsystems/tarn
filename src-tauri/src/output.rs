@@ -28,7 +28,7 @@ pub struct Devices {
 /// real logs, so swallow ALSA's own error printing (errors still come back to
 /// cpal as return values).
 #[cfg(target_os = "linux")]
-fn quiet_alsa() {
+pub(crate) fn quiet_alsa() {
     use std::os::raw::{c_char, c_int};
     static ONCE: std::sync::Once = std::sync::Once::new();
     // The real handler type is variadic; a callee that ignores the trailing
@@ -45,7 +45,7 @@ fn quiet_alsa() {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn quiet_alsa() {}
+pub(crate) fn quiet_alsa() {}
 
 pub fn list() -> Devices {
     quiet_alsa();

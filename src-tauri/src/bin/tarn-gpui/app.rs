@@ -257,17 +257,18 @@ pub fn is_auth_error(e: &str) -> bool {
 
 fn regex_like_sign_in_required(s: &str) -> bool {
     // sign.?in required
-    let b = s.as_bytes();
-    for i in 0..b.len() {
-        if s[i..].starts_with("sign") {
-            let rest = &s[i + 4..];
-            let rest = rest.strip_prefix(|c: char| c != 'i').unwrap_or(rest);
-            if rest.starts_with("in required") {
-                return true;
-            }
-        }
-    }
-    false
+    s.match_indices("sign").any(|(i, _)| {
+        let rest = &s[i + 4..];
+        rest.strip_prefix(|c: char| c != 'i').unwrap_or(rest).starts_with("in required")
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn errors_in_any_language_can_be_read() {
+    assert!(regex_like_sign_in_required("please sign-in required now"));
+    assert!(regex_like_sign_in_required("signin required"));
+    assert!(!regex_like_sign_in_required("n-am putut reda piesa: țară, îngheț, 歌"));
 }
 
 fn friendly_raw(e: &str, fallback: &str) -> String {
@@ -505,6 +506,8 @@ pub struct Tarn {
     pub lyrics_ready: bool,
     /// Whisper lyrics: models, the running job (None until the core answers).
     pub whisper: Option<tarn_lib::whisper::Status>,
+    /// Karaoke with AI: its model and the song it works on.
+    pub voices: tarn_lib::separate::Status,
     pub related: Option<Related>,
     pub related_for: String,
     pub ctx: Option<CtxTarget>,
@@ -623,6 +626,7 @@ impl Tarn {
             lyrics_ok: false,
             lyrics_ready: false,
             whisper: None,
+            voices: Default::default(),
             related: None,
             related_for: String::new(),
             ctx: None,
@@ -883,6 +887,7 @@ impl Tarn {
             }
         });
         self.whisper_refresh(cx);
+        self.voices_refresh(cx);
     }
 
     fn boot2(&mut self, cx: &mut Context<Self>) {
@@ -1095,6 +1100,17 @@ impl Tarn {
             "whisper" => {
                 if let Ok(s) = serde_json::from_value::<tarn_lib::whisper::Status>(payload) {
                     self.on_whisper_event(s, cx);
+                }
+            }
+            "voices" => {
+                if let Ok(s) = serde_json::from_value::<tarn_lib::separate::Status>(payload) {
+                    self.voices = s;
+                    cx.notify();
+                }
+            }
+            "sang" => {
+                if let Ok(f) = serde_json::from_value::<tarn_lib::sing::Finished>(payload) {
+                    self.on_sang(f, cx);
                 }
             }
             "auth" => self.on_auth_event(payload, cx),

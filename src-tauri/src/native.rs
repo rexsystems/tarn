@@ -64,6 +64,17 @@ impl Backend {
         });
         crate::output::watch(app.player.clone());
         crate::discord::start(app.clone());
+        #[cfg(feature = "stems")]
+        {
+            let (host, host2) = (host.clone(), host.clone());
+            crate::separate::set_emit(Arc::new(move |s| {
+                let _ = host.emit("voices", s.clone());
+            }));
+            crate::separate::follow(crate::VoiceDeck(app.clone()));
+            crate::sing::follow(crate::VoiceDeck(app.clone()), move |f| {
+                let _ = host2.emit("sang", f);
+            });
+        }
         if app.settings.lock().phone_remote {
             let (app2, host2) = (app.clone(), host.clone());
             tauri::async_runtime::spawn(async move {

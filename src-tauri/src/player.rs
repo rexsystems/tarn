@@ -419,6 +419,13 @@ impl Player {
     }
 
     /// True while a shaped crossfade is reporting UI progress (or arming).
+    /// The song heard now (or mixing in), its audio and position.
+    pub fn heard(&self) -> Option<(String, Arc<crate::decode::GrowingBody>, f64)> {
+        let id = self.audible.lock().clone();
+        let audio = self.current_audio.lock().clone()?;
+        (!id.is_empty()).then(|| (id, audio, self.snapshot().position))
+    }
+
     /// The current song played to its end and nothing came after it.
     #[cfg(desktop)]
     pub fn ran_out(&self) -> bool {
@@ -616,6 +623,7 @@ impl Player {
             }
         }
         *self.current_audio.lock() = Some(audio.clone());
+        let body = audio.clone();
         let blendish = matches!(
             style,
             PlayStyle::Crossfade(_) | PlayStyle::Gapless | PlayStyle::Cut
@@ -647,6 +655,10 @@ impl Player {
                 .map(|t| t.id.clone())
                 .unwrap_or_default(),
         };
+        // Karaoke with AI already did this one.
+        if let Some(s) = crate::stem::get(&in_id) {
+            body.set_stem(Some(s));
+        }
         let out_id = std::mem::replace(&mut *self.audible.lock(), in_id.clone());
         // Stash the audible/UI track so the front-end can morph covers while
         // the mixer overlaps. Arm progress immediately so analysis wait does

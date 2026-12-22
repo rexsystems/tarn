@@ -10,6 +10,9 @@ GGML_AVX = "ON"
 GGML_AVX2 = "ON"
 GGML_FMA = "ON"
 GGML_F16C = "ON"
+# Fast matrix kernels, off by default when ggml is built inside something else.
+# Measured on songs: the half that listens takes 6.0 s instead of 9.6 per 30 s.
+GGML_LLAMAFILE = "ON"
 
 # Android 15+ devices with 16 KB memory pages only load libraries aligned to it.
 [target.aarch64-linux-android]

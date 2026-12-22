@@ -12,7 +12,7 @@ use crate::theme::{with_alpha, Theme};
 use crate::ui::{self, BtnStyle};
 
 /// Model ids in the order the settings list them, with their names.
-pub const MODELS: [(&str, &str); 3] = [("fast", "Fast"), ("balanced", "Balanced"), ("best", "Best")];
+pub const MODELS: [(&str, &str); 4] = [("auto", "Automatic"), ("fast", "Fast"), ("balanced", "Balanced"), ("best", "Best")];
 
 /// Translates a core error, keeping a trailing "(error N)" code out of the lookup.
 fn tr_err(e: &str) -> String {
@@ -47,6 +47,9 @@ impl Look {
     }
 }
 
+/// Lyrics still being made.
+const LIVE: &str = "whisper-live";
+
 impl Tarn {
     pub fn whisper_on(&self) -> bool {
         self.whisper.as_ref().is_some_and(|s| s.available)
@@ -74,7 +77,10 @@ impl Tarn {
 
     /// The model the settings pick, and whether it is on disk yet.
     pub fn whisper_model(&self) -> (String, u32, bool) {
-        let id = self.settings.lyrics_whisper_model.clone();
+        let id = match self.settings.lyrics_whisper_model.as_str() {
+            "auto" | "" => self.whisper.as_ref().map(|s| s.auto.clone()).unwrap_or_default(),
+            x => x.to_string(),
+        };
         let m = self.whisper.as_ref().and_then(|s| s.models.iter().find(|m| m.id == id));
         (id, m.map(|m| m.mb).unwrap_or(0), m.is_some_and(|m| m.downloaded))
     }
@@ -125,6 +131,13 @@ impl Tarn {
         let was = self.whisper.as_ref().and_then(|w| w.job.clone());
         let now = s.job.clone();
         self.whisper = Some(s);
+        // Lines show up while the rest is still being heard.
+        if let Some(j) = now.as_ref().filter(|j| j.running() && !j.lines.is_empty() && j.id == self.lyrics_for) {
+            if self.lyrics.as_ref().is_none_or(|l| l.lines.is_empty() || l.generated.as_deref() == Some(LIVE)) {
+                self.lyrics = Some(tarn_lib::models::Lyrics { lines: j.lines.clone(), synced: true, generated: Some(LIVE.into()), ..Default::default() });
+                self.lyrics_ok = true;
+            }
+        }
         if let Some(j) = now.filter(|j| !j.running()) {
             let changed = was.as_ref().is_none_or(|w| w.phase != j.phase || w.id != j.id);
             if changed {
@@ -134,6 +147,11 @@ impl Tarn {
                         // Load what Whisper made in place of the old lyrics.
                         self.lyrics_for.clear();
                         self.panel_track_changed(cx);
+                    }
+                    // What was heard so far was only a preview.
+                    "error" | "cancelled" if here && self.lyrics.as_ref().is_some_and(|l| l.generated.as_deref() == Some(LIVE)) => {
+                        self.lyrics = Some(Default::default());
+                        self.lyrics_ok = false;
                     }
                     "error" if !here => {
                         let e = j.error.clone().unwrap_or_default();
@@ -241,7 +259,10 @@ impl Tarn {
             }
             let (id, mb, have) = self.whisper_model();
             let note = if have {
-                tr("Whisper listens to the song on this computer and writes the lyrics with timings.").to_string()
+                match self.whisper.as_ref().and_then(|s| s.gpu.clone()) {
+                    Some(g) => trf("Whisper listens to the song on this computer ({gpu}) and writes the lyrics with timings.", &[("gpu", &g)]),
+                    None => tr("Whisper listens to the song on this computer and writes the lyrics with timings."),
+                }
             } else {
                 trf(
                     "Whisper listens to the song on this computer and writes the lyrics with timings. The first time it downloads the {model} model ({mb} MB).",

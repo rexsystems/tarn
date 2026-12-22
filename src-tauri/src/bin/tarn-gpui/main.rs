@@ -146,6 +146,10 @@ fn load_fonts(cx: &App) {
 }
 
 fn main() {
+    // Lyrics made with Whisper run as their own process (see ears.rs).
+    if tarn_lib::ears::worker_main() {
+        return;
+    }
     // The sign-in window runs as its own small process (see lib.rs).
     if std::env::args().nth(1).as_deref() == Some("--login-helper") {
         tarn_lib::login_helper();

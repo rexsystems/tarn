@@ -16,6 +16,7 @@ export { RepeatOne01Icon } from '@hugeicons/core-free-icons';
 export { VolumeHighIcon } from '@hugeicons/core-free-icons';
 export { VolumeMute01Icon } from '@hugeicons/core-free-icons';
 export { FavouriteIcon } from '@hugeicons/core-free-icons';
+export { StarIcon } from '@hugeicons/core-free-icons';
 /** Solid heart for liked state (Hugeicons free set is stroke-only). */
 export const FavouriteFilledIcon = [
   [

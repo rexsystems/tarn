@@ -508,7 +508,9 @@ impl Tarn {
         self.np_viz_set(viz_wanted, cx);
 
         // ---- layout (app.css .np-in / .np-art / ...) at the visible and idle ends ----
-        let l = np_layout(w, h, vmin, ly_on, q_on, (self.settings.lyrics_size / 100.) as f32, ik);
+        // The karaoke score takes the bottom of the stage.
+        let sh = h - self.lane_h();
+        let l = np_layout(w, sh, w.min(sh), ly_on, q_on, (self.settings.lyrics_size / 100.) as f32, ik);
 
         let mut root = div()
             .id("np")
@@ -614,7 +616,7 @@ impl Tarn {
             let mut inner = div()
                 .absolute()
                 .top_0()
-                .h(px(h))
+                .h(px(sh))
                 .left(px(dx))
                 .w(px(w))
                 .opacity(op)
@@ -669,7 +671,7 @@ impl Tarn {
                 inner = div()
                     .absolute()
                     .top_0()
-                    .h(px(h))
+                    .h(px(sh))
                     .left(px(dx))
                     .w(px(w))
                     .opacity(op)
@@ -683,7 +685,7 @@ impl Tarn {
                     .justify_start()
                     .gap(px((0.016 * h).clamp(10., 18.)))
                     .child(head)
-                    .child(self.render_lyx(&track, &t, w, h, window, cx));
+                    .child(self.render_lyx(&track, &t, w, sh, window, cx));
                 if self.np.idle.running(600.) {
                     animating = true;
                 }
@@ -709,7 +711,7 @@ impl Tarn {
                 let main = div().relative().left(px(-0.27 * w * mk)).child(main);
                 if ly_on {
                     inner = inner.items_stretch().child(div().flex().flex_none().items_center().child(main));
-                    inner = inner.child(self.np_lyrics(&l, h, &t, window, cx));
+                    inner = inner.child(self.np_lyrics(&l, sh, &t, window, cx));
                 } else {
                     inner = inner.items_center().child(main);
                 }
@@ -741,6 +743,12 @@ impl Tarn {
                 })
                 .child(ui::icon("Cancel01Icon", 26.)),
         );
+
+        // ---- karaoke score ----
+        if let Some(lane) = self.render_lane(w, lerp(DOCK, 14., ik55), &t) {
+            animating = true;
+            root = root.child(lane);
+        }
 
         // ---- queue rail ----
         let qk = self.np.q_tw.k_by(420., cubic_out);

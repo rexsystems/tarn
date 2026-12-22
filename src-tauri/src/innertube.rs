@@ -1539,6 +1539,7 @@ fn timed_lyric_line(ln: &Value) -> Option<LyricLine> {
     Some(LyricLine {
         text,
         start_ms: start,
+        words: Vec::new(),
     })
 }
 
@@ -1558,6 +1559,7 @@ pub fn lyrics_from_body(body: &str, footer: &str) -> Lyrics {
                     lines.push(LyricLine {
                         text: text.trim().to_string(),
                         start_ms: Some(ms),
+                        words: Vec::new(),
                     });
                     continue;
                 }
@@ -1566,6 +1568,7 @@ pub fn lyrics_from_body(body: &str, footer: &str) -> Lyrics {
         lines.push(LyricLine {
             text: raw.to_string(),
             start_ms: None,
+            words: Vec::new(),
         });
     }
     Lyrics {
