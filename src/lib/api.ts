@@ -142,7 +142,15 @@ export const api = {
   cacheStats: () => invoke<[number, number]>('cache_stats'),
   /** Local listens since `since` (unix seconds), for the Stats page. */
   getListens: (since: number) => invoke<import('./stats').Listen[]>('get_listens', { since }),
+  /** Songs skipped early since `since` (unix seconds). */
+  getSkips: (since: number) => invoke<{ at: number; id: string }[]>('get_skips', { since }),
   clearListens: () => invoke<void>('clear_listens'),
+  /** Translation / reading per lyric line (sends the lines to Google Translate). */
+  translateLyrics: (lines: string[], to: string) =>
+    invoke<import('./types').LyricsTranslation>('translate_lyrics', { lines, to }),
+  /** Songs of a shared Apple Music playlist or album link. */
+  appleMusicShared: (url: string) =>
+    invoke<{ name: string; rows: { title: string; artist: string }[]; total: number | null }>('apple_music_shared', { url }),
   /** Global hotkeys that failed to register ("action: reason"). */
   hotkeyErrors: () => invoke<string[]>('hotkey_errors'),
   /** Tracks with cached loudness / tempo analysis. */

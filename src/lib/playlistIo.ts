@@ -58,9 +58,110 @@ function pickDelimiter(first: string): string {
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
+/** File bytes to text. Apple Music / iTunes write their .txt exports in UTF-16. */
+export function decodeText(bytes: Uint8Array): string {
+  const [a, b] = bytes;
+  let enc = 'utf-8';
+  if (a === 0xff && b === 0xfe) enc = 'utf-16le';
+  else if (a === 0xfe && b === 0xff) enc = 'utf-16be';
+  else if (bytes.length > 3 && b === 0 && bytes[3] === 0) enc = 'utf-16le';
+  else if (bytes.length > 3 && a === 0 && bytes[2] === 0) enc = 'utf-16be';
+  return new TextDecoder(enc).decode(bytes);
+}
+
+export interface NamedList {
+  name: string;
+  rows: ImportRow[];
+}
+
+/** An Apple Music / iTunes library or playlist saved as XML. */
+export const isApplePlist = (text: string): boolean => /^\uFEFF?\s*<\?xml|^\s*<!DOCTYPE plist|^\s*<plist/.test(text.slice(0, 300)) && text.includes('<plist');
+
+type Plist = string | Plist[] | { [k: string]: Plist };
+
+/** Just enough of a plist reader for Apple's exports (works without a DOM). */
+function readPlist(xml: string): Plist | null {
+  const tok = /<(\/?)([a-zA-Z]+)[^>]*?(\/?)>|([^<]+)/g;
+  const unesc = (v: string) => v.replace(/&(#x?[0-9a-fA-F]+|lt|gt|quot|apos|amp);/g, (_, e: string) => {
+    if (e[0] === '#') {
+      const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+    }
+    return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[e] ?? '';
+  });
+  type Node = { v: Plist[] | { [k: string]: Plist }; key: string };
+  const stack: Node[] = [];
+  let root: Plist | null = null;
+  let leaf: string | null = null;
+  let text = '';
+  const put = (v: Plist) => {
+    const top = stack[stack.length - 1];
+    if (!top) { root ??= v; return; }
+    if (Array.isArray(top.v)) top.v.push(v);
+    else if (top.key) { top.v[top.key] = v; top.key = ''; }
+  };
+  const start = xml.indexOf('<plist');
+  tok.lastIndex = Math.max(0, start);
+  for (let m = tok.exec(xml); m; m = tok.exec(xml)) {
+    if (m[4] !== undefined) { if (leaf) text += m[4]; continue; }
+    const [, close, name, self] = m;
+    if (name === 'plist') continue;
+    if (name === 'dict' || name === 'array') {
+      if (self) put(name === 'array' ? [] : {});
+      else if (!close) stack.push({ v: name === 'array' ? [] : {}, key: '' });
+      else { const n = stack.pop(); if (n) put(n.v); }
+    } else if (self) put(name === 'true' ? '1' : '');
+    else if (!close) { leaf = name; text = ''; }
+    else if (leaf === name) {
+      const v = unesc(text);
+      leaf = null;
+      const top = stack[stack.length - 1];
+      if (name === 'key') { if (top && !Array.isArray(top.v)) top.key = v; }
+      else put(v);
+    }
+  }
+  return root;
+}
+
+/** Playlists of an Apple Music / iTunes XML export, with their songs. */
+export function parseApplePlist(xml: string): NamedList[] {
+  const root = readPlist(xml);
+  if (!root || typeof root === 'string' || Array.isArray(root)) return [];
+  const tracks = root['Tracks'];
+  const lists = root['Playlists'];
+  if (!tracks || typeof tracks === 'string' || Array.isArray(tracks)) return [];
+  const row = (t: Plist | undefined): ImportRow | null => {
+    if (!t || typeof t === 'string' || Array.isArray(t)) return null;
+    const title = String(t['Name'] ?? '').trim();
+    const podcast = t['Podcast'] === '1' || t['Movie'] === '1';
+    return title && !podcast ? { title, artist: String(t['Artist'] ?? '').trim() } : null;
+  };
+  const out: NamedList[] = [];
+  for (const l of Array.isArray(lists) ? lists : []) {
+    if (typeof l === 'string' || Array.isArray(l)) continue;
+    // Built-in lists ("Library", "Downloaded"...) and folders aren't playlists.
+    if (l['Master'] === '1' || l['Distinguished Kind'] || l['Folder'] === '1') continue;
+    const items = l['Playlist Items'];
+    const rows = (Array.isArray(items) ? items : [])
+      .map((i) => (typeof i === 'string' || Array.isArray(i) ? null : row(tracks[String(i['Track ID'])])))
+      .filter((r): r is ImportRow => !!r);
+    if (rows.length) out.push({ name: String(l['Name'] ?? '').trim() || 'Playlist', rows });
+  }
+  if (!out.length) {
+    const rows = Object.values(tracks).map(row).filter((r): r is ImportRow => !!r);
+    if (rows.length) out.push({ name: 'Apple Music', rows });
+  }
+  return out;
+}
+
+/** A shared Apple Music playlist or album link. */
+export const isAppleLink = (text: string): boolean =>
+  /^https:\/\/music\.apple\.com\/\S*\/(playlist|album)\/\S+$/.test(text.trim());
+
 /**
  * Accepts a CSV (our export, or Spotify exports such as Exportify: "Track Name",
- * "Artist Name(s)") or plain lines like "Artist - Title".
+ * "Artist Name(s)"), an Apple Music / iTunes .txt export (tab separated) or
+ * plain lines like "Artist - Title".
  */
 export function parseImport(text: string): ImportRow[] {
   const clean = text.replace(/^﻿/, '').trim();
@@ -84,8 +185,9 @@ export function parseImport(text: string): ImportRow[] {
     }
     return -1;
   };
-  const ti = col('title', 'track name', 'song', 'name', 'track');
-  const ai = col('artist', 'artist name(s)', 'artist name', 'artists');
+  // "nume"/"titlu"/"interpret": Apple's exports translate their headers.
+  const ti = col('title', 'track name', 'song', 'name', 'track', 'nume', 'titlu');
+  const ai = col('artist', 'artist name(s)', 'artist name', 'artists', 'interpret');
   const ii = col('video id', 'videoid', 'id');
 
   if (ti >= 0 && (ai >= 0 || ii >= 0)) {

@@ -216,6 +216,20 @@
 
       <div class="ll-sep"></div>
       <div class="ll-row">
+        <span>{tr('Translate lyrics')}
+          <small>{tr('Sends the lyrics to Google Translate')}</small>
+        </span>
+        <Toggle checked={!!settings.lyrics_translate} label={tr('Translate lyrics')} onchange={(v) => set('lyrics_translate', v)} />
+      </div>
+      <div class="ll-row">
+        <span>{tr('Show how it reads')}
+          <small>{tr('Korean, Japanese and other scripts in Latin letters')}</small>
+        </span>
+        <Toggle checked={!!settings.lyrics_romanize} label={tr('Show how it reads')} onchange={(v) => set('lyrics_romanize', v)} />
+      </div>
+
+      <div class="ll-sep"></div>
+      <div class="ll-row">
         <span>{tr('Music video in the background')}
           <small>{tr('When the song has one. Downloads the video (no sound)')}</small>
         </span>

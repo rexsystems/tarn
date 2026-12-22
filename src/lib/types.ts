@@ -149,6 +149,12 @@ export interface Lyrics {
   synced: boolean;
 }
 
+/** Translation of a song's lyrics; one entry per line. */
+export interface LyricsTranslation {
+  lang: string | null;
+  lines: { text: string | null; roman: string | null }[];
+}
+
 export interface Related {
   tracks: Track[];
   versions: Track[];
@@ -263,6 +269,14 @@ export interface Settings {
   lyrics_karaoke: boolean;
   /** Fall back to LRCLIB when YouTube Music has no synced lyrics (default on). */
   lyrics_lrclib?: boolean;
+  /** Translation under each lyric line. */
+  lyrics_translate?: boolean;
+  /** How lines in other scripts are read. */
+  lyrics_romanize?: boolean;
+  /** Language to translate to; '' = interface language. */
+  lyrics_translate_to?: string;
+  /** Mixes made from the listening history, on Home. */
+  daily_mixes?: boolean;
   /** Fullscreen spectrum visualizer. */
   visualizer?: 'off' | 'bars' | 'wave';
   lyrics_glow: boolean;

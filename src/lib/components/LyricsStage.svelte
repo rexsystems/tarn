@@ -20,6 +20,7 @@
     glow = true,
     title = '',
     artist = '',
+    subs = null,
     onseek,
   }: {
     lines: LyricLine[];
@@ -42,6 +43,8 @@
     glow?: boolean;
     title?: string;
     artist?: string;
+    /** Reading / translation per line; null = turned off. */
+    subs?: { text: string | null; roman: string | null }[] | null;
     onseek?: (ms: number) => void;
   } = $props();
 
@@ -52,6 +55,8 @@
   /** Position everything else is relative to. */
   const anchor = $derived(cur >= 0 ? cur : gap >= 0 ? gap : active);
   const curText = $derived(cur >= 0 ? lines[cur]?.text.trim() ?? '' : '');
+
+  const sub = $derived(subs && cur >= 0 ? subs[cur] ?? null : null);
 
   const prevIdx = $derived.by(() => {
     const from = cur >= 0 ? cur - 1 : gap >= 0 ? gap - 1 : active;
@@ -405,6 +410,15 @@
       {/if}
     </div>
   {/if}
+  {#if subs}
+    <!-- Always takes its space, so the big line never resizes mid-song. -->
+    <div class="lx-sub" class:both={subs.some((x) => x.roman) && subs.some((x) => x.text)}>
+      {#key slotKey}
+        {#if sub?.roman}<div class="lx-fade lx-ro">{sub.roman}</div>{/if}
+        {#if sub?.text}<div class="lx-fade">{sub.text}</div>{/if}
+      {/key}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -456,6 +470,22 @@
   .glow .lw.on::after { text-shadow: 0 0 0.32em var(--lx-glow); }
   :global(.fit-break) .lw,
   :global(.fit-break) .bw { white-space: normal; overflow-wrap: anywhere; }
+
+  .lx-sub {
+    flex: none;
+    margin-top: 10px;
+    font-size: calc(clamp(15px, 1.6vw, 24px) * var(--lx-scale));
+    line-height: 1.35;
+    min-height: 1.35em;
+    font-weight: 600;
+    text-transform: none;
+    color: rgba(255, 255, 255, 0.72);
+    overflow-wrap: anywhere;
+  }
+  .lx-sub.both { min-height: 2.7em; }
+  /* Right under the line it belongs to, before the next one. */
+  .sp-next, .bo-next, .sb-next { order: 1; }
+  .lx-ro { color: rgba(255, 255, 255, 0.5); font-weight: 500; }
 
   .lx-note { color: var(--lx-off); }
   .lx-dots { display: inline-flex; gap: calc(12px * var(--lx-scale)); vertical-align: middle; padding: 0.2em 0; }

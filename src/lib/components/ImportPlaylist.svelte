@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t as tr } from '../i18n.svelte';
   import { api } from '../api';
-  import { parseImport } from '../playlistIo';
+  import { decodeText, isAppleLink, isApplePlist, parseApplePlist, parseImport, type ImportRow, type NamedList } from '../playlistIo';
 
   let {
     onClose,
@@ -21,12 +21,57 @@
   let error = $state('');
   let cancelled = false;
 
-  let rows = $derived(parseImport(text));
+  /** Songs read from a link or an Apple Music .xml, instead of the text box. */
+  let lists = $state<NamedList[]>([]);
+  let listAt = $state(0);
+  let linkTotal = $state<number | null>(null);
+  let opening = $state(false);
+  let isLink = $derived(isAppleLink(text));
+  let rows = $derived<ImportRow[]>(lists.length ? lists[listAt]?.rows ?? [] : isLink ? [] : parseImport(text));
+
+  function setLists(next: NamedList[]) {
+    lists = next;
+    listAt = 0;
+    linkTotal = null;
+    if (next.length) name = next[0].name;
+  }
+  function pickList(i: number) {
+    // Keep a name the user typed; follow the list otherwise.
+    if (!name.trim() || name === lists[listAt]?.name) name = lists[i]?.name ?? name;
+    listAt = i;
+  }
+
+  async function openLink() {
+    if (opening) return;
+    opening = true;
+    error = '';
+    const link = text.trim();
+    try {
+      const r = await api.appleMusicShared(link);
+      if (text.trim() !== link) return;
+      setLists([{ name: r.name, rows: r.rows }]);
+      linkTotal = r.total;
+    } catch (e) {
+      error = tr(String(e));
+    } finally {
+      opening = false;
+    }
+  }
 
   async function readFile(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
     if (!f) return;
-    text = await f.text();
+    error = '';
+    const content = decodeText(new Uint8Array(await f.arrayBuffer()));
+    if (isApplePlist(content)) {
+      const found = parseApplePlist(content);
+      setLists(found);
+      text = '';
+      if (!found.length) error = tr('No playlists found in this file');
+      return;
+    }
+    setLists([]);
+    text = content;
     if (!name.trim()) name = f.name.replace(/\.[^.]+$/, '');
   }
 
@@ -83,22 +128,35 @@
 
     {#if phase === 'form'}
       <p class="hint">
-        {tr('Paste a list (one song per line,')} <code>{tr('Artist - Title')}</code>) or a CSV, or pick a file.
-        CSV exports from Tarn or Exportify (Spotify) work as they are. Songs are matched by searching YouTube Music.
+        {tr('Paste a list (one song per line,')} <code>{tr('Artist - Title')}</code>) {tr('or a CSV, or pick a file.')}
+        {tr('CSV exports from Tarn or Exportify (Spotify) work as they are. Songs are matched by searching YouTube Music.')}
+      </p>
+      <p class="hint">
+        <b>Apple Music:</b> {tr('paste the link of a shared playlist, or pick the file from File > Library > Export Playlist in Music / iTunes (.txt or .xml).')}
       </p>
       <input class="in" type="text" placeholder={tr('Playlist name')} bind:value={name} />
-      <textarea class="in ta" rows="9" placeholder={'Imran Khan - Imaginary\nTussin - Uber'} bind:value={text}></textarea>
+      <textarea class="in ta" rows="7" placeholder={'Imran Khan - Imaginary\nTussin - Uber\n\nhttps://music.apple.com/…/playlist/…'} bind:value={text} oninput={() => { setLists([]); error = ''; }}></textarea>
+      {#if isLink && !lists.length}
+        <button class="btn sm" type="button" disabled={opening} onclick={openLink} style="margin-bottom:12px">{opening ? tr('Opening…') : tr('Get the songs from Apple Music')}</button>
+      {/if}
+      {#if lists.length > 1}
+        <label class="pick">{tr('Playlist')}
+          <select class="in" value={listAt} onchange={(e) => pickList(Number(e.currentTarget.value))}>
+            {#each lists as l, i}<option value={i}>{l.name} ({l.rows.length})</option>{/each}
+          </select>
+        </label>
+      {/if}
       <div class="row">
         <label class="file">
-          <input type="file" accept=".csv,.txt,text/csv,text/plain" onchange={readFile} />
+          <input type="file" accept=".csv,.txt,.xml,text/csv,text/plain,text/xml" onchange={readFile} />
         </label>
-        <span class="count">{rows.length ? `${rows.length} songs found` : ''}</span>
+        <span class="count">{rows.length ? (linkTotal ? tr('{n} of {total} songs found (Apple only shows part of long playlists)', { n: rows.length, total: linkTotal }) : tr('{n} songs found', { n: rows.length })) : ''}</span>
       </div>
       {#if error}<div class="err">{error}</div>{/if}
       <div class="acts">
         <button class="btn ghost" type="button" onclick={onClose}>{tr('Cancel')}</button>
         <button class="btn" type="button" disabled={!name.trim() || !rows.length} onclick={start}>
-          Import {rows.length || ''} songs
+          {tr('Import playlist')}{rows.length ? ` (${rows.length})` : ''}
         </button>
       </div>
     {:else if phase === 'running'}
@@ -148,6 +206,8 @@
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
   .file { font-size: 12px; color: var(--text-2); }
   .count { font-size: 12px; color: var(--text-2); }
+  .pick { display: block; font-size: 12px; color: var(--text-2); }
+  .pick .in { margin-top: 4px; }
   .err { margin-bottom: 10px; font-size: 12px; color: #ff6b6b; }
   .acts { display: flex; justify-content: flex-end; gap: 8px; }
   .bar { height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; margin-bottom: 14px; }

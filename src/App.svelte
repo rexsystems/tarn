@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t as tr, setLocale, localeOptions } from './lib/i18n.svelte';
+  import { t as tr, i18n, setLocale, localeOptions } from './lib/i18n.svelte';
   import Stats from './lib/components/Stats.svelte';
   import AccountMenu from './lib/components/AccountMenu.svelte';
   import PhoneRemote from './lib/components/PhoneRemote.svelte';
@@ -9,14 +9,14 @@
   import { jam, jamPrefs } from './lib/jam.svelte';
   import Shortcuts from './lib/components/Shortcuts.svelte';
   import { appCombo, actionFor, appShortcuts } from './lib/shortcuts';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { api, type PlaylistPrivacy } from './lib/api';
   import type {
     ArtistPage, AuthStatus, Collection, Explore, GenrePage, Home, Library,
-    Lyrics, PlayerState, PlaylistCard, Related, SearchResults, Settings as SettingsT,
+    Lyrics, LyricsTranslation, PlayerState, PlaylistCard, Related, SearchResults, Settings as SettingsT,
     Shelf, ShelfItem, Track, View, CtxTarget, LyricsFont, LyricsStyle, ExportStatus,
   } from './lib/types';
   import { coverFor, itemToTrack, preloadNowCover } from './lib/cover';
@@ -64,12 +64,16 @@
   import Skeleton from './lib/components/Skeleton.svelte';
   import HomeBuilding from './lib/components/HomeBuilding.svelte';
   import GlobalSearch from './lib/components/GlobalSearch.svelte';
+  import CommandPalette from './lib/components/CommandPalette.svelte';
+  import type { Command } from './lib/palette';
+  import MixShelf from './lib/components/MixShelf.svelte';
+  import { dailyMixes, isMixId, MIX_DAYS, MIX_NAMES, MIX_PREFIX, type Mix } from './lib/mixes';
   import Toast from './lib/components/Toast.svelte';
   import UpdatePrompt from './lib/components/UpdatePrompt.svelte';
   import { fail, authPrompt, toast } from './lib/toast';
   import { friendlyError, isAuthError } from './lib/errors';
   import { localLikes, isLocalLiked, setLocalLiked, localRecents, recordRecent, localSearchHistory, recordSearch, removeSearch, loadSidePanel, saveSidePanel, type SidePanelId } from './lib/local';
-  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon, CastIcon} from './lib/icons';
+  import {Home01Icon, Search01Icon, Compass01Icon, LibraryIcon, Settings02Icon, PlayIcon, PauseIcon, PreviousIcon, NextIcon, ShuffleIcon, RepeatIcon, RepeatOne01Icon, VolumeHighIcon, VolumeMute01Icon, FavouriteIcon, FavouriteFilledIcon, ThumbsDownIcon, Queue02Icon, Radio02Icon, Cancel01Icon, HistoryIcon, UserCircle02Icon, Logout03Icon, Login03Icon, MicVocalIcon, Bookmark02Icon, Notification01Icon, DiscordIcon, Globe02Icon, LanguageCircleIcon, Album02Icon, Playlist01Icon, MusicNote01Icon, SlidersHorizontalIcon, Download04Icon, Forward01Icon, WifiOff01Icon, CheckmarkCircle02Icon, Delete02Icon, PlayListAddIcon, Link01Icon, UserIcon, Add01Icon, ArrowRight01Icon, Share01Icon, MiniPlayerIcon, AudioWave01Icon, PaintBoardIcon, MoreHorizontalIcon, AutoMixIcon, PlayListSavedIcon, Tick02Icon, PencilEdit01Icon, ImageAdd01Icon, Copy01Icon, SquareLock02Icon, ArrowUp01Icon, ArrowDown01Icon, CastIcon, SubtitleIcon, ChartColumnIcon} from './lib/icons';
   import EditPlaylist from './lib/components/EditPlaylist.svelte';
   import { isPinned, togglePinned, withPinnedFirst } from './lib/pinnedPlaylists.svelte';
   import { customCover, setCustomCover, clearCustomCover, fileToCover, pickImage } from './lib/customCovers.svelte';
@@ -153,7 +157,7 @@
     { value: 'logarithmic', label: tr('Logarithmic') },
     { value: 'exponential', label: tr('Exponential') },
   ]);
-  let settings = $state<SettingsT>({ quality: 'high', language: 'en', region: 'US', notifications: false, discord_presence: true, autoplay: true, resume_on_start: false, cache_max_mb: 1024, offline_mode: false, crossfade: true, eq_enabled: false, eq_bands: [0, 0, 0, 0, 0], listening_stats: true, analytics: true, shortcuts: {}, global_hotkeys: {}, tray_icon: false, close_to_tray: false, normalize: false, normalize_target: -14, auto_dj: false, lyrics_karaoke: true, lyrics_glow: true, lyrics_blur: true, lyrics_dots: true, lyrics_size: 100, phone_remote: false, ...XF_DEFAULTS });
+  let settings = $state<SettingsT>({ quality: 'high', language: 'en', region: 'US', notifications: false, discord_presence: true, autoplay: true, resume_on_start: false, cache_max_mb: 1024, offline_mode: false, crossfade: true, eq_enabled: false, eq_bands: [0, 0, 0, 0, 0], listening_stats: true, analytics: true, shortcuts: {}, global_hotkeys: {}, tray_icon: false, close_to_tray: false, normalize: false, normalize_target: -14, auto_dj: false, lyrics_karaoke: true, lyrics_glow: true, lyrics_blur: true, lyrics_dots: true, lyrics_size: 100, phone_remote: false, daily_mixes: true, ...XF_DEFAULTS });
   const eqPresetId = $derived(
     EQ_PRESETS.find((p) => eqBandsMatch(settings.eq_bands, p.bands))?.id ?? null,
   );
@@ -200,7 +204,7 @@
   let fDl = $derived(filterTracks(dlTracks, filterQ));
   let confirmRm = $state<string | null>(null);
   let colSourceId = $derived(
-    view.id === 'playlist' ? view.playlistId : view.id === 'album' ? view.albumId : null,
+    view.id === 'playlist' ? (isMixId(view.playlistId) ? null : view.playlistId) : view.id === 'album' ? view.albumId : null,
   );
   let colSrc = $derived(sourceInfo(colSourceId));
   let dlBusy = $derived((off.status?.queued ?? 0) + (off.status?.active.length ?? 0) > 0);
@@ -751,6 +755,14 @@
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable;
       const combo = appCombo(e);
       const action = combo ? actionFor(appShortcuts(settings.shortcuts), combo) : null;
+      const cmdK = isMac && combo === 'Cmd+K' && appShortcuts(settings.shortcuts).palette === 'Ctrl+K';
+      // A bare key bound to it must still type in text fields.
+      if ((action === 'palette' || cmdK) && (!typing || e.ctrlKey || e.metaKey || e.altKey)) {
+        e.preventDefault();
+        paletteOpen = !paletteOpen;
+        return;
+      }
+      if (paletteOpen) return;
       if (action === 'search' && !typing) {
         e.preventDefault();
         openSearch();
@@ -1145,6 +1157,7 @@
   }
   /** Playlist/album with a downloaded copy as the offline (or failure) fallback. */
   async function openCollection(kind: 'album' | 'playlist', id: string): Promise<Collection> {
+    if (isMixId(id)) return mixCollection(id);
     const local = () => api.offlineCollection(id).catch(() => null);
     if (off.offline) {
       const c = await local();
@@ -1253,7 +1266,7 @@
   function loadPrivacy(id: string, seq: number) {
     plPrivacy = null;
     const bare = bareId(id);
-    if (!auth.signed_in || off.offline || bare === 'LM' || bare === 'SE' || bare.startsWith('RD')) return;
+    if (!auth.signed_in || off.offline || bare === 'LM' || bare === 'SE' || bare.startsWith('RD') || isMixId(bare)) return;
     api.playlistPrivacy(bare)
       .then((v) => { if (v && seq === playlistSeq) plPrivacy = { id: bare, value: v, busy: false }; })
       .catch(() => {});
@@ -1274,6 +1287,85 @@
     } finally {
       if (plPrivacy?.id === p.id) plPrivacy = { ...plPrivacy, busy: false };
     }
+  }
+
+  // ---- daily mixes: made on this device from the listen log ----
+  let mixes = $state<Mix[]>([]);
+  const MIX_KEY = 'tarn.mixes.v1';
+  let mixJob: Promise<void> | null = null;
+  const mixDay = () => new Date().toDateString();
+  /** Mixes as shown now: nothing disliked since they were made. */
+  let shownMixes = $derived(
+    settings.daily_mixes === false ? [] : mixes
+      .map((m) => ({ ...m, tracks: m.tracks.filter((t) => !dislikedIds.includes(t.id)) }))
+      .filter((m) => m.tracks.length > 0),
+  );
+  function loadMixes(): Promise<void> {
+    if (settings.daily_mixes === false) { mixes = []; return Promise.resolve(); }
+    mixJob ??= (async () => {
+      const since = Math.floor(Date.now() / 1000) - MIX_DAYS * 86400;
+      const [listens, skips] = await Promise.all([api.getListens(since), api.getSkips(since)]);
+      // History cleared: nothing made from it may stay either.
+      if (!listens.length) {
+        mixes = [];
+        try { localStorage.removeItem(MIX_KEY); } catch {}
+        return;
+      }
+      const day = mixDay();
+      const fresh = () => dailyMixes({ listens, skips, liked: library?.liked?.length ? library.liked : localLikes(), disliked: dislikedIds });
+      let saved: { day: string; mixes: Mix[] } | null = null;
+      try { saved = JSON.parse(localStorage.getItem(MIX_KEY) || 'null'); } catch {}
+      if (saved?.day === day && Array.isArray(saved.mixes) && saved.mixes.length) {
+        // Same songs all day; only their order on Home follows the clock.
+        const order = fresh().map((m) => m.id);
+        const at = (m: Mix) => { const i = order.indexOf(m.id); return i < 0 ? 99 : i; };
+        mixes = [...saved.mixes].sort((a, b) => at(a) - at(b));
+        return;
+      }
+      mixes = fresh();
+      // Signed in but the library isn't here yet: made again, for good, once it is.
+      if (mixes.length && (!auth.signed_in || library?.liked?.length)) {
+        try { localStorage.setItem(MIX_KEY, JSON.stringify({ day, mixes })); } catch {}
+      }
+    })().catch(() => {}).finally(() => { mixJob = null; });
+    return mixJob;
+  }
+  $effect(() => {
+    if (view.id !== 'home') return;
+    void library?.liked?.length;
+    void settings.daily_mixes;
+    untrack(() => void loadMixes());
+  });
+  async function mixCollection(id: string): Promise<Collection> {
+    if (!mixes.length) await loadMixes();
+    const m = shownMixes.find((x) => MIX_PREFIX + x.id === id);
+    if (!m) throw new Error('This mix is gone, a new one is made every day');
+    return {
+      kind: 'playlist', id, playlist_id: id, name: tr(MIX_NAMES[m.id].name),
+      cover: m.tracks[0]?.cover ?? null, artists: [], artist_ids: [], author: tr('Made by Tarn for you'),
+      year: null, description: tr(MIX_NAMES[m.id].hint), track_count: m.tracks.length, album_type: null,
+      tracks: m.tracks, related: [], owned: false, saved: false,
+    };
+  }
+  function openMix(id: string) { go({ id: 'playlist', playlistId: id }); }
+  function playMix(m: Mix) {
+    api.setShuffle(false).catch(() => {});
+    void playTracks(m.tracks, 0);
+  }
+  /** Keep today's mix as a real playlist in the account. */
+  async function saveMix(id: string) {
+    if (needAccount('playlist')) return;
+    try {
+      const c = await mixCollection(id);
+      const ids = c.tracks.map((t) => t.id).filter((v) => /^[\w-]{11}$/.test(v));
+      if (!ids.length) { toast(tr('Nothing to add'), 'info', 2200); return; }
+      const name = `${c.name} · ${new Date().toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short' })}`;
+      toast(tr('Saving {n} songs…', { n: ids.length }), 'info', 2000);
+      const pid = await api.playlistCreateWith(name, null, 'PRIVATE');
+      for (const v of ids) await api.playlistAdd(pid, v);
+      toast(tr('Saved “{title}” ({n} songs)', { title: name, n: ids.length }), 'info', 2800);
+      loadLibrary({ retries: 0, deferMs: 4000 });
+    } catch (e) { fail(e, "Couldn't create this playlist", 'playlist'); }
   }
   const HEAD_TRACKS = 100;
   // Playlists already opened: painted at once next time (like Liked), then
@@ -1303,6 +1395,19 @@
   async function loadPlaylist(id: string) {
     // Still being created: createPlaylist reopens it with the real id.
     if (id.startsWith('pending:')) { collection = null; return; }
+    if (isMixId(id)) {
+      const seq = ++playlistSeq;
+      const token = beginPageLoad();
+      plPrivacy = null;
+      collection = null;
+      try {
+        const c = await mixCollection(id);
+        if (seq === playlistSeq) collection = c;
+      } catch (e) {
+        if (seq === playlistSeq) fail(e, "Couldn't load this playlist");
+      } finally { if (seq === playlistSeq) endPageLoad(token); }
+      return;
+    }
     const seq = ++playlistSeq;
     const stale = () => seq !== playlistSeq;
     loadPrivacy(id, seq);
@@ -1940,6 +2045,126 @@
     }
   });
 
+  // ---- lyrics translation / reading ----
+  /** Per line of the current lyrics; null = turned off or nothing yet. */
+  let lyTr = $state<LyricsTranslation['lines'] | null>(null);
+  let lyTrFor = '';
+  let lyTrFailed = false;
+  /** Language lyrics are translated to. */
+  let lyTrTo = $derived(settings.lyrics_translate_to || i18n.locale);
+  let lySubsOn = $derived(!!(settings.lyrics_translate || settings.lyrics_romanize));
+  $effect(() => {
+    const l = lyrics;
+    // Only for lyrics somebody is looking at.
+    if (!lySubsOn || !lyricsOn || !l?.lines.length || off.offline) return;
+    const key = `${player.track?.id}|${lyTrTo}|${l.lines.length}|${l.source}`;
+    if (key === lyTrFor) return;
+    lyTrFor = key;
+    lyTr = null;
+    api.translateLyrics(l.lines.map((x) => x.text), lyTrTo).then((r) => {
+      if (lyTrFor !== key) return;
+      lyTr = r.lines;
+      lyTrFailed = false;
+    }).catch(() => {
+      if (lyTrFor !== key) return;
+      if (!lyTrFailed) toast(tr("Couldn't translate the lyrics right now"), 'info', 3000);
+      lyTrFailed = true;
+    });
+  });
+  // New song: never show the old one's lines under it.
+  $effect(() => { if (!lyrics) { lyTr = null; lyTrFor = ''; } });
+  /** What to show under each line, with the two switches applied. */
+  let lySubs = $derived.by(() => {
+    if (!lySubsOn || !lyTr || lyTr.length !== lyrics?.lines.length) return null;
+    const out = lyTr.map((x) => ({
+      text: settings.lyrics_translate ? x.text : null,
+      roman: settings.lyrics_romanize ? x.roman : null,
+    }));
+    return out.some((x) => x.text || x.roman) ? out : null;
+  });
+
+  // ---- command palette (Ctrl+K) ----
+  let paletteOpen = $state(false);
+  const LY_LANGS = $derived([
+    { value: '', label: tr('Same as the interface') },
+    ...[
+      ['ro', 'Română'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'],
+      ['pt', 'Português'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['hu', 'Magyar'], ['tr', 'Türkçe'], ['el', 'Ελληνικά'],
+      ['ru', 'Русский'], ['uk', 'Українська'], ['ar', 'العربية'], ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文'],
+    ].map(([value, label]) => ({ value, label })),
+  ]);
+  function paletteCommands(): Command[] {
+    const out: Command[] = [];
+    const online = !off.offline;
+    const add = (id: string, label: string, icon: unknown, run: () => void, x: Partial<Command> = {}) => out.push({ id, label, icon, run, ...x });
+    const flip = (id: string, label: string, on: boolean, set: (v: boolean) => void, keywords = '', icon: unknown = Settings02Icon) =>
+      add(`set:${id}`, label, icon, () => { set(!on); }, { hint: on ? tr('On') : tr('Off'), keywords: `${keywords} setare setting`, onType: true });
+    const save = () => api.setSettings(settings);
+    const t = player.track;
+    if (t) {
+      add('play', player.playing ? tr('Pause') : tr('Play'), player.playing ? PauseIcon : PlayIcon, () => api.toggle(), { keywords: 'play pause pauza reda' });
+      add('next', tr('Next track'), NextIcon, () => api.next(), { keywords: 'next skip urmatoarea sari' });
+      add('prev', tr('Previous track'), PreviousIcon, () => api.prev(), { keywords: 'previous back anterioara', onType: true });
+      if (online) {
+        add('like', trackIsLiked(t) ? tr('Remove like') : tr('Like'), trackIsLiked(t) ? FavouriteFilledIcon : FavouriteIcon, () => void toggleLike(), { keywords: 'like heart love apreciaza inima' });
+        add('radio', tr('Start radio'), Radio02Icon, () => void startRadio(t.id), { keywords: 'radio similar' });
+        add('copy', tr('Copy link'), Link01Icon, () => void copyLink({ video: t.id }), { keywords: 'share link distribuie', onType: true });
+      }
+      if (lyricsOk) add('lyrics', tr('Lyrics'), SubtitleIcon, () => { if (!lyricsOn) void openPanel('lyrics'); }, { keywords: 'lyrics versuri text karaoke' });
+      add('queue', tr('Up next'), Queue02Icon, () => { if (!queueOn) void openPanel('queue'); }, { keywords: 'queue coada', onType: true });
+      add('full', tr('Fullscreen player'), PlayIcon, () => toggleExpanded(), { keywords: 'fullscreen expand ecran complet', onType: true });
+    }
+    add('shuffle', tr('Shuffle'), ShuffleIcon, toggleShuffle, { hint: player.shuffle ? tr('On') : tr('Off'), keywords: 'shuffle amesteca aleatoriu' });
+    add('repeat', tr('Repeat'), RepeatIcon, cycleRepeatUi, { hint: player.repeat === 'off' ? tr('Off') : player.repeat === 'one' ? tr('One song') : tr('All'), keywords: 'repeat repeta loop', onType: true });
+    add('automix', 'AutoMix', AudioWave01Icon, toggleAutoMix, { hint: settings.automix ? tr('On') : tr('Off'), keywords: 'dj mix blend crossfade' });
+    add('mute', player.volume < 0.01 ? tr('Unmute') : tr('Mute'), VolumeMute01Icon, toggleMute, { keywords: 'mute volume sunet volum', onType: true });
+
+    if (online) for (const m of shownMixes) add(`mix:${m.id}`, tr(MIX_NAMES[m.id].name), PlayIcon, () => playMix(m), { hint: tr('Mix'), keywords: 'mix daily zilnic' });
+
+    add('go:home', tr('Home'), Home01Icon, () => void goHome(), { keywords: 'home acasa', onType: true });
+    if (online) {
+      add('go:explore', tr('Explore'), Compass01Icon, () => go({ id: 'explore' }), { keywords: 'explore exploreaza', onType: true });
+      add('go:charts', tr('Charts'), MusicNote01Icon, () => go({ id: 'charts' }), { keywords: 'top charts topuri', onType: true });
+      add('go:new', tr('New releases'), Album02Icon, () => go({ id: 'new-releases' }), { keywords: 'new noutati lansari', onType: true });
+    }
+    add('go:library', tr('Library'), LibraryIcon, () => go({ id: 'library' }), { keywords: 'library biblioteca' });
+    add('go:liked', tr('Liked Music'), FavouriteFilledIcon, () => go({ id: 'playlist', playlistId: 'LM' }), { keywords: 'liked apreciate favorite', onType: true });
+    add('go:downloads', tr('Downloads'), Download04Icon, () => go({ id: 'downloads' }), { keywords: 'downloads offline descarcari', onType: true });
+    add('go:history', tr('History'), HistoryIcon, () => go({ id: 'history' }), { keywords: 'history istoric recent', onType: true });
+    add('go:stats', tr('Stats'), ChartColumnIcon, () => go({ id: 'stats' }), { keywords: 'stats statistici wrapped recap', onType: true });
+    add('go:settings', tr('Settings'), Settings02Icon, () => go({ id: 'settings' }), { keywords: 'settings setari preferences' });
+    for (const [sid, sl] of SET_SECS) {
+      add(`sec:${sid}`, tr(sl), Settings02Icon, () => {
+        setQuery = '';
+        go({ id: 'settings' });
+        setTimeout(() => jumpSetSec(sid), 120);
+      }, { hint: tr('Settings'), keywords: `${sl} settings setari`, onType: true });
+    }
+
+    if (online && auth.signed_in) {
+      add('new', tr('New playlist'), Add01Icon, () => (newPl = {}), { keywords: 'create new playlist creeaza', onType: true });
+      add('import', tr('Import playlist'), Link01Icon, () => (importOpen = true), { keywords: 'import apple music spotify csv', onType: true });
+    }
+    for (const [v, l] of [['dark', 'Dark'], ['light', 'Light'], ['oled', 'OLED black'], ['system', 'System']] as const) {
+      add(`theme:${v}`, tr(l), PaintBoardIcon, () => { settings.theme = v; save(); }, { hint: tr('Theme'), keywords: 'theme tema color dark light intunecat luminos', onType: true });
+    }
+    flip('crossfade', tr('Crossfade'), !!settings.crossfade, (v) => { settings.crossfade = v; save(); }, 'fade tranzitie');
+    flip('normalize', tr('Normalize volume'), !!settings.normalize, (v) => { settings.normalize = v; save(); }, 'loudness volum');
+    flip('autoplay', tr('Autoplay'), !!settings.autoplay, (v) => { settings.autoplay = v; save(); }, 'similar redare automata');
+    flip('eq', tr('Equalizer'), !!settings.eq_enabled, (v) => { settings.eq_enabled = v; save(); }, 'eq egalizator bass');
+    flip('translate', tr('Translate lyrics'), !!settings.lyrics_translate, (v) => { settings.lyrics_translate = v; save(); }, 'lyrics versuri traducere');
+    flip('romanize', tr('Show how it reads'), !!settings.lyrics_romanize, (v) => { settings.lyrics_romanize = v; save(); }, 'lyrics versuri romanize pronunie');
+    flip('offline', tr('Offline mode'), off.mode, (v) => { api.setOfflineMode(v); }, 'internet');
+
+    for (const p of library?.playlists ?? []) {
+      if (bareId(p.id) === 'LM') continue;
+      add(`pl:${p.id}`, p.name, PlayListAddIcon, () => go({ id: 'playlist', playlistId: p.id }), { hint: tr('Playlist'), onType: true });
+    }
+    for (const a of library?.albums ?? []) add(`al:${a.id}`, a.name, Album02Icon, () => go({ id: 'album', albumId: a.id }), { hint: tr('Album'), onType: true, keywords: a.subtitle ?? '' });
+    if (online) for (const a of library?.artists ?? []) add(`ar:${a.id}`, a.name, UserIcon, () => go({ id: 'artist', artistId: a.id }), { hint: tr('Artist'), onType: true });
+    return out;
+  }
+
   function commitSeek(seconds: number) {
     api.seek(seconds);
   }
@@ -2181,6 +2406,11 @@
     out.push({ label: tr('Add to queue'), icon: Queue02Icon, onclick: () => queueColl(k, false) });
     if (online) out.push({ label: tr('Start radio'), icon: Radio02Icon, onclick: () => radioColl(k) });
     sep();
+    if (isMixId(k.id)) {
+      if (online) out.push({ label: tr('Save as playlist'), icon: Bookmark02Icon, onclick: () => void saveMix(k.id) });
+      out.push({ label: tr('Open'), icon: ArrowRight01Icon, onclick: () => openMix(k.id) });
+      return out;
+    }
     if (k.kind !== 'artist' && (online || sourceInfo(k.id))) {
       const have = sourceInfo(k.id);
       out.push({
@@ -2377,6 +2607,10 @@
     if (canExport && exp?.dir && !exp.running && exp.done + exp.skipped > 0) {
       out.push({ label: tr('Open MP3 folder'), icon: ArrowRight01Icon, onclick: () => void api.exportReveal(exp?.dir).catch((e) => fail(e, "Couldn't open the folder")) });
     }
+    if (isMixId(c.id)) {
+      if (online) { sep(); out.push({ label: tr('Save as playlist'), icon: Bookmark02Icon, onclick: () => void saveMix(c.id) }); }
+      return out;
+    }
     if (c.kind === 'playlist') {
       const pid = c.playlist_id || c.id;
       sep();
@@ -2406,13 +2640,13 @@
   /** Your own account lists (Liked music, Episodes): always in the library, never saved/removed/copied. */
   function isAccountList(id: string): boolean {
     const b = bareId(id);
-    return b === 'LM' || b === 'SE';
+    return b === 'LM' || b === 'SE' || isMixId(b);
   }
 
   /** Auto-made lists you can't edit: Liked, Episodes, mixes, Recaps. */
   function isSystemPlaylist(id: string): boolean {
     const b = bareId(id);
-    return b === 'LM' || b === 'SE' || b.startsWith('RD') || b.startsWith('LRYR');
+    return b === 'LM' || b === 'SE' || b.startsWith('RD') || b.startsWith('LRYR') || isMixId(b);
   }
 
   /** Playlists songs can be added to (yours, from the library). */
@@ -3136,6 +3370,11 @@
   </span>
 {/snippet}
 
+{#snippet lineSub(i: number)}
+  {#if lySubs?.[i]?.roman}<span class="ly-tr ro">{lySubs[i].roman}</span>{/if}
+  {#if lySubs?.[i]?.text}<span class="ly-tr">{lySubs[i].text}</span>{/if}
+{/snippet}
+
 {#snippet gapDots(i: number)}
   {#if lyGaps[i] && settings.lyrics_dots}
     <div class="ly-gap" class:on={gapNow === i} data-g={i} style:--gp={gapNow === i ? gapP : 0} aria-hidden="true"><i></i><i></i><i></i></div>
@@ -3315,6 +3554,9 @@
           {/if}
           {#if !home && (loading || homeBoot)}
             <HomeBuilding />
+          {/if}
+          {#if home && !chip && shownMixes.length}
+            <MixShelf mixes={shownMixes} onPlay={playMix} onOpen={openMix} onContext={ctxColl} />
           {/if}
           {#each home?.shelves ?? [] as s (s.id || s.title)}
             <ShelfRow shelf={s} onPlayItems={playSong} onOpen={openItem} onContext={contextItem} onPlayCollection={(it) => playCollection(it, false)} />
@@ -4527,6 +4769,24 @@
                 <Toggle checked={settings.lyrics_lrclib !== false} label={tr('Synced lyrics from LRCLIB')} onchange={(v) => { settings.lyrics_lrclib = v; api.setSettings(settings); }} />
               </div>
               <div class="set-row">
+                <span class="lb">{tr('Translate lyrics')}
+                  <span class="set-meta">{tr('Shows a translation under each line. Sends the lyrics of songs you open to Google Translate')}</span>
+                </span>
+                <Toggle checked={!!settings.lyrics_translate} label={tr('Translate lyrics')} onchange={(v) => { settings.lyrics_translate = v; api.setSettings(settings); }} />
+              </div>
+              {#if settings.lyrics_translate}
+                <div class="set-row">
+                  <span class="lb">{tr('Translate to')}</span>
+                  <Dropdown value={settings.lyrics_translate_to ?? ''} options={LY_LANGS} onchange={(v) => { settings.lyrics_translate_to = v; api.setSettings(settings); }} />
+                </div>
+              {/if}
+              <div class="set-row">
+                <span class="lb">{tr('Show how it reads')}
+                  <span class="set-meta">{tr('Korean, Japanese and other scripts in Latin letters under each line. Also uses Google Translate')}</span>
+                </span>
+                <Toggle checked={!!settings.lyrics_romanize} label={tr('Show how it reads')} onchange={(v) => { settings.lyrics_romanize = v; api.setSettings(settings); }} />
+              </div>
+              <div class="set-row">
                 <span class="lb">{tr('Glow')}
                   <span class="set-meta">{tr('Soft light on the letters being sung')}</span>
                 </span>
@@ -4734,6 +4994,12 @@
             <Toggle bind:checked={settings.listening_stats} label={tr('Listening stats')} onchange={() => api.setSettings(settings)} />
           </div>
           <div class="set-row">
+            <span class="lb">{tr('Daily mixes')}
+              <span class="set-meta">{tr('Playlists on Home made from what you listen to. Made on this device, needs Listening stats')}</span>
+            </span>
+            <Toggle checked={settings.daily_mixes !== false} label={tr('Daily mixes')} onchange={(v) => { settings.daily_mixes = v; api.setSettings(settings); }} />
+          </div>
+          <div class="set-row">
             <span class="lb">{tr('Anonymous statistics')}
               <span class="set-meta">{tr('Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.')}</span>
             </span>
@@ -4858,7 +5124,7 @@
                   class:static={!lyrics.synced || ln.start_ms == null}
                   data-i={i}
                   onclick={() => lyrics?.synced && ln.start_ms != null && api.seek(ln.start_ms / 1000)}
-                >{#if i === activeLyric && gapNow < 0 && settings.lyrics_karaoke}{@render karaoke()}{:else}{ln.text}{/if}</button>
+                >{#if i === activeLyric && gapNow < 0 && settings.lyrics_karaoke}{@render karaoke()}{:else}{ln.text}{/if}{@render lineSub(i)}</button>
               {/each}
               {#if lyrics.source}<div class="ly-src">{lyrics.source}</div>{/if}
             {:else}
@@ -5025,6 +5291,7 @@
                   glow={settings.lyrics_glow}
                   title={player.track.title}
                   artist={player.track.artists.join(', ')}
+                  subs={lySubs}
                   onseek={(ms) => api.seek(ms / 1000)}
                 />
               {:else}
@@ -5089,7 +5356,7 @@
                       data-i={i}
                       style:--d={activeLyric < 0 ? 3 : Math.min(4, Math.abs(i - activeLyric))}
                       onclick={() => ln.start_ms != null && api.seek(ln.start_ms / 1000)}
-                    >{#if i === activeLyric && gapNow < 0 && settings.lyrics_karaoke}{@render karaoke()}{:else}{ln.text || ' '}{/if}</button>
+                    >{#if i === activeLyric && gapNow < 0 && settings.lyrics_karaoke}{@render karaoke()}{:else}{ln.text || ' '}{/if}{@render lineSub(i)}</button>
                   {/each}
                 </div>
               {/if}
@@ -5533,6 +5800,15 @@
   <ImportPlaylist
     onClose={() => (importOpen = false)}
     onDone={(n, a, t) => { toast(tr('Imported {a} of {t} songs into {name}', { a, t, name: n }), 'info', 3200); loadLibrary(); }}
+  />
+{/if}
+{#if paletteOpen}
+  <CommandPalette
+    commands={paletteCommands()}
+    online={!off.offline}
+    onPlay={(list, i) => void playSong(list, i)}
+    onSearch={(q) => { noteSearch(q); void runSearch(q); }}
+    onClose={() => (paletteOpen = false)}
   />
 {/if}
 <UpdatePrompt bind:request={updateCheck} />

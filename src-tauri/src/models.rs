@@ -436,6 +436,19 @@ pub struct Settings {
     /// When YouTube Music has no synced lyrics, look the track up on LRCLIB.
     #[serde(default = "default_true")]
     pub lyrics_lrclib: bool,
+    /// Home: mixes made on this device from the listening history.
+    #[serde(default = "default_true")]
+    pub daily_mixes: bool,
+    /// Show a translation under each line (sends the lyrics to Google
+    /// Translate, so off by default).
+    #[serde(default)]
+    pub lyrics_translate: bool,
+    /// Show how lines in other scripts (Korean, Japanese...) are read.
+    #[serde(default)]
+    pub lyrics_romanize: bool,
+    /// Language to translate to ("ro"); empty = the interface language.
+    #[serde(default)]
+    pub lyrics_translate_to: String,
     /// Make lyrics with Whisper by itself when a song has none (desktop; only
     /// once the model is downloaded).
     #[serde(default)]
@@ -548,6 +561,10 @@ impl Default for Settings {
             harmonic_mix: false,
             lyrics_karaoke: true,
             lyrics_lrclib: true,
+            daily_mixes: true,
+            lyrics_translate: false,
+            lyrics_romanize: false,
+            lyrics_translate_to: String::new(),
             lyrics_whisper_auto: false,
             lyrics_whisper_model: default_whisper_model(),
             lyrics_glow: true,

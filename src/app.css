@@ -4731,6 +4731,21 @@ img, svg { -webkit-user-drag: none; }
   text-shadow: 0 0 calc(var(--c) * (1 - var(--c)) * 88px) rgba(var(--accent-rgb), 0.95);
 }
 .no-glow .kc { text-shadow: none; }
+/* Reading / translation under a line */
+.ly-tr {
+  display: block;
+  font-size: 0.72em;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.8;
+  padding-bottom: 0.35em;
+  overflow-wrap: anywhere;
+}
+.ly-tr.ro { opacity: 0.62; padding-bottom: 0; }
+.ly-tr.ro:last-child { padding-bottom: 0.35em; }
+.np-lyrics .ly-tr { font-size: 0.56em; }
 /* Text size */
 .np-lyrics .ly { font-size: calc(clamp(24px, 3vw, 36px) * var(--ly-scale, 1)); }
 .lyrics .ly { font-size: calc(18px * var(--ly-scale, 1)); line-height: calc(32px * var(--ly-scale, 1)); }

@@ -82,6 +82,8 @@ chacha20poly1305 = "0.10"
 rand = "0.8"
 sha1 = "0.10"
 sha2 = "0.10"
+# Readings for lyrics in other scripts when Google sends none.
+any_ascii = "0.3"
 hex = "0.4"
 zeroize = { version = "1", features = ["derive"] }
 url = "2"

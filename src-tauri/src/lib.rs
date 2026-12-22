@@ -33,6 +33,8 @@ pub mod local_files;
 pub mod netstats;
 mod smart;
 mod analytics;
+mod apple_music;
+mod translate;
 pub mod host;
 pub mod netaudio;
 #[cfg(any(feature = "server", feature = "native"))]
@@ -3284,6 +3286,35 @@ async fn get_listens(app: AppS, since: u64) -> Result<Vec<stats::Listen>, String
         .map_err(|e| e.to_string())
 }
 
+/// Songs skipped since `since` (unix seconds), for the daily mixes.
+#[tauri::command]
+async fn get_skips(app: AppS, since: u64) -> Result<Vec<stats::Skip>, String> {
+    let app = app.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || app.stats.skips(since))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Translation and reading for lyric lines (only when the user turned it on).
+#[tauri::command]
+async fn translate_lyrics(
+    app: AppS,
+    lines: Vec<String>,
+    to: String,
+) -> Result<translate::LyricsTranslation, String> {
+    let r = translate::lyrics(app.store.data_dir(), lines, &to).await;
+    if let Err(e) = &r {
+        diag::log(e.clone());
+    }
+    r
+}
+
+/// Songs of a shared Apple Music playlist / album link.
+#[tauri::command]
+async fn apple_music_shared(url: String) -> Result<apple_music::Shared, String> {
+    apple_music::shared(&url).await
+}
+
 #[tauri::command]
 fn clear_listens(app: AppS) {
     app.stats.clear();
@@ -4117,6 +4148,9 @@ pub fn run() {
             clear_analysis,
             cache_stats,
             get_listens,
+            get_skips,
+            translate_lyrics,
+            apple_music_shared,
             clear_listens,
             net_usage,
             reset_net_usage,

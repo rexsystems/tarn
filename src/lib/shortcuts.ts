@@ -6,7 +6,7 @@ import { t } from './i18n.svelte';
 
 export type ShortcutAction =
   | 'play_pause' | 'next' | 'prev' | 'seek_forward' | 'seek_back'
-  | 'volume_up' | 'volume_down' | 'like' | 'search' | 'show_window';
+  | 'volume_up' | 'volume_down' | 'like' | 'search' | 'palette' | 'show_window';
 
 export const ACTION_LABELS: Record<ShortcutAction, string> = {
   play_pause: 'Play / pause',
@@ -18,12 +18,13 @@ export const ACTION_LABELS: Record<ShortcutAction, string> = {
   volume_down: 'Volume down',
   like: 'Like current track',
   search: 'Search',
+  palette: 'Command palette',
   show_window: 'Show / hide Tarn',
 };
 
 /** In-app shortcuts, defaults = the keys Tarn always had. */
 export const APP_ACTIONS: ShortcutAction[] = [
-  'play_pause', 'next', 'prev', 'seek_forward', 'seek_back', 'volume_up', 'volume_down', 'like', 'search',
+  'play_pause', 'next', 'prev', 'seek_forward', 'seek_back', 'volume_up', 'volume_down', 'like', 'search', 'palette',
 ];
 export const APP_DEFAULTS: Record<string, string> = {
   play_pause: 'Space',
@@ -35,6 +36,7 @@ export const APP_DEFAULTS: Record<string, string> = {
   volume_down: '',
   like: '',
   search: '/',
+  palette: 'Ctrl+K',
 };
 
 /** System-wide hotkeys (desktop). None are set by default. */

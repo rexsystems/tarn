@@ -22,6 +22,18 @@ pub struct Listen {
     pub track: Track,
 }
 
+/// A song dropped before it counted as a play.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Skip {
+    pub at: u64,
+    pub id: String,
+}
+
+/// Less than this isn't a skip, just looking for something.
+const SKIP_MIN: f64 = 2.0;
+/// Newest skips handed out (the file is trimmed to them now and then).
+const SKIPS_MAX: usize = 3000;
+
 /// Seconds that make a play count (or half the track if shorter).
 const MIN_SECS: f64 = 30.0;
 
@@ -72,10 +84,14 @@ impl Stats {
         if !self.enabled() {
             return;
         }
-        let done = {
+        let (done, skip) = {
             let mut c = self.cur.lock();
-            observe(&mut c, st, now())
+            let skip = skipped(&c, st, now());
+            (observe(&mut c, st, now()), skip)
         };
+        if let Some(s) = skip {
+            self.append_to(&self.skips_path(), &s);
+        }
         if let Some(l) = done {
             self.append(&l);
         }
@@ -97,7 +113,15 @@ impl Stats {
         }
     }
 
+    fn skips_path(&self) -> PathBuf {
+        self.path.with_file_name("skips.jsonl")
+    }
+
     fn append(&self, l: &Listen) {
+        self.append_to(&self.path, l);
+    }
+
+    fn append_to<T: Serialize>(&self, path: &Path, l: &T) {
         let Ok(mut line) = serde_json::to_string(l) else {
             return;
         };
@@ -105,7 +129,7 @@ impl Stats {
         let r = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&self.path)
+            .open(path)
             .and_then(|mut f| f.write_all(line.as_bytes()));
         if let Err(e) = r {
             eprintln!("stats: {e}");
@@ -123,9 +147,28 @@ impl Stats {
             .collect()
     }
 
+    /// Songs skipped since `since` (unix seconds), oldest first.
+    pub fn skips(&self, since: u64) -> Vec<Skip> {
+        let path = self.skips_path();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Vec::new();
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let from = lines.len().saturating_sub(SKIPS_MAX);
+        if from > SKIPS_MAX {
+            let _ = std::fs::write(&path, lines[from..].join("\n") + "\n");
+        }
+        lines[from..]
+            .iter()
+            .filter_map(|l| serde_json::from_str::<Skip>(l).ok())
+            .filter(|s| s.at >= since)
+            .collect()
+    }
+
     pub fn clear(&self) {
         *self.cur.lock() = Current::default();
         let _ = std::fs::remove_file(&self.path);
+        let _ = std::fs::remove_file(self.skips_path());
     }
 }
 
@@ -141,6 +184,16 @@ fn finish(c: &Current) -> Option<Listen> {
         at: c.at,
         secs: c.heard.round() as u32,
         track: t.clone(),
+    })
+}
+
+/// The song being left for another one, if it hadn't counted as a play yet.
+fn skipped(c: &Current, st: &PlayerState, now: u64) -> Option<Skip> {
+    let next = st.track.as_ref().filter(|t| !t.id.is_empty())?;
+    let t = c.track.as_ref().filter(|t| !t.is_episode && t.id != next.id)?;
+    (c.heard >= SKIP_MIN && finish(c).is_none()).then(|| Skip {
+        at: now,
+        id: t.id.clone(),
     })
 }
 
@@ -212,6 +265,24 @@ mod tests {
             p += 0.2;
         }
         v
+    }
+
+    #[test]
+    fn early_changes_are_skips() {
+        let after = |heard: f64, next: &str| {
+            let c = Current {
+                track: Some(Track { id: "a".into(), ..Default::default() }),
+                heard,
+                duration: 200.0,
+                ..Default::default()
+            };
+            skipped(&c, &st(next, 0.0, true), 5).map(|s| s.id)
+        };
+        assert_eq!(after(12.0, "b").as_deref(), Some("a"));
+        // Counted as a play, barely started, still the same song, stopped.
+        for (heard, next) in [(40.0, "b"), (0.5, "b"), (12.0, "a"), (12.0, "")] {
+            assert_eq!(after(heard, next), None, "{heard} {next}");
+        }
     }
 
     #[test]
