@@ -94,7 +94,7 @@ Grab the latest build from the [releases page](https://github.com/rexsystems/tar
 | **Android** | APK, when the release includes one (early build) |
 | **iOS** | Unsigned IPA for sideloading, when the release includes one |
 
-> **macOS:** the app is not notarized yet. The first time, right-click it and choose **Open**. If macOS still blocks it, allow it in **System Settings → Privacy & Security**.
+> **macOS:** the app is not notarized yet, so macOS blocks it the first time. Open Tarn once and close the warning, then go to **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Tarn. After you confirm, it opens normally.
 
 ## Tarn in the browser (Tarn Server)
 

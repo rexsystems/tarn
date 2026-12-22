@@ -2584,6 +2584,17 @@ impl Tarn {
             t,
             cx,
         ));
+        v.push(self.tog_row(
+            "analytics",
+            None,
+            tr("Anonymous statistics"),
+            Some(tr("Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.")),
+            s.analytics,
+            false,
+            |this, v, cx| this.set_s(cx, |s| s.analytics = v),
+            t,
+            cx,
+        ));
         v.extend(self.phone_remote_rows(t, cx));
         v.extend(self.jam_rows(t, cx));
         v.extend(self.integration_rows(t, cx));

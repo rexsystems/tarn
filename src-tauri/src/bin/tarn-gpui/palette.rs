@@ -327,7 +327,7 @@ impl Tarn {
             }));
         }
         type Flag = fn(&mut Settings) -> &mut bool;
-        let flags: [(&str, &str, &str, Flag); 7] = [
+        let flags: [(&str, &str, &str, Flag); 8] = [
             ("crossfade", "Crossfade", "fade tranzitie", |s| &mut s.crossfade),
             ("normalize", "Normalize volume", "loudness volum", |s| &mut s.normalize),
             ("autoplay", "Autoplay", "similar redare automata", |s| &mut s.autoplay),
@@ -335,6 +335,7 @@ impl Tarn {
             ("translate", "Translate lyrics", "lyrics versuri traducere", |s| &mut s.lyrics_translate),
             ("romanize", "Show how it reads", "lyrics versuri romanize pronunie", |s| &mut s.lyrics_romanize),
             ("mixes", "Daily mixes", "mix zilnic home", |s| &mut s.daily_mixes),
+            ("analytics", "Anonymous statistics", "analytics privacy statistici anonime", |s| &mut s.analytics),
         ];
         let mut now = self.settings.clone();
         for (id, label, kw, flag) in flags {
