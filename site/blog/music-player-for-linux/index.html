@@ -95,6 +95,16 @@
 <p>Where the dedicated library players are ahead: Tarn has no tag editor, no MusicBrainz lookup, no device sync and no bit-perfect output settings, and its local file support covers fewer formats than Strawberry (no WavPack, AIFF or Monkey's Audio, for example). If your collection is mostly lossless files you curate by hand, Strawberry is the better tool. Tarn makes the most sense when you stream a lot and want your own files in the same player.</p>
 <h2>How to install Tarn on Linux</h2>
 <p>Tarn's <a href="https://github.com/rexsystems/tarn/releases/latest">releases</a> have an AppImage, a <code>.deb</code> and an <code>.rpm</code>, each for x86_64 and ARM64. There is no Flatpak.</p>
+<p>On Debian and Ubuntu, add the Tarn repository once and new versions come with your system updates:</p>
+<pre><code class="language-sh">sudo curl -fsSLo /usr/share/keyrings/tarn.asc https://updates.tarn.rexsystems.me/apt/tarn.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/tarn.sources https://updates.tarn.rexsystems.me/apt/tarn.sources
+sudo apt update &amp;&amp; sudo apt install tarn
+</code></pre>
+<p>The same on Fedora:</p>
+<pre><code class="language-sh">sudo curl -fsSLo /etc/yum.repos.d/tarn.repo https://updates.tarn.rexsystems.me/rpm/tarn.repo
+sudo dnf install tarn
+</code></pre>
+<p>Or install a single file from the releases page.</p>
 <h3>AppImage (any distribution)</h3>
 <pre><code class="language-sh">chmod +x Tarn_*_amd64.AppImage
 ./Tarn_*_amd64.AppImage

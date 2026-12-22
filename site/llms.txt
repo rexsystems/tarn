@@ -6,7 +6,7 @@ Features include AutoMix crossfades, synced lyrics (YouTube Music, LRCLIB, or ge
 
 ## Pages
 - [Home](https://tarn.rexsystems.me/): features and tour
-- [Download](https://tarn.rexsystems.me/download): installers for Windows, macOS, Linux, plus early Android and iOS builds
+- [Download](https://tarn.rexsystems.me/download): installers for Windows, macOS, Linux (apt and dnf repositories, AppImage, .deb, .rpm), plus early Android and iOS builds
 - [Guides](https://tarn.rexsystems.me/blog/): how-to articles
 
 ## Guides

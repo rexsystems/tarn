@@ -950,3 +950,13 @@ jobs:
             --title "Tarn v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.build }})" \
             --notes "$NOTES"
           echo "Published $TAG"
+
+  # The apt and dnf repositories offer this build as soon as it is out. publish
+  # also runs when a phone build failed, so only its own result counts here.
+  linux-repo:
+    needs: [version, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    uses: ./.github/workflows/linux-repo.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit

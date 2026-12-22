@@ -73,7 +73,20 @@
       </section>
       <section class="system" id="linux">
         <h2><span class="os-icon os-linux"></span>Linux</h2>
-        <p>Choose AppImage, a Debian package or an RPM.</p>
+        <p>Install with apt or dnf, and new versions come with your system updates. The single files work too.</p>
+        <div class="repo">
+          <div class="terminal">
+            <div>Debian and Ubuntu <button data-copy="apt">Copy commands</button></div>
+            <pre><code>sudo curl -fsSLo /usr/share/keyrings/tarn.asc https://updates.tarn.rexsystems.me/apt/tarn.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/tarn.sources https://updates.tarn.rexsystems.me/apt/tarn.sources
+sudo apt update &amp;&amp; sudo apt install tarn</code></pre>
+          </div>
+          <div class="terminal">
+            <div>Fedora <button data-copy="dnf">Copy commands</button></div>
+            <pre><code>sudo curl -fsSLo /etc/yum.repos.d/tarn.repo https://updates.tarn.rexsystems.me/rpm/tarn.repo
+sudo dnf install tarn</code></pre>
+          </div>
+        </div>
         <div class="files"><a href="https://github.com/rexsystems/tarn/releases/latest">Browse releases</a></div>
       </section>
       <section class="system" id="android">

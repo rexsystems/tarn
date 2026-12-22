@@ -95,9 +95,26 @@ Grab the latest build from the [releases page](https://github.com/rexsystems/tar
 | --- | --- |
 | **Windows** | NSIS installer (`.exe`) or MSI |
 | **macOS** | `.dmg` for Apple silicon or Intel |
-| **Linux** | AppImage, `.deb` or `.rpm`, for x86_64 and ARM64 |
+| **Linux** | [apt or dnf](#debian-and-ubuntu), or AppImage, `.deb` and `.rpm`, for x86_64 and ARM64 |
 | **Android** | APK, when the release includes one (early build) |
 | **iOS** | Unsigned IPA for sideloading, when the release includes one |
+
+### Debian and Ubuntu
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/tarn.asc https://updates.tarn.rexsystems.me/apt/tarn.asc
+sudo curl -fsSLo /etc/apt/sources.list.d/tarn.sources https://updates.tarn.rexsystems.me/apt/tarn.sources
+sudo apt update && sudo apt install tarn
+```
+
+### Fedora
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/tarn.repo https://updates.tarn.rexsystems.me/rpm/tarn.repo
+sudo dnf install tarn
+```
+
+New versions then come with `apt upgrade` and `dnf upgrade`.
 
 > **macOS:** the app is not notarized yet, so macOS blocks it the first time. Open Tarn once and close the warning, then go to **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Tarn. After you confirm, it opens normally.
 

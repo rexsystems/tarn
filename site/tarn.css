@@ -153,7 +153,7 @@ dialog img{width:100%}
 .server a:hover{color:#ff8964}
 .terminal{min-width:0;background:#111211;border-radius:10px;color:#fffbf6}
 .terminal div{display:flex;justify-content:space-between;align-items:center;padding:10px 22px;border-bottom:1px solid #ffffff24;font-weight:600}
-#copy{color:#ff8862;font-size:14px;height:42px}
+#copy,[data-copy]{color:#ff8862;font-size:14px;height:42px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:24px 22px;font:14px/1.7 Consolas,monospace}
 .terminal p{font-size:14px;padding:0 22px 24px;margin:0}
 .get{text-align:center}
@@ -169,7 +169,12 @@ footer nav{gap:20px;font-weight:600}
 .files{gap:9px;flex-wrap:wrap;justify-content:flex-end}
 .files a{font-size:14px;font-weight:650;border:1px solid var(--line);border-radius:50px;padding:12px 19px}
 .files a:hover{border-color:currentColor}
-.system.me .files a:first-child{background:var(--ink);color:var(--paper)}
+.system.me:not(#linux) .files a:first-child{background:var(--ink);color:var(--paper)}
+.repo,#linux .files{grid-column:1/-1}
+.repo{display:grid;gap:16px;margin-block:28px 20px}
+#linux p{grid-column:2/-1}
+#linux .files{justify-content:flex-start}
+.system{scroll-margin-top:20px}
 .extras{border-top:1px solid var(--line);padding-block:76px;align-items:start}
 .extras p{margin-top:12px}
 @media(max-width:1240px){
@@ -236,6 +241,9 @@ footer nav{gap:20px;font-weight:600}
   .system{grid-template-columns:1fr;gap:12px;padding:26px 0}
   .files{grid-column:auto}
   .files a{font-size:13px;padding:12px 15px}
+  #linux p{grid-column:auto}
+  .repo{margin-block:8px}
+  .repo pre{font-size:12px;padding:18px}
   .dlhero .record{width:min(75%,300px)}
   .dlhero .actions{margin-top:20px}
   .extras{padding:50px 0}

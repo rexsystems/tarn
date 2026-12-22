@@ -47,6 +47,23 @@
     current.classList.add('me');
     $('#packages').prepend(current);
   }
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    const code = button.closest('.terminal').querySelector('code');
+    let reset;
+    button.dataset.umamiEvent = 'Tarn repository';
+    button.dataset.umamiEventPackage = button.dataset.copy;
+    button.onclick = async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = 'Copied';
+      } catch {
+        getSelection().selectAllChildren(code);
+        button.textContent = 'Copy selected text';
+      }
+      reset = setTimeout(() => button.textContent = 'Copy commands', 2200);
+    };
+  }
   const packages = {
     windows: [
       ['Installer x64', /_x64-setup\.exe$/i, 'x64'],
@@ -59,8 +76,8 @@
       ['Intel DMG', /(?:x86_64|x64)\.dmg$/i]
     ],
     linux: [
-      ['AppImage x64', /(?:amd64|x86_64)\.AppImage$/i, 'x64'],
-      ['AppImage ARM64', /(?:arm64|aarch64)\.AppImage$/i,'arm'],
+      ['AppImage x64', /(?:amd64|x86_64)\.AppImage$/i],
+      ['AppImage ARM64', /(?:arm64|aarch64)\.AppImage$/i],
       ['DEB x64', /amd64\.deb$/i],
       ['DEB ARM64', /arm64\.deb$/i],
       ['RPM x64', /x86_64\.rpm$/i],
