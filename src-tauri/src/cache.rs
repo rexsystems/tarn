@@ -385,7 +385,7 @@ fn safe(id: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {
@@ -395,7 +395,7 @@ mod tests {
         d
     }
 
-    fn cache_in(dir: PathBuf, max_bytes: u64) -> AudioCache {
+    pub(crate) fn cache_in(dir: PathBuf, max_bytes: u64) -> AudioCache {
         AudioCache {
             dir,
             max_bytes: AtomicU64::new(max_bytes),

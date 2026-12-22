@@ -196,7 +196,7 @@ mod imp {
             .or_else(|| track.duration.map(|d| d as f64))
             .unwrap_or(0.0);
         let direct = direct_url
-            .filter(|u| !u.is_empty() && !u.starts_with("cache://"))
+            .filter(|u| !u.is_empty() && !u.starts_with("cache://") && !u.starts_with(crate::ytm::BY_FILE))
             .unwrap_or("");
         let clean_mime = mime
             .and_then(|m| m.split(';').next())
@@ -349,6 +349,10 @@ mod imp {
         }
         let is_head = method == "HEAD";
 
+        // Only yt-dlp can fetch it right now: get the whole song first.
+        if !app.ytm.cache.has_complete(id) && app.ytm.stream(id).await.is_ok_and(|s| s.url.starts_with(crate::ytm::BY_FILE)) {
+            app.ytm.prefetch(id).await;
+        }
         if app.ytm.cache.has_complete(id) {
             let file_path = app.ytm.cache.final_path(id);
             let mut file = tokio::fs::File::open(&file_path).await?;

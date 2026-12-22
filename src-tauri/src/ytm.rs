@@ -2085,7 +2085,9 @@ impl Ytm {
     }
 
     fn put_stream(&self, id: &str, stream: Stream) {
-        self.resolve_disk.put(id, &stream);
+        if !stream.url.starts_with(BY_FILE) {
+            self.resolve_disk.put(id, &stream);
+        }
         self.streams.lock().unwrap().insert(
             id.to_string(),
             CachedStream {
@@ -2110,7 +2112,10 @@ impl Ytm {
             .get(id)
             .map(|c| c.stream.url.clone());
         self.evict_stream(id);
-        self.cache.forget(id);
+        // Just swapped for the whole file: that is what to play.
+        if !replaced().lock().unwrap().remove(id) {
+            self.cache.forget(id);
+        }
         // Only drop this track's body - wiping every incomplete download
         // killed prefetch/blend of the next songs and raced the current play.
         if let Some(url) = url {
@@ -3099,6 +3104,16 @@ async fn download_into(
                 break;
             }
         }
+        // yt-dlp's URLs are being refused: no URL at all, only its download.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(id) = stream.url.strip_prefix(BY_FILE).map(str::to_string) {
+            if tried_ytdlp_file {
+                return Err(anyhow!("audio download: HTTP 403 Forbidden"));
+            }
+            tried_ytdlp_file = true;
+            whole_file(body, cache.as_ref(), &id, cookies_file, quality).await?;
+            continue;
+        }
         // First request: ask for the whole file. If that 403s immediately,
         // fall through to chunked ranges (and re-resolve).
         let end = if offset == 0 && !tried_oneshot {
@@ -3202,26 +3217,15 @@ async fn download_into(
                 // what YouTube expects for its URLs), then carry on from it.
                 // yt-dlp's own URL refused is the last URL there is: get the
                 // file now instead of resolving yt-dlp again (~6 s each).
+                if stream.source == "yt-dlp" {
+                    refuse_ytdlp_urls();
+                }
                 if !tried_ytdlp_file && (stale_tries >= 4 || stream.source == "yt-dlp") {
                     tried_ytdlp_file = true;
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                    match ytdlp_download(video_id, cookies_file, quality).await {
-                        Ok(bytes) => {
-                            let have = body.snapshot();
-                            if bytes.len() >= have.len() && bytes[..have.len()] == have[..] {
-                                body.set_content_len(bytes.len() as u64);
-                                body.append(&bytes[have.len()..]);
-                                crate::diag::log(format!(
-                                    "audio {video_id}: downloaded by yt-dlp ({} KiB)",
-                                    bytes.len() / 1024
-                                ));
-                                continue;
-                            }
-                            crate::diag::log(format!(
-                                "audio {video_id}: yt-dlp file doesn't match the {} KiB already played",
-                                have.len() / 1024
-                            ));
-                        }
+                    match whole_file(body, cache.as_ref(), video_id, cookies_file, quality).await {
+                        Ok(()) => continue,
+                        Err(e2) if e2.is::<Replaced>() => return Err(e2),
                         Err(e2) => crate::diag::log(format!("audio {video_id}: yt-dlp download: {e2}")),
                     }
                 }
@@ -3306,6 +3310,75 @@ async fn download_into(
         stream.mime.as_deref().unwrap_or("?")
     );
     Ok(())
+}
+
+/// Stands in for a URL when only yt-dlp itself can fetch the song.
+pub const BY_FILE: &str = "ytdlp://";
+
+/// The song was fetched again and is not the file that started playing. It is
+/// in the cache now, and the player picks it up at the same second.
+#[derive(Debug)]
+struct Replaced;
+
+/// Songs swapped like that and not picked up by the player yet.
+fn replaced() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+impl std::fmt::Display for Replaced {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the song was downloaded again, carrying on from the new file")
+    }
+}
+
+impl std::error::Error for Replaced {}
+
+/// Carry on with `bytes` if they start with what is already there.
+fn splice(body: &crate::decode::GrowingBody, bytes: &[u8]) -> bool {
+    let have = body.snapshot();
+    if !bytes.starts_with(&have) {
+        return false;
+    }
+    body.set_content_len(bytes.len() as u64);
+    body.append(&bytes[have.len()..]);
+    true
+}
+
+/// Let yt-dlp download the whole song and carry on from it.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+async fn whole_file(
+    body: &crate::decode::GrowingBody,
+    cache: Option<&(std::sync::Arc<crate::cache::AudioCache>, String)>,
+    video_id: &str,
+    cookies_file: &std::path::Path,
+    quality: &str,
+) -> Result<()> {
+    let bytes = ytdlp_download(video_id, cookies_file, quality).await?;
+    take_file(body, cache, video_id, &bytes)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn take_file(body: &crate::decode::GrowingBody, cache: Option<&(std::sync::Arc<crate::cache::AudioCache>, String)>, video_id: &str, bytes: &[u8]) -> Result<()> {
+    if splice(body, bytes) {
+        crate::diag::log(format!("audio {video_id}: downloaded by yt-dlp ({} KiB)", bytes.len() / 1024));
+        return Ok(());
+    }
+    crate::diag::log(format!(
+        "audio {video_id}: yt-dlp file doesn't match the {} KiB already played, switching to it",
+        body.len() / 1024
+    ));
+    if let Some((cache, id)) = cache {
+        // The old beginning goes, whether or not the new file can be kept.
+        cache.forget(id);
+        match cache.commit(id, bytes) {
+            Ok(()) => {
+                replaced().lock().unwrap().insert(id.clone());
+            }
+            Err(e) => crate::diag::log(format!("audio {video_id}: cache: {e}")),
+        }
+    }
+    Err(Replaced.into())
 }
 
 fn download_client(stream: &Stream) -> Result<reqwest::Client> {
@@ -3885,12 +3958,27 @@ fn block_rustypipe() {
     *g = Some(Instant::now());
 }
 
+fn ytdlp_url_cooldown() -> &'static std::sync::Mutex<Option<Instant>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<Option<Instant>>> = std::sync::OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+/// yt-dlp's URLs only work for yt-dlp itself right now.
+fn ytdlp_urls_refused() -> bool {
+    ytdlp_url_cooldown().lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(20 * 60))
+}
+
+fn refuse_ytdlp_urls() {
+    *ytdlp_url_cooldown().lock().unwrap() = Some(Instant::now());
+}
+
 /// Every source was skipped or failed: try them all again rather than
 /// keep a song from playing for 20 minutes.
 fn unblock_sources() -> bool {
     let a = innertube_cooldown().lock().unwrap().take().is_some();
     let b = rustypipe_cooldown().lock().unwrap().take().is_some();
-    a || b
+    let c = ytdlp_url_cooldown().lock().unwrap().take().is_some();
+    a || b || c
 }
 
 fn unavailable() -> &'static std::sync::Mutex<std::collections::HashMap<String, Instant>> {
@@ -3940,6 +4028,10 @@ async fn ytdlp_download(id: &str, cookies_file: &std::path::Path, quality: &str)
         .arg("--no-playlist")
         .arg("--no-progress")
         .arg("--no-part")
+        // Exactly the bytes YouTube has. With ffmpeg around, yt-dlp rewrites
+        // the file, and then it can't carry on from the part already played.
+        .arg("--fixup")
+        .arg("never")
         .arg("-f")
         .arg(fmt)
         .arg("-o")
@@ -3992,6 +4084,19 @@ async fn ytdlp_stream(
     let bin = crate::ytdlp::ensure()
         .await
         .context("yt-dlp sidecar is not available")?;
+    // Asking for a URL takes seconds, and it would only be refused.
+    if ytdlp_urls_refused() {
+        crate::diag::log(format!("yt-dlp: {id}: downloading without asking for a URL"));
+        return Ok(Stream {
+            url: format!("{BY_FILE}{id}"),
+            headers: Vec::new(),
+            duration: None,
+            source: "yt-dlp",
+            mime: Some("audio/mp4".into()),
+            client: "yt-dlp",
+            expire: None,
+        });
+    }
     let url = format!("https://www.youtube.com/watch?v={id}");
     let js = crate::ytdlp::js_runtime_arg();
     if let Some(ref rt) = js {
@@ -4193,6 +4298,50 @@ async fn search_ytdlp(query: &str) -> Result<Vec<Track>> {
 }
 
 // UserItem fields - compile will tell us if name/id/avatar differ.
+
+#[cfg(test)]
+mod whole_file_tests {
+    use super::*;
+
+    #[test]
+    fn the_same_file_carries_on_and_another_one_does_not() {
+        let body = crate::decode::GrowingBody::new();
+        body.set_content_len(10);
+        body.append(b"abcd");
+        assert!(splice(&body, b"abcdefgh"));
+        assert_eq!(body.snapshot(), b"abcdefgh");
+        assert_eq!(body.content_len(), Some(8));
+        assert!(!splice(&body, b"abXdefghij"));
+        assert!(!splice(&body, b"abcd"));
+        assert_eq!(body.snapshot(), b"abcdefgh");
+    }
+
+    /// yt-dlp's download differs from what was played: the player stops on
+    /// this body, and finds the whole new file when it opens the song again.
+    #[test]
+    fn a_different_file_is_swapped_in() {
+        let dir = std::env::temp_dir().join(format!("tarn-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let id = "swapSwapSwp";
+        let slot = (std::sync::Arc::new(crate::cache::tests::cache_in(dir.clone(), 1 << 20)), id.to_string());
+        let old = vec![1u8; 300];
+        slot.0.write_part(id, &old).unwrap();
+        let body = crate::decode::GrowingBody::new();
+        body.append(&old);
+        let new = vec![2u8; 2000];
+        let e = take_file(&body, Some(&slot), id, &new).unwrap_err();
+        assert!(e.is::<Replaced>());
+        assert_eq!(slot.0.read_complete(id), Some(new.clone()));
+        assert!(slot.0.partial(id).is_none());
+        assert!(replaced().lock().unwrap().remove(id));
+        // From nothing, it just fills up.
+        let fresh = crate::decode::GrowingBody::new();
+        take_file(&fresh, Some(&slot), id, &new).unwrap();
+        assert_eq!(fresh.snapshot(), new);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
 
 #[cfg(test)]
 mod gone_tests {
