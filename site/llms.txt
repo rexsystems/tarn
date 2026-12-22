@@ -2,7 +2,7 @@
 
 > Tarn is a free, open-source (GPL-3.0) desktop player for YouTube Music on Windows, macOS and Linux, built in Rust with a native GPUI interface. It plays with or without a Google account, decodes audio itself and downloads yt-dlp on its own. Tarn is an unofficial client, not affiliated with YouTube or Google.
 
-Features include AutoMix crossfades, synced lyrics (YouTube Music, LRCLIB, or generated on-device with Whisper), a five-band equalizer, speed presets (nightcore, slowed + reverb), local files, podcasts, smart playlists, offline downloads, listening stats with a yearly Wrapped, Listen Along with friends, a phone remote, Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Tarn Server for listening from a browser.
+Features include AutoMix crossfades, synced lyrics (YouTube Music, LRCLIB, or generated on-device with Whisper), karaoke that turns the singer down and scores you, a five-band equalizer, speed presets (nightcore, slowed + reverb), local files, podcasts, smart playlists, offline downloads, listening stats with a yearly Wrapped, Listen Along with friends, a phone remote, Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Tarn Server for listening from a browser.
 
 ## Pages
 - [Home](https://tarn.rexsystems.me/): features and tour
@@ -21,6 +21,7 @@ Features include AutoMix crossfades, synced lyrics (YouTube Music, LRCLIB, or ge
 - [YouTube Music Desktop App for Mac: Your Options](https://tarn.rexsystems.me/blog/youtube-music-mac-app/): Is there a YouTube Music desktop app for Mac? Google offers a Chrome web app. Here are the unofficial apps and how to install Tarn on any Mac.
 - [YouTube Music Discord Rich Presence: How to Set It Up](https://tarn.rexsystems.me/blog/youtube-music-discord-rich-presence/): Show YouTube Music on Discord with Rich Presence. Why the web player can't do it alone, what you need, and how Tarn shows the song, cover and timer.
 - [YouTube Music Equalizer: Options for Phone and PC](https://tarn.rexsystems.me/blog/youtube-music-equalizer/): YouTube Music equalizer options: what Google documents, system and browser workarounds, and Tarn's five-band EQ with volume normalization.
+- [YouTube Music Karaoke on PC: Remove Vocals and Sing](https://tarn.rexsystems.me/blog/youtube-music-karaoke/): How to sing karaoke with YouTube Music on a PC: lyrics only, removing the vocals in Audacity, or turning the singer down live in Tarn, with a score.
 - [YouTube Music Lyrics: Synced Lyrics on Your Desktop](https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/): Where YouTube Music lyrics come from, what LRC synced lyrics files are, and how Tarn shows synced lyrics letter by letter or makes them with Whisper.
 - [YouTube Music Mini Player and Keyboard Shortcuts](https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/): YouTube Music keyboard shortcuts and mini player options on desktop, plus Tarn's mini player, global hotkeys, media keys and terminal controls.
 - [YouTube Music Recap: How It Works and a Private Wrapped](https://tarn.rexsystems.me/blog/youtube-music-recap-wrapped/): When YouTube Music Recap appears, what you need to get one, its limits, and how Tarn keeps a yearly Wrapped and listening stats on your own computer.

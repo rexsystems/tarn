@@ -292,3 +292,5 @@ footer nav{gap:20px;font-weight:600}
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+.f p a{text-decoration:underline;text-underline-offset:3px}
