@@ -49,13 +49,15 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 - Synced lyrics from YouTube Music and [LRCLIB](https://lrclib.net), filled in letter by letter as they are sung
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, after a one-time model download of 57 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
+- Translation under each line, and how Korean, Japanese and other scripts read in Latin letters. Off by default, because it sends the lyrics to Google Translate
 - Fullscreen player with eight lyric styles, a visualizer and the song's music video in the background
 
 ### Library, downloads and stats
 
 - Your liked songs, playlists, albums and artists once you sign in. Create, edit and reorder playlists, change who can see them and remove duplicates
 - Smart playlists that fill themselves from your likes, downloads and history, with rules for tempo, length, artist and play count
-- Import a playlist from a public Spotify link or a pasted list of songs, and export one as CSV
+- Daily mixes on Home, made on your computer from what you play: today's favourites, mornings, late nights, and songs you haven't heard in a while
+- Import a playlist from a public Spotify or Apple Music link, a file exported from Apple Music or iTunes, or a pasted list of songs, and export one as CSV
 - Local files: add folders from your computer and play MP3, M4A, FLAC, OGG and WAV next to everything else, crossfades included. The files are not changed or uploaded
 - Podcasts: search for shows and episodes, and pick up an episode where you stopped. Episodes stay out of autoplay, crossfades, stats and scrobbling
 - Offline downloads, and export to tagged MP3 files in your Music folder
@@ -63,6 +65,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 ### On your desktop
 
+- Command palette: <kbd>Ctrl</kbd>+<kbd>K</kbd> finds songs, playlists, settings and actions
 - Mini player, tray icon, media keys, and keyboard shortcuts you can change, including global hotkeys
 - Control a running Tarn from a terminal or a script: `tarn --play-pause`, `--pause`, `--resume`, `--next` and `--prev`
 - Dark, light and OLED black themes, with an accent colour that follows the cover or stays fixed

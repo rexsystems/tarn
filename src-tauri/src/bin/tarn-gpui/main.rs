@@ -10,6 +10,7 @@
 
 mod actions;
 mod app;
+mod applelib;
 mod assets;
 mod bridge;
 mod covers;
@@ -24,9 +25,12 @@ mod panel;
 mod party;
 mod menus;
 mod mini;
+mod mixes;
+mod palette;
 mod np;
 mod bgv;
 mod mp4d;
+mod lytr;
 mod lyx;
 mod llook;
 mod pages;

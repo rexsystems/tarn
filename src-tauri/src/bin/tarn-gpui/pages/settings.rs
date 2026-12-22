@@ -69,7 +69,7 @@ const LANGS: [(&str, &str); 10] = [
 ];
 const REGIONS: [&str; 17] = ["US", "RO", "GB", "DE", "FR", "ES", "IT", "CA", "AU", "BR", "JP", "KR", "IN", "MX", "NL", "SE", "PL"];
 const CACHE_UNITS: [(&str, u64); 5] = [("MB", 1), ("GB", 1024), ("TB", 1024 * 1024), ("PB", 1024 * 1024 * 1024), ("EB", 1024 * 1024 * 1024 * 1024)];
-const ACTION_LABELS: [(&str, &str); 11] = [
+const ACTION_LABELS: [(&str, &str); 12] = [
     ("play_pause", "Play / pause"),
     ("next", "Next track"),
     ("prev", "Previous track"),
@@ -80,6 +80,7 @@ const ACTION_LABELS: [(&str, &str); 11] = [
     ("like", "Like current track"),
     ("search", "Search"),
     ("ab_loop", "Loop a section (A-B)"),
+    ("palette", "Command palette"),
     ("show_window", "Show / hide Tarn"),
 ];
 const GLOBAL_ACTIONS: [&str; 9] = ["play_pause", "next", "prev", "seek_forward", "seek_back", "volume_up", "volume_down", "like", "show_window"];
@@ -953,6 +954,19 @@ impl Tarn {
     }
 
     // ---- navigation ------------------------------------------------------------------
+
+    /// Settings, scrolled to one section.
+    pub fn open_set_sec(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        self.set.q.update(cx, |i, cx| i.set_value("", cx));
+        self.set.query.clear();
+        self.go(View::Settings, cx);
+        // Where the sections are is known once the page has been drawn.
+        self.after(150, cx, move |this, cx| {
+            if this.view == View::Settings {
+                this.jump_set_sec(id, cx);
+            }
+        });
+    }
 
     fn jump_set_sec(&mut self, id: &'static str, cx: &mut Context<Self>) {
         self.set.sec = id;
@@ -2137,10 +2151,38 @@ impl Tarn {
                 t,
                 cx,
             ),
+            self.tog_row(
+                "ly_translate",
+                None,
+                tr("Translate lyrics"),
+                Some(tr("Shows a translation under each line. Sends the lyrics of songs you open to Google Translate")),
+                s.lyrics_translate,
+                false,
+                |this, v, cx| this.set_s(cx, |s| s.lyrics_translate = v),
+                t,
+                cx,
+            ),
+            self.tog_row(
+                "ly_romanize",
+                None,
+                tr("Show how it reads"),
+                Some(tr("Korean, Japanese and other scripts in Latin letters under each line. Also uses Google Translate")),
+                s.lyrics_romanize,
+                false,
+                |this, v, cx| this.set_s(cx, |s| s.lyrics_romanize = v),
+                t,
+                cx,
+            ),
             self.tog_row("ly_glow", None, tr("Glow"), Some(tr("Soft light on the letters being sung")), s.lyrics_glow, false, |this, v, cx| this.set_s(cx, |s| s.lyrics_glow = v), t, cx),
             self.tog_row("ly_blur", None, tr("Blur distant lines"), Some(tr("Fullscreen only: lines fade out of focus the further they are")), s.lyrics_blur, false, |this, v, cx| this.set_s(cx, |s| s.lyrics_blur = v), t, cx),
             self.tog_row("ly_dots", None, tr("Instrumental dots"), Some(tr("Three dots fill up during long gaps between lines")), s.lyrics_dots, false, |this, v, cx| this.set_s(cx, |s| s.lyrics_dots = v), t, cx),
         ];
+        if s.lyrics_translate {
+            let mut langs = vec![(String::new(), tr("Same as the interface"))];
+            langs.extend(crate::lytr::LANGS.iter().map(|(v, l)| (v.to_string(), l.to_string())));
+            let pick: OnPick = Rc::new(|this, v, cx| this.set_s(cx, |s| s.lyrics_translate_to = v));
+            v.insert(3, self.dd_row(tiny, "ly_translate_to", None, tr("Translate to"), None, &s.lyrics_translate_to, langs, pick, t, cx));
+        }
         if self.whisper_on() {
             let wh = self.whisper_rows(tiny, t, cx);
             v.splice(2..2, wh);
@@ -2528,6 +2570,17 @@ impl Tarn {
             s.listening_stats,
             false,
             |this, v, cx| this.set_s(cx, |s| s.listening_stats = v),
+            t,
+            cx,
+        ));
+        v.push(self.tog_row(
+            "mixes",
+            None,
+            tr("Daily mixes"),
+            Some(tr("Playlists on Home made from what you listen to. Made on this device, needs Listening stats")),
+            s.daily_mixes,
+            false,
+            |this, v, cx| this.set_s(cx, |s| s.daily_mixes = v),
             t,
             cx,
         ));

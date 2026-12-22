@@ -162,6 +162,10 @@ struct Ctx {
     scale: f32,
     vw: f32,
     vh: f32,
+    /// Translation / reading of the current line; None = turned off.
+    sub: Option<crate::lytr::Sub>,
+    /// Rows kept free for it, so the big line doesn't jump between lines.
+    sub_rows: usize,
 }
 
 impl Ctx {
@@ -201,6 +205,32 @@ impl Ctx {
     }
 }
 
+/// `.lx-sub`: the reading and the translation of the current line.
+fn sub_row(c: &Ctx) -> Option<gpui::Div> {
+    let s = c.sub.clone()?;
+    let size = (0.017 * c.vw).clamp(15., 26.) * c.scale;
+    let lh = (size * 1.35).round();
+    let row = |text: String, a: f32, w: f32| {
+        div()
+            .relative()
+            .w_full()
+            .font_weight(fw(w))
+            .child(div().absolute().top(px(1.)).w_full().text_color(black_a(0.4)).child(text.clone()))
+            .child(div().relative().w_full().text_color(white_a(a)).child(text))
+    };
+    Some(
+        div()
+            .flex_none()
+            .w_full()
+            .min_h(px(lh * c.sub_rows as f32))
+            .py(px(4.))
+            .text_size(px(size))
+            .line_height(px(lh))
+            .children(s.roman.map(|r| row(r, 0.6, 500.)))
+            .children(s.text.map(|x| row(x, 0.85, 600.))),
+    )
+}
+
 /// Text with `text-shadow: 0 0 .32em glow`, as offset faint copies under it.
 fn glowed(mk: impl Fn(Hsla) -> AnyElement, on: Hsla, glow: Option<Hsla>, r: f32) -> AnyElement {
     let Some(g) = glow else { return mk(on) };
@@ -233,6 +263,7 @@ fn back_out(x: f32) -> f32 {
 impl Tarn {
     pub fn render_lyx(&mut self, track: &Track, t: &Theme, w: f32, h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(lyr) = self.lyrics.clone() else { return div().into_any_element() };
+        self.ly_tr_tick(cx);
         let st = self.ly_now();
         let s = &self.settings;
         let style = if s.lyrics_style == "classic" { "spotlight".to_string() } else { s.lyrics_style.clone() };
@@ -309,6 +340,8 @@ impl Tarn {
             scale: (s.lyrics_size / 100.) as f32,
             vw: w,
             vh: h,
+            sub: self.ly_subs_on().then(|| if cur >= 0 { self.ly_sub(cur as usize) } else { Default::default() }),
+            sub_rows: self.settings.lyrics_translate as usize + self.settings.lyrics_romanize as usize,
         };
 
         // Entrances keyed like the Svelte `{#key}` blocks.
@@ -366,6 +399,8 @@ impl Tarn {
             .font_family(c.family.clone())
             .when(!c.left, |d| d.text_center())
             .child(stage)
+            // The others put it between the line and the next one themselves.
+            .when(matches!(style.as_str(), "fisheye" | "lens" | "poster" | "terminal"), |d| d.children(sub_row(&c)))
             .into_any_element()
     }
 
@@ -543,6 +578,7 @@ impl Tarn {
             .min_h_0()
             .child(self.side_line(c, c.prev_idx(), prev_k, rs, rs * 1.5, "sp-p", cx).mb(px(4.)))
             .child(self.mid_box(big, 0.4 * 16., false))
+            .children(sub_row(c))
             .child(self.side_line(c, c.next_idx(), next_k, rs, rs * 1.5, "sp-n", cx))
             .into_any_element()
     }
@@ -1052,6 +1088,7 @@ impl Tarn {
             .size_full()
             .min_h_0()
             .child(self.mid_box(bo.into_any_element(), 0., false))
+            .children(sub_row(c))
             .child(self.side_line(c, c.next_idx(), next_k, ns, ns * 1.5, "bo-n", cx).mt(px(10.)))
             .into_any_element()
     }
@@ -1228,7 +1265,7 @@ impl Tarn {
             .max_w_full()
             .mx_auto()
             .child(div().relative().flex_1().min_h_0().flex().flex_col().justify_end().child(self.fit_box()).child(sb));
-        div().flex().flex_col().justify_end().size_full().min_h_0().child(boxx).child(next).into_any_element()
+        div().flex().flex_col().justify_end().size_full().min_h_0().child(boxx).children(sub_row(c)).child(next).into_any_element()
     }
 }
 

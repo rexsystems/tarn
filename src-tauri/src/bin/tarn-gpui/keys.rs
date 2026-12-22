@@ -7,7 +7,7 @@ use gpui::{Context, KeyDownEvent, Keystroke, Window};
 use crate::app::{Tarn, View};
 
 /// `APP_DEFAULTS`.
-pub const APP_DEFAULTS: [(&str, &str); 10] = [
+pub const APP_DEFAULTS: [(&str, &str); 11] = [
     ("play_pause", "Space"),
     ("next", "Ctrl+ArrowRight"),
     ("prev", "Ctrl+ArrowLeft"),
@@ -18,6 +18,7 @@ pub const APP_DEFAULTS: [(&str, &str); 10] = [
     ("like", ""),
     ("search", "/"),
     ("ab_loop", "B"),
+    ("palette", if cfg!(target_os = "macos") { "Cmd+K" } else { "Ctrl+K" }),
 ];
 
 /// `KeyboardEvent.key` for a GPUI keystroke.
@@ -119,6 +120,18 @@ impl Tarn {
         let map = app_shortcuts(&self.settings.shortcuts);
         let action = combo.as_deref().and_then(|c| action_for(&map, c));
         let m = &k.modifiers;
+        if action.as_deref() == Some("palette") && self.dialog.is_none() {
+            self.toggle_palette(cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.pal.open {
+            if k.key == "escape" {
+                self.close_palette(cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         if action.as_deref() == Some("search") && !typing {
             if let Some(s) = self.search.clone() {
                 s.update(cx, |s, cx| s.focus(window, cx));
@@ -225,5 +238,7 @@ mod tests {
         assert_eq!(action_for(&map, "Space").as_deref(), Some("play_pause"));
         assert_eq!(action_for(&map, "Ctrl+ArrowLeft").as_deref(), Some("prev"));
         assert_eq!(action_for(&map, "Q"), None);
+        assert_eq!(action_for(&map, "K"), None);
+        assert_eq!(action_for(&map, if cfg!(target_os = "macos") { "Cmd+K" } else { "Ctrl+K" }).as_deref(), Some("palette"));
     }
 }

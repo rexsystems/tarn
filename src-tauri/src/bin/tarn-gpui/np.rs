@@ -924,6 +924,7 @@ impl Tarn {
 
     fn np_lyrics(&mut self, l: &NpLayout, h: f32, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(lyr) = self.lyrics.clone() else { return div().into_any_element() };
+        self.ly_tr_tick(cx);
         let st = self.ly_now();
         if self.player.playing {
             window.request_animation_frame();
@@ -1089,6 +1090,9 @@ impl Tarn {
                     ov = ov.child(body(sz, slh, color));
                 }
                 line = line.child(ov);
+            }
+            if let Some(sub) = crate::panel::sub_lines(self.ly_sub(i), (size_ * 0.56).round(), color) {
+                line = line.child(sub.mt(px(4.)).when(center, |d| d.text_center()));
             }
             if !stat {
                 let s = ln.start_ms.unwrap_or(0) as f64 / 1000.;

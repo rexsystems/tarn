@@ -531,6 +531,9 @@ pub struct Tarn {
     pub page_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub stats: crate::pages::stats::StatsState,
     pub smart: crate::pages::smart::SmartState,
+    pub mixes: crate::pages::mixes::MixState,
+    pub pal: crate::palette::PaletteUi,
+    pub ly_tr: crate::lytr::LyTr,
     pub party: crate::party::PartyState,
     pub wr: crate::pages::wrapped::WrappedState,
     pub tables: std::collections::HashMap<String, crate::pages::tracktable::TableState>,
@@ -640,6 +643,9 @@ impl Tarn {
             page_filter: None,
             stats: Default::default(),
             smart: Default::default(),
+            mixes: Default::default(),
+            pal: Tarn::init_palette(cx),
+            ly_tr: Default::default(),
             party: Default::default(),
             wr: Default::default(),
             tables: Default::default(),
@@ -1576,6 +1582,9 @@ impl Tarn {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, Result<Collection, String>, &mut Context<Self>) + 'static,
     ) {
+        if crate::mixes::is_mix(&id) {
+            return self.open_mix(id, cx, f);
+        }
         let offline = self.off.offline;
         let id2 = id.clone();
         let local = move |this: &mut Self, err: String, cx: &mut Context<Self>, f: Box<dyn FnOnce(&mut Self, Result<Collection, String>, &mut Context<Self>)>| {
@@ -1620,6 +1629,8 @@ impl Tarn {
         self.load_privacy(&id, seq, cx);
         let token = self.begin_page_load();
         self.collection = None;
+        // Made here every day: nothing to fetch, nothing to remember.
+        let is_mix = crate::mixes::is_mix(&id);
         let is_liked = id == "LM" || id == "VLLM";
         if is_liked && self.library.as_ref().is_some_and(|l| !l.liked.is_empty()) {
             let all = &self.library.as_ref().unwrap().liked;
@@ -1636,7 +1647,7 @@ impl Tarn {
                 ..Default::default()
             });
             self.end_page_load(token);
-        } else if !is_liked {
+        } else if !is_liked && !is_mix {
             if let Some(c) = pl_cached(&id) {
                 self.collection = Some(c);
                 self.end_page_load(token);
@@ -1661,7 +1672,7 @@ impl Tarn {
             }
             match r {
                 Ok(c) => {
-                    if !is_liked {
+                    if !is_liked && !is_mix {
                         pl_remember(&id2, &c);
                     }
                     this.collection = Some(c);

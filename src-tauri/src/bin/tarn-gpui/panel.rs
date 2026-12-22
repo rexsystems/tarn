@@ -262,7 +262,7 @@ impl Tarn {
         });
     }
 
-    fn save_queue_step(&mut self, pid: String, title: String, ids: Vec<String>, i: usize, cx: &mut Context<Self>) {
+    pub fn save_queue_step(&mut self, pid: String, title: String, ids: Vec<String>, i: usize, cx: &mut Context<Self>) {
         if i >= ids.len() {
             let n = ids.len().to_string();
             self.toast(trf("Saved “{title}” ({n} songs)", &[("title", &title), ("n", &n)]), crate::app::ToastKind::Info, 2800, cx);
@@ -272,7 +272,7 @@ impl Tarn {
         let vid = ids[i].clone();
         self.call::<serde_json::Value>("playlist_add", json!({ "playlistId": pid, "videoId": vid }), cx, move |this, r, cx| match r {
             Ok(_) => this.save_queue_step(pid.clone(), title.clone(), ids.clone(), i + 1, cx),
-            Err(e) => this.fail(&e, "Couldn't save the queue", cx),
+            Err(e) => this.fail(&e, "Couldn't create this playlist", cx),
         });
     }
 
@@ -936,6 +936,7 @@ impl Tarn {
             .into_any_element();
         };
         let (wh_top, wh_end) = if l.generated.is_some() { (None, wh) } else { (wh, None) };
+        self.ly_tr_tick(cx);
         let st = self.ly_now();
         if l.synced && self.player.playing {
             window.request_animation_frame();
@@ -996,6 +997,8 @@ impl Tarn {
             } else if !ln.text.is_empty() {
                 line = line.child(ln.text.clone());
             }
+            let c = if on { t.text_2 } else { t.text_3 };
+            line = line.children(sub_lines(self.ly_sub(i), 14. * scale, c));
             if on {
                 let f = focus.clone();
                 line = line.child(canvas(move |b, _, _| f.set(Some(b)), |_, _, _, _| {}).absolute().inset_0());
@@ -1040,6 +1043,15 @@ impl Tarn {
             }
         }
     }
+}
+
+/// `.ly-tr`: how a line reads, then its translation, under the line itself.
+pub fn sub_lines(s: crate::lytr::Sub, size: f32, color: Hsla) -> Option<Div> {
+    if s == Default::default() {
+        return None;
+    }
+    let row = |text: String, a: f32| ui::txt(size, (size * 1.4).round(), 500., Hsla { a: color.a * a, ..color }).child(text);
+    Some(div().w_full().pb(px(size * 0.45)).children(s.roman.map(|r| row(r, 0.75))).children(s.text.map(|x| row(x, 1.))))
 }
 
 /// `.ly-gap`: three dots that fill while an instrumental gap runs.

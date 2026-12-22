@@ -12,21 +12,23 @@ use crate::actions::item_to_track;
 use crate::app::{CollTarget, CtxTarget, Tarn, ToastKind, View};
 use crate::i18n::{tr, trf};
 use crate::menus::MenuEntry;
+use crate::mixes::is_mix;
 use crate::store;
 
 pub fn bare_id(id: &str) -> &str {
     id.strip_prefix("VL").unwrap_or(id)
 }
 
-/// Your own account lists (Liked music, Episodes).
+/// Lists that can't be saved, copied or shared: Liked music, Episodes, and the
+/// daily mixes, which only exist in Tarn.
 pub fn is_account_list(id: &str) -> bool {
-    matches!(bare_id(id), "LM" | "SE")
+    matches!(bare_id(id), "LM" | "SE") || is_mix(id)
 }
 
 /// Auto-made lists you can't edit: Liked, Episodes, mixes, Recaps.
 pub fn is_system_playlist(id: &str) -> bool {
     let b = bare_id(id);
-    b == "LM" || b == "SE" || b.starts_with("RD") || b.starts_with("LRYR")
+    b == "LM" || b == "SE" || b.starts_with("RD") || b.starts_with("LRYR") || is_mix(b)
 }
 
 /// format.ts `shareUrl`.
@@ -104,7 +106,7 @@ impl Tarn {
     pub fn load_privacy_real(&mut self, id: &str, seq: u64, cx: &mut Context<Self>) {
         self.pl_privacy = None;
         let b = bare_id(id).to_string();
-        if !self.auth.signed_in || self.off.offline || b == "LM" || b == "SE" || b.starts_with("RD") {
+        if !self.auth.signed_in || self.off.offline || b == "LM" || b == "SE" || b.starts_with("RD") || is_mix(&b) {
             return;
         }
         self.call::<Option<String>>("playlist_privacy", json!({ "playlistId": b }), cx, move |this, r, cx| {
@@ -598,6 +600,10 @@ impl Tarn {
             out.push(MenuEntry::new(tr("Start radio"), move |this, _, cx| this.radio_coll(k1.clone(), cx)).icon("Radio02Icon"));
         }
         sep(&mut out);
+        if is_mix(&k.id) {
+            out.extend(self.mix_entries(&k.id, true));
+            return out;
+        }
         let have = self.source_info(&k.id);
         if k.kind != "artist" && (online || have.is_some()) {
             let (label, ic) = match &have {
@@ -762,7 +768,11 @@ impl Tarn {
                     );
                 }
             }
-            out.extend(self.playlist_manage_entries(&pid, &c.name, c.cover.clone(), Some(owned)));
+            if is_mix(&pid) {
+                out.extend(self.mix_entries(&pid, false));
+            } else {
+                out.extend(self.playlist_manage_entries(&pid, &c.name, c.cover.clone(), Some(owned)));
+            }
         }
         sep(&mut out);
         let pid = c.playlist_id.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| c.id.clone());

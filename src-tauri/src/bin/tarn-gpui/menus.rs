@@ -44,6 +44,7 @@ impl Tarn {
     }
 
     pub fn render_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.palette_focus(window, cx);
         let mut out = vec![];
         if let Some(p) = self.render_popovers(window, cx) {
             out.push(p);
@@ -62,6 +63,9 @@ impl Tarn {
         }
         if let Some(d) = self.render_dialog(window, cx) {
             out.push(d);
+        }
+        if let Some(p) = self.render_palette(window, cx) {
+            out.push(p);
         }
         if let Some(d) = self.render_update(window, cx) {
             out.push(d);

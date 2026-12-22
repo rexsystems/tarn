@@ -242,7 +242,7 @@ impl Tarn {
             View::Album { album_id } => Some(album_id.clone()),
             _ => None,
         };
-        if let Some(sid) = src_id {
+        if let Some(sid) = src_id.filter(|id| !crate::mixes::is_mix(id)) {
             let have = self.source_info(&sid);
             if online || have.is_some() {
                 let (kind, name, cover, sub_line, all) = (c.kind.clone(), c.name.clone(), c.cover.clone(), c.author.clone().or_else(|| Some(ui::artists_line(&c.artists)).filter(|s| !s.is_empty())), c.tracks.clone());

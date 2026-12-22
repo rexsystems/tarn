@@ -54,6 +54,9 @@ impl Tarn {
         if home.is_none() && (self.loading || self.home_boot) {
             feed = feed.child(self.home_building(window, cx));
         }
+        if home.is_some() {
+            feed = feed.children(self.render_mix_shelf(cx));
+        }
         if let Some(h) = &home {
             for (i, s) in h.shelves.iter().enumerate() {
                 let key = format!("h:{}", s.id.clone().unwrap_or_else(|| format!("{i}:{}", s.title)));

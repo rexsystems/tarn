@@ -347,6 +347,12 @@ impl Tarn {
         };
         let em = |v: String| div().ml(px(4.)).text_size(px(14.)).text_color(t.text_3).font_weight(fw(500.)).child(v);
 
+        let (translate, romanize) = (self.settings.lyrics_translate, self.settings.lyrics_romanize);
+        let note = |label: String, about: String| {
+            let about = div().mt(px(2.)).text_size(px(11.)).line_height(px(15.)).text_color(t.text_3).font_weight(fw(500.)).child(about);
+            div().flex().flex_col().min_w_0().child(label).child(about).into_any_element()
+        };
+
         let mut col = div()
             .flex()
             .flex_col()
@@ -372,6 +378,19 @@ impl Tarn {
             .child(row(
                 div().flex().flex_col().child(tr("Text size")).child(em(format!("{}%", self.settings.lyrics_size.round()))).into_any_element(),
                 div().w(px(140.)).flex_none().child(self.np.ll_size.clone()).into_any_element(),
+            ))
+            .child(div().h(px(1.)).bg(t.line).mt(px(12.)).mb(px(4.)))
+            .child(row(
+                note(tr("Translate lyrics"), tr("Sends the lyrics to Google Translate")),
+                widgets::toggle("ll-translate", translate, false, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| this.ll_set(cx, |s| s.lyrics_translate = !translate)))
+                    .into_any_element(),
+            ))
+            .child(row(
+                note(tr("Show how it reads"), tr("Korean, Japanese and other scripts in Latin letters")),
+                widgets::toggle("ll-romanize", romanize, false, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| this.ll_set(cx, |s| s.lyrics_romanize = !romanize)))
+                    .into_any_element(),
             ))
             .child(div().h(px(1.)).bg(t.line).mt(px(12.)).mb(px(4.)))
             .child(row(

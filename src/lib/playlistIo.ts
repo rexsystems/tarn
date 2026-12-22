@@ -36,7 +36,8 @@ function splitRows(text: string, delim: string): string[][] {
         if (text[i + 1] === '"') { cur += '"'; i++; }
         else quoted = false;
       } else cur += c;
-    } else if (c === '"') quoted = true;
+    // Only at the start of a cell: `Blue (12" mix)` isn't quoted.
+    } else if (c === '"' && !cur.trim()) quoted = true;
     else if (c === delim) { row.push(cur); cur = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;

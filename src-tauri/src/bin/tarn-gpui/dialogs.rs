@@ -8,6 +8,7 @@ use serde_json::json;
 use tarn_lib::models::{Library, PlaylistCard, Track};
 
 use crate::app::{Tarn, View};
+use crate::applelib;
 use crate::i18n::{tr, trf};
 use crate::input::{InputEvent, TextInput};
 use crate::theme::{hex, rgba8, Theme};
@@ -67,6 +68,9 @@ pub struct Imp {
     pub cancelled: bool,
     pub file: Option<String>,
     pub show_missing: bool,
+    /// Playlists of an Apple Music .xml: name and "Artist - Title" lines.
+    pub lists: Vec<(String, Vec<String>)>,
+    pub list_at: usize,
 }
 
 /// Text fields the dialogs share, made once.
@@ -118,7 +122,8 @@ fn split_rows(text: &str, delim: char) -> Vec<Vec<String>> {
             } else {
                 cur.push(c);
             }
-        } else if c == '"' {
+        } else if c == '"' && cur.trim().is_empty() {
+            // Only at the start of a cell: `Blue (12" mix)` isn't quoted.
             quoted = true;
         } else if c == delim {
             row.push(std::mem::take(&mut cur));
@@ -174,8 +179,9 @@ pub fn parse_import(text: &str) -> Vec<ImportRow> {
         }
         None
     };
-    let ti = col(&["title", "track name", "song", "name", "track"]);
-    let ai = col(&["artist", "artist name(s)", "artist name", "artists"]);
+    let ti = col(&["title", "track name", "song", "name", "track", "nume", "titlu"]);
+    // "nume"/"titlu"/"interpret": Apple's exports translate their headers.
+    let ai = col(&["artist", "artist name(s)", "artist name", "artists", "interpret"]);
     let ii = col(&["video id", "videoid", "id"]);
     if let Some(ti) = ti.filter(|_| ai.is_some() || ii.is_some()) {
         let mut out = vec![];
@@ -428,6 +434,8 @@ impl Tarn {
             cancelled: false,
             file: None,
             show_missing: false,
+            lists: vec![],
+            list_at: 0,
         }));
         cx.notify();
     }
@@ -723,11 +731,16 @@ impl Tarn {
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let text = std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+            let mut text = std::fs::read(&path).map(|b| applelib::decode(&b)).unwrap_or_default();
+            let xml = applelib::is_plist(&text);
+            let lists = if xml { applelib::playlists(&text) } else { vec![] };
+            if xml {
+                text.clear();
+            }
             let fname = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 this.dlg.imp_text.update(cx, |i, cx| i.set_value(&text, cx));
-                if this.dlg.imp_name.read(cx).value().trim().is_empty() {
+                if !xml && this.dlg.imp_name.read(cx).value().trim().is_empty() {
                     let stem = match fname.rfind('.') {
                         Some(i) if i > 0 => fname[..i].to_string(),
                         _ => fname.clone(),
@@ -736,11 +749,71 @@ impl Tarn {
                 }
                 if let Some(Dialog::ImportPlaylist(imp)) = this.dialog.as_mut() {
                     imp.file = Some(fname);
+                    imp.error = if xml && lists.is_empty() { tr("No playlists found in this file") } else { String::new() };
+                    imp.lists = lists;
                 }
+                this.imp_pick_list(0, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// One playlist of an Apple Music .xml goes into the text box.
+    fn imp_pick_list(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(Dialog::ImportPlaylist(imp)) = self.dialog.as_mut() else { return };
+        let Some((name, lines)) = imp.lists.get(i).cloned() else { return };
+        // Keep a name the user typed; follow the list otherwise.
+        let old = self.dlg.imp_name.read(cx).value().trim().to_string();
+        let follow = old.is_empty() || imp.lists.get(imp.list_at).is_some_and(|l| l.0 == old);
+        imp.list_at = i;
+        self.dlg.imp_text.update(cx, |t, cx| t.set_value(&lines.join("\n"), cx));
+        if follow {
+            self.dlg.imp_name.update(cx, |t, cx| t.set_value(&name, cx));
+        }
+        cx.notify();
+    }
+
+    /// The same for a shared Apple Music link.
+    fn imp_apple(&mut self, link: String, cx: &mut Context<Self>) {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            title: String,
+            artist: String,
+        }
+        #[derive(serde::Deserialize)]
+        struct Shared {
+            name: String,
+            rows: Vec<Row>,
+            total: Option<u64>,
+        }
+        if self.off.offline {
+            self.info(tr("You're offline. Only downloaded songs play."), 2600, cx);
+            return;
+        }
+        self.info(tr("Opening…"), 2600, cx);
+        self.call::<Shared>("apple_music_shared", json!({ "url": link.trim() }), cx, move |this, r, cx| {
+            // The dialog may have been closed or edited in the meantime.
+            if this.dlg.imp_text.read(cx).value() != link {
+                return;
+            }
+            let Some(Dialog::ImportPlaylist(imp)) = this.dialog.as_mut() else { return };
+            match r {
+                Ok(s) => {
+                    let n = s.rows.len();
+                    let lines = s.rows.into_iter().map(|r| if r.artist.is_empty() { r.title } else { format!("{} - {}", r.artist, r.title) }).collect();
+                    imp.error = match s.total {
+                        Some(t) if t > n as u64 => {
+                            trf("{n} of {total} songs found (Apple only shows part of long playlists)", &[("n", &n.to_string()), ("total", &t.to_string())])
+                        }
+                        _ => String::new(),
+                    };
+                    imp.lists = vec![(s.name, lines)];
+                    this.imp_pick_list(0, cx);
+                }
+                Err(e) => imp.error = format!("Apple Music: {e}"),
+            }
+        });
     }
 
     /// A pasted Spotify link becomes its track list, to look over before importing.
@@ -779,6 +852,10 @@ impl Tarn {
     fn imp_start(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = tarn_lib::spotify::playlist_id(self.dlg.imp_text.read(cx).value()) {
             return self.imp_spotify(id, cx);
+        }
+        let text = self.dlg.imp_text.read(cx).value().to_string();
+        if applelib::is_link(&text) {
+            return self.imp_apple(text, cx);
         }
         let rows = parse_import(self.dlg.imp_text.read(cx).value());
         let title = self.dlg.imp_name.read(cx).value().trim().to_string();
@@ -1123,6 +1200,7 @@ impl Tarn {
         let Some(Dialog::ImportPlaylist(imp)) = &self.dialog else { return div().into_any_element() };
         let (phase, done, added, total, missing, error, file, show_missing) =
             (imp.phase, imp.done, imp.added, imp.total, imp.missing.clone(), imp.error.clone(), imp.file.clone(), imp.show_missing);
+        let (lists, list_at) = (imp.lists.clone(), imp.list_at);
         let vh = f32::from(window.viewport_size().height);
         let hint = |s: String| ui::para(s, 13., 19.5, 400., t.text_2).mb(px(12.));
         let mut b = self.dlg_box(520., 22., t, cx).max_h(px(vh - 48.)).overflow_y_scroll().child(h(tr("Import playlist"), 18., t).mb(px(10.)));
@@ -1131,7 +1209,7 @@ impl Tarn {
                 // The hint mixes the UI font with a monospace <code>.
                 let a = tr("Paste a list (one song per line,");
                 let code = tr("Artist - Title");
-                let rest = "), a CSV or a public Spotify playlist link, or pick a file. CSV exports from Tarn or Exportify (Spotify) work as they are. Songs are matched by searching YouTube Music.";
+                let rest = tr("), a CSV or the link of a public Spotify or Apple Music playlist, or pick a file. CSV exports from Tarn or Exportify (Spotify) and .txt or .xml playlists exported from Apple Music or iTunes work as they are. Songs are matched by searching YouTube Music.");
                 let text = format!("{a} {code}{rest}");
                 let base = gpui::Font { family: ui::fam(13.).into(), features: ui::features(), fallbacks: None, weight: gpui::FontWeight(400.), style: gpui::FontStyle::Normal };
                 let mono = gpui::Font { family: "DejaVu Sans Mono".into(), features: Default::default(), fallbacks: None, weight: gpui::FontWeight(400.), style: gpui::FontStyle::Normal };
@@ -1141,9 +1219,29 @@ impl Tarn {
                 let (n, x) = (self.dlg.imp_name.clone(), self.dlg.imp_text.clone());
                 let (nf, xf) = (n.read(cx).is_focused(window), x.read(cx).is_focused(window));
                 let ring = Some(gpui::Hsla { a: 0.6, ..t.accent });
-                let count = parse_import(x.read(cx).value()).len();
+                let link = applelib::is_link(x.read(cx).value()) || tarn_lib::spotify::playlist_id(x.read(cx).value()).is_some();
+                let count = if link { 0 } else { parse_import(x.read(cx).value()).len() };
+                let mut picks = div().id("imp-lists").flex().flex_wrap().gap(px(6.)).max_h(px(120.)).overflow_y_scroll().mb(px(10.));
+                for (i, (name, lines)) in lists.iter().enumerate() {
+                    let on = i == list_at;
+                    picks = picks.child(
+                        div()
+                            .id(("imp-list", i))
+                            .px(px(12.))
+                            .py(px(5.))
+                            .rounded(px(16.))
+                            .bg(if on { t.accent } else { t.bg_hover })
+                            .text_color(if on { t.accent_fg } else { t.text })
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .cursor_pointer()
+                            .child(format!("{name} ({})", lines.len()))
+                            .on_click(cx.listener(move |this, _, _, cx| this.imp_pick_list(i, cx))),
+                    );
+                }
                 b = b
                     .child(div().mb(px(10.)).child(field(&n, nf, 9., 12., t.bg_hover, gpui::transparent_black(), ring, false)))
+                    .when(lists.len() > 1, |d| d.child(picks))
                     .child(div().mb(px(10.)).child(field(&x, xf, 9., 12., t.bg_hover, gpui::transparent_black(), ring, true)))
                     .child(
                         div()
@@ -1180,17 +1278,19 @@ impl Tarn {
                                     )
                                     .child(file.unwrap_or_else(|| tr("no file selected"))),
                             )
-                            .child(ui::txt(12., 16., 400., t.text_2).child(if count > 0 { format!("{count} songs found") } else { String::new() })),
+                            .child(ui::txt(12., 16., 400., t.text_2).child(if count > 0 { trf("{n} songs found", &[("n", &count.to_string())]) } else { String::new() })),
                     );
                 if !error.is_empty() {
                     b = b.child(div().mb(px(10.)).text_size(px(12.)).text_color(hex(0xff6b6b)).child(error));
                 }
                 let label = if tarn_lib::spotify::playlist_id(x.read(cx).value()).is_some() {
                     tr("Load from Spotify")
+                } else if applelib::is_link(x.read(cx).value()) {
+                    tr("Get the songs from Apple Music")
                 } else if count > 0 {
-                    format!("Import {count} songs")
+                    trf("Import {n} songs", &[("n", &count.to_string())])
                 } else {
-                    "Import songs".to_string()
+                    tr("Import songs")
                 };
                 b = b.child(
                     div()

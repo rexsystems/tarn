@@ -6,6 +6,7 @@ pub mod downloads;
 pub mod home;
 pub mod library;
 pub mod local;
+pub mod mixes;
 pub mod shelf;
 pub mod skeleton;
 pub mod smart;
