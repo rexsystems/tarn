@@ -34,7 +34,9 @@
   function placePop() {
     if (!root) return;
     const r = (root.querySelector('button') ?? root).getBoundingClientRect();
-    const right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    // Lined up with the button's right edge, as far as the window allows.
+    const width = Math.min(360, window.innerWidth - 24);
+    const right = `${Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - width - 12))}px`;
     popPos = placement === 'up'
       ? { bottom: `${Math.max(8, window.innerHeight - r.top + 10)}px`, right, maxH: `${Math.max(200, r.top - 22)}px` }
       : { top: `${r.bottom + 8}px`, right, maxH: `${Math.max(200, window.innerHeight - r.bottom - 22)}px` };

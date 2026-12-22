@@ -123,7 +123,9 @@ impl Tarn {
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         let (_, top, right, _) = ui::anchor_rect("np-ll").unwrap_or((vw - 60., vh - 80., vw - 16., vh - 36.));
         let bottom = (vh - top + 10.).max(8.);
-        let r = (vw - right).max(8.);
+        // Lined up with the button's right edge, as far as the window allows.
+        let w = 360f32.min(vw - 24.);
+        let r = (vw - right).min(vw - w - 12.).max(8.);
         let max_h = (top - 22.).max(200.);
         let size = self.settings.lyrics_size as f32;
         let dim = self.settings.bg_video_dim as f32;
@@ -140,7 +142,7 @@ impl Tarn {
         let body = self.ll_body(&t, window, cx);
         let pop = div()
             .id("ll-pop")
-            .w(px(360f32.min(vw - 24.)))
+            .w(px(w))
             .max_h(px(max_h))
             .overflow_y_scroll()
             .p(px(14.))
