@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ListenBrainz and Last.fm: Scrobble YouTube Music | Tarn</title>
+  <meta name="description" content="What ListenBrainz and Last.fm are, the rules for when a song scrobbles, where to find your ListenBrainz token, and how to scrobble YouTube Music with Tarn.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/scrobble-youtube-music-listenbrainz-lastfm/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="ListenBrainz and Last.fm: Scrobble YouTube Music | Tarn">
+  <meta property="og:description" content="What ListenBrainz and Last.fm are, the rules for when a song scrobbles, where to find your ListenBrainz token, and how to scrobble YouTube Music with Tarn.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/scrobble-youtube-music-listenbrainz-lastfm/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "ListenBrainz and Last.fm: Scrobble YouTube Music", "description": "What ListenBrainz and Last.fm are, the rules for when a song scrobbles, where to find your ListenBrainz token, and how to scrobble YouTube Music with Tarn.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/scrobble-youtube-music-listenbrainz-lastfm/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/scrobble-youtube-music-listenbrainz-lastfm/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "ListenBrainz and Last.fm: Scrobble YouTube Music", "item": "https://tarn.rexsystems.me/blog/scrobble-youtube-music-listenbrainz-lastfm/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does YouTube Music support Last.fm scrobbling?", "acceptedAnswer": {"@type": "Answer", "text": "Not on its own. You need a browser add-on or a player with scrobbling built in, such as Tarn, which scrobbles YouTube Music plays to both Last.fm and ListenBrainz."}}, {"@type": "Question", "name": "Where do I find my ListenBrainz user token?", "acceptedAnswer": {"@type": "Answer", "text": "On your ListenBrainz settings page at listenbrainz.org/settings, after signing in. The ListenBrainz API documentation points to that page."}}, {"@type": "Question", "name": "When does a song count as a scrobble?", "acceptedAnswer": {"@type": "Answer", "text": "On Last.fm, when the track is longer than 30 seconds and you have played half of it or 4 minutes, whichever comes first. ListenBrainz asks players to use the same half-or-4-minutes rule."}}, {"@type": "Question", "name": "Can I scrobble to ListenBrainz and Last.fm at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. In Tarn, connect both under Settings → Connections & privacy → Scrobbling and every play goes to both."}}, {"@type": "Question", "name": "Does Tarn store my Last.fm password?", "acceptedAnswer": {"@type": "Answer", "text": "No. The password is used once to get a session key from Last.fm and is not saved."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>ListenBrainz and Last.fm: Scrobble YouTube Music</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> ListenBrainz and Last.fm keep an online history of the music you play, sent to them by your player. That is called scrobbling. Both expect a song to be sent once you have heard half of it or 4 minutes, whichever comes first. YouTube Music doesn't scrobble by itself, so you need a player or add-on that does. <a href="/">Tarn</a>, our free desktop player for YouTube Music, sends your plays to ListenBrainz with just your user token, and to Last.fm with an API key you create.</p>
+<p>Full disclosure: we build Tarn, an unofficial YouTube Music client that is not affiliated with YouTube or Google. The parts about how ListenBrainz and Last.fm work apply to any player.</p>
+<h2>What is ListenBrainz?</h2>
+<p>ListenBrainz describes itself as a way to track, explore, visualise and share the music you listen to. It is a MetaBrainz project, from the same people behind MusicBrainz, and its <a href="https://blog.metabrainz.org/2017/07/28/listenbrainz-enters-beta-stage/">launch post</a> pitched it as similar to Last.fm, but with open data. That post also mentions importing your listening history from Last.fm, so you don't have to start from zero.</p>
+<p>Every play your player sends is called a listen. ListenBrainz turns them into stats and charts on your profile that you can explore and share.</p>
+<h2>What is Last.fm?</h2>
+<p>Last.fm is the older service. It records each play as a scrobble and shows your history and charts on your profile. Its <a href="https://www.last.fm/api/scrobbling">Scrobbling 2.0 documentation</a> is what most players follow when they decide when to send a song.</p>
+<p>You don't have to choose. A player can send the same play to both, and Tarn does.</p>
+<h2>How scrobbling works: the half-the-track or 4-minute rule</h2>
+<p>Both services ask players to follow almost the same rule.</p>
+<p>Last.fm's documentation says a track should only be scrobbled when it is longer than 30 seconds and has been played for at least half its duration, or for 4 minutes, whichever occurs earlier. It also describes an optional now playing call, sent as soon as a song starts, which shows what you are listening to right now on your profile.</p>
+<p>The <a href="https://listenbrainz.readthedocs.io/en/latest/users/api/core.html">ListenBrainz API documentation</a> says listens should be submitted when the user has listened to half the track or 4 minutes of it. ListenBrainz has a matching now playing type, called playing_now, which it only stores temporarily. The submitted listen carries a timestamp of when the song started.</p>
+<p>So for a 3-minute song, the scrobble goes out after 1 minute 30 seconds of listening. For a 10-minute song, it goes out after 4 minutes. Skip before that point and the song doesn't count.</p>
+<h2>How to get your ListenBrainz token</h2>
+<p>ListenBrainz doesn't use your password in apps. It gives you a user token instead, a long string that lets a player submit listens for you.</p>
+<ol>
+<li>Sign in to ListenBrainz (or create an account).</li>
+<li>Open your settings page at <a href="https://listenbrainz.org/settings/">listenbrainz.org/settings</a>. The API docs point to this page for the token.</li>
+<li>Copy the user token shown there.</li>
+</ol>
+<p>Treat the token like a password. The API uses it to decide whose profile a listen belongs to, so anyone who has it can submit listens as you.</p>
+<h2>How to scrobble YouTube Music</h2>
+<p>YouTube Music doesn't send anything to Last.fm or ListenBrainz itself. You have two main routes:</p>
+<ul>
+<li>A browser add-on that watches the YouTube Music page and scrobbles from there. This works while you listen in the browser.</li>
+<li>A desktop player with scrobbling built in. Several unofficial YouTube Music desktop apps include it, and we compare them in <a href="https://rexsystems.me/blog/youtube-music-desktop-apps-compared/">the best YouTube Music desktop apps</a>.</li>
+</ul>
+<p>The rest of this guide covers Tarn. If your music is still on Spotify, <a href="/blog/import-spotify-playlist-to-youtube-music/">import your Spotify playlists to YouTube Music</a> first, so your playlists are ready to play in Tarn.</p>
+<h2>How to connect ListenBrainz in Tarn</h2>
+<ol>
+<li>Open <strong>Settings</strong> and go to <strong>Connections &amp; privacy</strong>.</li>
+<li>Find <strong>Scrobbling</strong>. Its description reads: send what you play to Last.fm and/or ListenBrainz (after half the song, or 4 minutes).</li>
+<li>Under <strong>ListenBrainz</strong>, paste your token into the <strong>User token</strong> field and press <strong>Connect</strong>.</li>
+<li>Tarn checks the token with ListenBrainz's validate-token API. If it is valid, you see a message like ListenBrainz token OK, with your user name, and the field changes to <strong>Token saved</strong> with a <strong>Disconnect</strong> button.</li>
+</ol>
+<p>That's all. Play a song past the halfway point and it shows up in your ListenBrainz listens.</p>
+<p>For songs from YouTube Music, Tarn also sends the service (music.youtube.com) and a link to the song on YouTube Music, plus the length and album when it knows them. It lists every artist on the track, joined with commas, and names itself as the player.</p>
+<h2>How to connect Last.fm in Tarn</h2>
+<p>Last.fm needs a little more setup, because Tarn uses your own Last.fm API key rather than a shared one.</p>
+<ol>
+<li>Create a Last.fm API account. Tarn's field even names the address: last.fm/api/account/create. You get an API key and a shared secret.</li>
+<li>In Tarn, open <strong>Settings → Connections &amp; privacy</strong> and find <strong>Scrobbling</strong>.</li>
+<li>Under <strong>Last.fm</strong>, fill in <strong>API key</strong>, <strong>Shared secret</strong>, <strong>Username</strong> and <strong>Password</strong>, then press <strong>Connect</strong>.</li>
+<li>When it works, you see Connected as followed by your user name, and a <strong>Disconnect</strong> button.</li>
+</ol>
+<p>The password field says it plainly: used once, not stored. Tarn sends your username and password to Last.fm's auth.getMobileSession method a single time, gets back a session key, and keeps only that key with your API key and secret. Last.fm's documentation says this method must be called over HTTPS with POST, which is what Tarn does.</p>
+<p>Tarn sends Last.fm a now playing update when a song starts and the scrobble once the rule above is met. For Last.fm it sends the first listed artist only, along with the title, album and length.</p>
+<h2>What Tarn scrobbles, and what it leaves out</h2>
+<p>Tarn applies one rule to both services: the song must be longer than 30 seconds, and it is sent after you have heard half of it or 4 minutes, whichever is shorter. Tarn counts the time you actually listened, so jumping ahead on the seek bar doesn't speed up the scrobble. If you play the same song again from the start after it already scrobbled, the replay counts as a new play.</p>
+<p>Some things are never sent:</p>
+<ul>
+<li>Podcast episodes. Last.fm and ListenBrainz are for music, so Tarn keeps episodes out of scrobbling, just as it keeps them out of autoplay, crossfades and its own stats.</li>
+<li>Local files without tags. Tarn plays MP3, M4A, FLAC, OGG and WAV files from folders you add, and those with artist tags are scrobbled. A file with no artist information only has a file name, so Tarn skips it.</li>
+</ul>
+<p>Scrobbling is separate from Tarn's own listening stats. The stats and yearly Wrapped are kept in a file on your computer and never sent anywhere. We cover them in <a href="/blog/youtube-music-recap-wrapped/">YouTube Music Recap and a private Wrapped</a>. You can use both: local stats for privacy, a scrobbling service for one history across all your devices and apps.</p>
+<h2>Troubleshooting</h2>
+<h3>ListenBrainz says the token is invalid</h3>
+<p>Copy the token again from your settings page and check that nothing else was copied with it.</p>
+<h3>Last.fm won't connect</h3>
+<p>Check that the API key and shared secret come from the same API account, and that the username and password are right. Tarn shows the error Last.fm returns, prefixed with Last.fm.</p>
+<h3>A song didn't scrobble</h3>
+<p>Make sure you listened past half the song (or 4 minutes), that it is longer than 30 seconds, and that it isn't a podcast episode. Tarn sends each scrobble once and doesn't keep a queue for later, so it needs to be online when the scrobble is due.</p>
+<h2>FAQ</h2>
+<h3>Does YouTube Music support Last.fm scrobbling?</h3>
+<p>Not on its own. You need a browser add-on or a player with scrobbling built in, such as Tarn, which scrobbles YouTube Music plays to both Last.fm and ListenBrainz.</p>
+<h3>Where do I find my ListenBrainz user token?</h3>
+<p>On your ListenBrainz settings page at listenbrainz.org/settings, after signing in. The ListenBrainz API documentation points to that page.</p>
+<h3>When does a song count as a scrobble?</h3>
+<p>On Last.fm, when the track is longer than 30 seconds and you have played half of it or 4 minutes, whichever comes first. ListenBrainz asks players to use the same half-or-4-minutes rule.</p>
+<h3>Can I scrobble to ListenBrainz and Last.fm at the same time?</h3>
+<p>Yes. In Tarn, connect both under <strong>Settings → Connections &amp; privacy → Scrobbling</strong> and every play goes to both.</p>
+<h3>Does Tarn store my Last.fm password?</h3>
+<p>No. The password is used once to get a session key from Last.fm and is not saved.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/youtube-music-synced-lyrics/">YouTube Music Lyrics: Synced Lyrics on Your Desktop</a></li>
+<li><a href="/blog/obs-now-playing-overlay/">OBS Now Playing Overlay: Show the Current Song</a></li>
+<li><a href="/blog/youtube-music-discord-rich-presence/">YouTube Music Discord Rich Presence: How to Set It Up</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>

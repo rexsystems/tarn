@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OBS Now Playing Overlay: Show the Current Song | Tarn</title>
+  <meta name="description" content="Show the current song in OBS with a now playing overlay. How the Browser source works, and how to use Tarn&#x27;s built-in page for YouTube Music streams.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/obs-now-playing-overlay/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="OBS Now Playing Overlay: Show the Current Song | Tarn">
+  <meta property="og:description" content="Show the current song in OBS with a now playing overlay. How the Browser source works, and how to use Tarn&#x27;s built-in page for YouTube Music streams.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/obs-now-playing-overlay/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "OBS Now Playing Overlay: Show the Current Song", "description": "Show the current song in OBS with a now playing overlay. How the Browser source works, and how to use Tarn's built-in page for YouTube Music streams.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/obs-now-playing-overlay/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/obs-now-playing-overlay/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "OBS Now Playing Overlay: Show the Current Song", "item": "https://tarn.rexsystems.me/blog/obs-now-playing-overlay/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I show the song I'm listening to in OBS?", "acceptedAnswer": {"@type": "Answer", "text": "Add a Browser source pointed at a now playing page from your music app. With Tarn, turn on Now playing overlay for OBS in Settings → Connections & privacy and use http://127.0.0.1:47802/ as the URL."}}, {"@type": "Question", "name": "Why is my OBS now playing overlay blank?", "acceptedAnswer": {"@type": "Answer", "text": "Tarn's card hides while music is paused or nothing is playing. Also check that OBS runs on the same computer as Tarn and that the overlay toggle is on."}}, {"@type": "Question", "name": "Can I change how Tarn's overlay looks?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Add rules to the Browser source's Custom CSS box. The card is the main element, the title is #t, the artist is #a and the cover is img."}}, {"@type": "Question", "name": "Does it work with YouTube Music in a browser?", "acceptedAnswer": {"@type": "Answer", "text": "No. The page is served by Tarn and shows what Tarn is playing. For the YouTube Music website you would need a separate extension or widget."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>OBS Now Playing Overlay: Show the Current Song</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> the usual way to show "now playing" in OBS is a Browser source pointed at a small web page that displays the current song. Your music app has to provide that page. In Tarn, turn on <strong>Now playing overlay for OBS</strong> under <strong>Settings → Connections &amp; privacy</strong>, copy the link (<code>http://127.0.0.1:47802/</code>) and paste it into a Browser source. It shows the cover, title and artist, and hides itself when the music is paused.</p>
+<p>Full disclosure: we build Tarn, a YouTube Music player. The OBS details come from the OBS Knowledge Base, linked inline, as of December 2026.</p>
+<h2>How a now playing overlay works in OBS</h2>
+<p>OBS doesn't know what music is playing on your computer. Something else has to publish it, and there are two common shapes:</p>
+<ul>
+<li>A web page that shows the song, added as a <strong>Browser</strong> source. It can show artwork, update on its own and be styled with CSS.</li>
+<li>A text file that the music app or a script rewrites, added as a <strong>Text</strong> source. The <a href="https://obsproject.com/kb/sources-guide">OBS sources guide</a> says text sources can show text "from a text file". This is plainer but works with any app that can write a file.</li>
+</ul>
+<p>Most overlays you see on streams are the first kind.</p>
+<h2>What the OBS Browser source gives you</h2>
+<p>The <a href="https://obsproject.com/kb/browser-source">Browser Source article</a> in the OBS Knowledge Base lists the settings that matter for an overlay. <strong>URL</strong> is the page to load, or you can tick <strong>Local file</strong> to load one from disk. <strong>Width</strong> and <strong>Height</strong> set the page's viewport, 800 by 600 by default. <strong>Custom CSS</strong> by default makes the background transparent, removes body margins and hides the scroll bar; the default includes <code>background-color: rgba(0, 0, 0, 0);</code>.</p>
+<p>Two checkboxes are worth knowing. <strong>Shutdown source when not visible</strong> unloads the page when it is hidden or its scene isn't active, and <strong>Refresh browser source when scene becomes active</strong> reloads it whenever you switch to its scene. Both are off by default.</p>
+<p>The transparent background is why a now playing card can float over your gameplay instead of sitting in a black box.</p>
+<h2>Tarn's now playing page for OBS</h2>
+<p>Tarn is our open-source (GPL-3.0) YouTube Music player for Windows, macOS and Linux. It is an unofficial client and not affiliated with YouTube or Google. It has an overlay page built in, so you don't need a browser extension or a separate widget service.</p>
+<h3>Turn it on</h3>
+<ol>
+<li>In Tarn, open <strong>Settings → Connections &amp; privacy</strong>.</li>
+<li>Turn on <strong>Now playing overlay for OBS</strong> ("A page with the cover, title and artist, for a Browser source on this computer").</li>
+<li>The address <code>http://127.0.0.1:47802/</code> appears under it. Press <strong>Copy link</strong>.</li>
+</ol>
+<h3>Add it to OBS</h3>
+<ol>
+<li>In OBS, click the <strong>+</strong> button at the bottom of the <strong>Sources</strong> dock and choose <strong>Browser</strong>.</li>
+<li>Paste <code>http://127.0.0.1:47802/</code> into <strong>URL</strong>.</li>
+<li>Set <strong>Width</strong> to about 600 and <strong>Height</strong> to about 120. The card is at most 560 pixels wide, so a smaller viewport just trims empty space.</li>
+<li>Leave the default <strong>Custom CSS</strong> in place so the background stays transparent.</li>
+<li>Click <strong>OK</strong> and drag the source where you want it.</li>
+</ol>
+<h3>What it shows</h3>
+<p>The page draws a rounded, dark, slightly see-through card with the cover art (72 by 72 pixels), the song title in bold and the artists underneath. Long titles are cut with an ellipsis instead of wrapping. It checks Tarn once a second, so a new song appears within about a second.</p>
+<p>When the music is paused, or nothing is playing, the card hides completely, so you don't need to toggle the source yourself between songs. If Tarn quits while the source is open, the card hides as well.</p>
+<h3>Restyle it with Custom CSS</h3>
+<p>The page's structure is simple: a <code>main</code> element holds an <code>img</code> with the id <code>c</code>, a title paragraph with the id <code>t</code> and an artist paragraph with the id <code>a</code>. You can override any of it in the source's <strong>Custom CSS</strong> box. Keep the default rules and add yours below them, for example:</p>
+<pre><code class="language-css">main { background: rgba(0, 0, 0, 0.6); border-radius: 4px; }
+#t { font-size: 28px; }
+#a { font-size: 18px; opacity: 0.8; }
+img { width: 96px; height: 96px; }
+</code></pre>
+<p>To hide the cover and show only text, add <code>img { display: none; }</code>.</p>
+<h3>Same computer only</h3>
+<p>The page listens on <code>127.0.0.1</code>, and Tarn only answers requests made to <code>127.0.0.1</code> or <code>localhost</code>, which stops other websites from reading what you play. That means OBS has to run on the same computer as Tarn. If you stream from a second PC, this overlay won't reach it.</p>
+<h3>Using it as a text source instead</h3>
+<p>The page reads its data from <code>http://127.0.0.1:47802/now.json</code>, a small JSON object with <code>title</code>, <code>artist</code>, <code>cover</code> and <code>playing</code>. If you prefer an OBS Text source, a script can poll that address and write the song to a file. On Linux or macOS with <code>jq</code> installed:</p>
+<pre><code class="language-sh">while true; do
+  curl -s http://127.0.0.1:47802/now.json \
+    | jq -r 'if .playing then "\(.artist) - \(.title)" else "" end' &gt; ~/now-playing.txt
+  sleep 2
+done
+</code></pre>
+<p>Then point a Text source at <code>~/now-playing.txt</code> with its read-from-file option.</p>
+<h2>Home Assistant, Slack and Telegram</h2>
+<p>The same settings page has more ways to share what is playing.</p>
+<h3>Home Assistant</h3>
+<p>Tarn's phone remote serves a small API on your Wi-Fi. With <strong>Phone remote</strong> turned on, press <strong>Copy config</strong> next to Home Assistant and paste the text into <code>configuration.yaml</code>. It adds a "Tarn track" sensor, a "Tarn playing" binary sensor and three REST commands, <code>tarn_toggle</code>, <code>tarn_next</code> and <code>tarn_previous</code>, polling every 5 seconds. The copied text holds the remote's secret key, so treat it like a password.</p>
+<h3>Slack status</h3>
+<p>Turn on <strong>Slack status</strong> and paste a Slack user token that has the <code>users.profile:write</code> scope. While music plays, your status becomes "Artist - Title", cut to Slack's 100 character limit.</p>
+<h3>Telegram</h3>
+<p>Turn on <strong>Telegram now playing</strong> and give Tarn a bot token and a chat id or <code>@channel</code> where the bot can post. Tarn keeps one message in that chat and edits it as songs change, instead of posting a new message for every track.</p>
+<p>Discord is covered separately in <a href="/blog/youtube-music-discord-rich-presence/">YouTube Music Discord Rich Presence</a>, and Last.fm and ListenBrainz in <a href="/blog/scrobble-youtube-music-listenbrainz-lastfm/">our scrobbling guide</a>.</p>
+<h2>Music on stream: a note on rights</h2>
+<p>An overlay only shows the song name. Whether you may play a song on a stream at all depends on the platform's rules and the music's licence, and Tarn doesn't change that. If you need stream-safe music, check your platform's own guidance before going live.</p>
+<h2>FAQ</h2>
+<h3>How do I show the song I'm listening to in OBS?</h3>
+<p>Add a Browser source pointed at a now playing page from your music app. With Tarn, turn on <strong>Now playing overlay for OBS</strong> in <strong>Settings → Connections &amp; privacy</strong> and use <code>http://127.0.0.1:47802/</code> as the URL.</p>
+<h3>Why is my OBS now playing overlay blank?</h3>
+<p>Tarn's card hides while music is paused or nothing is playing. Also check that OBS runs on the same computer as Tarn and that the overlay toggle is on.</p>
+<h3>Can I change how Tarn's overlay looks?</h3>
+<p>Yes. Add rules to the Browser source's <strong>Custom CSS</strong> box. The card is the <code>main</code> element, the title is <code>#t</code>, the artist is <code>#a</code> and the cover is <code>img</code>.</p>
+<h3>Does it work with YouTube Music in a browser?</h3>
+<p>No. The page is served by Tarn and shows what Tarn is playing. For the YouTube Music website you would need a separate extension or widget.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/import-spotify-playlist-to-youtube-music/">Import a Spotify Playlist to YouTube Music: 3 Ways</a></li>
+<li><a href="/blog/youtube-music-equalizer/">YouTube Music Equalizer: Options for Phone and PC</a></li>
+<li><a href="/blog/youtube-music-recap-wrapped/">YouTube Music Recap: How It Works and a Private Wrapped</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>

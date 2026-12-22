@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube Music Crossfade: Status and a DJ-Style AutoMix | Tarn</title>
+  <meta name="description" content="YouTube Music crossfade, as of December 2026: what is known, and how Tarn blends songs with crossfade, AutoMix, tempo matching and Auto-DJ.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/youtube-music-crossfade-automix/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="YouTube Music Crossfade: Status and a DJ-Style AutoMix | Tarn">
+  <meta property="og:description" content="YouTube Music crossfade, as of December 2026: what is known, and how Tarn blends songs with crossfade, AutoMix, tempo matching and Auto-DJ.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/youtube-music-crossfade-automix/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "YouTube Music Crossfade: Status and a DJ-Style AutoMix", "description": "YouTube Music crossfade, as of December 2026: what is known, and how Tarn blends songs with crossfade, AutoMix, tempo matching and Auto-DJ.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/youtube-music-crossfade-automix/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/youtube-music-crossfade-automix/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "YouTube Music Crossfade: Status and a DJ-Style AutoMix", "item": "https://tarn.rexsystems.me/blog/youtube-music-crossfade-automix/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does YouTube Music have crossfade?", "acceptedAnswer": {"@type": "Answer", "text": "Google's help pages don't document it as of December 2026. Android Authority reported on December 16, 2026 that some iPhone users see an Enable crossfade toggle under Settings → Playback & restrictions, but Google hadn't announced it."}}, {"@type": "Question", "name": "How do I crossfade YouTube Music on PC?", "acceptedAnswer": {"@type": "Answer", "text": "Use a desktop player that crossfades. Tarn crossfades by default (4 seconds) and has AutoMix, tempo matching and filter sweeps under Settings → Transitions."}}, {"@type": "Question", "name": "What is the best crossfade length?", "acceptedAnswer": {"@type": "Answer", "text": "It depends on the music. A few seconds suits most playlists. Beat-matched blends sound good longer, which is why Tarn's AutoMix measures the length in bars for songs with a clear beat instead of using a fixed number of seconds."}}, {"@type": "Question", "name": "What is the difference between AutoMix Normal and DJ in Tarn?", "acceptedAnswer": {"@type": "Answer", "text": "Normal makes smooth blends timed to each song. DJ picks a club-style move for every pair of songs: a drop into the next song's hook, a beat-matched blend with a bass swap, or an echo out on the phrase."}}, {"@type": "Question", "name": "Does Tarn crossfade between songs on the same album?", "acceptedAnswer": {"@type": "Answer", "text": "Not by default. Album continuity keeps album tracks without a crossfade, and you can turn it off."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>YouTube Music Crossfade: Status and a DJ-Style AutoMix</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> as of December 2026, Google's YouTube Music help pages don't document a crossfade setting. In mid-December, Android Authority reported a crossfade toggle showing up for some iPhone users under <strong>Settings → Playback &amp; restrictions</strong>, but Google hadn't announced it. If you want crossfade on a computer today, <a href="/">Tarn</a>, our desktop player for YouTube Music, crossfades by default and adds AutoMix, a beat-matched DJ-style blend with Normal and DJ styles.</p>
+<p>Full disclosure: we build Tarn, an unofficial YouTube Music client that is not affiliated with YouTube or Google. App versions differ, so check your own YouTube Music settings too.</p>
+<h2>Does YouTube Music have crossfade?</h2>
+<p>Not officially, as far as Google's documentation goes. We found no YouTube Music Help article about crossfade, and the YouTube Music community forum has several user threads asking for it, such as <a href="https://support.google.com/youtubemusic/thread/411657175/feature-request-adding-crossfade-support-for-youtube-music?hl=en">this feature request</a>.</p>
+<p>That may be changing. On December 16, 2026, <a href="https://androidauthority.com/youtube-music-crossfade-3747001">Android Authority reported</a> that some YouTube Music users on iPhone were seeing an <strong>Enable crossfade</strong> toggle under <strong>Settings → Playback &amp; restrictions</strong>, with a slider for the overlap length. According to the report, the sightings came from users in the US and South Africa, one user needed to restart the app first, and it was unclear whether the feature would be limited to Premium. Google hadn't officially announced it.</p>
+<p>So if you are on iPhone, look in <strong>Playback &amp; restrictions</strong>. If you don't see it, you are not doing anything wrong. It just hasn't reached your app.</p>
+<h2>Crossfade vs gapless vs AutoMix</h2>
+<p>These three get mixed up.</p>
+<ul>
+<li>Gapless playback removes the silence between tracks that were meant to run together, like a live album. Nothing overlaps.</li>
+<li>Crossfade overlaps the end of one song with the start of the next. The first fades out while the second fades in, over a fixed number of seconds.</li>
+<li>AutoMix, as Tarn uses the word, is a smarter crossfade. It picks a different start point and length for each pair of songs, based on where the music actually ends, the tempo and the beat.</li>
+</ul>
+<h2>How crossfade works in Tarn</h2>
+<p>Crossfade is on by default in Tarn, with a 4-second overlap. Everything lives in <strong>Settings → Transitions</strong>.</p>
+<p>The basic controls:</p>
+<ul>
+<li><strong>Crossfade</strong> turns it on or off.</li>
+<li><strong>Crossfade duration</strong> goes from 0 to 20 seconds.</li>
+<li><strong>Also on skip</strong> uses the same fade when you skip or pick another song, not only when a song ends. It is on by default.</li>
+<li><strong>Album continuity</strong> turns off the crossfade between tracks from the same album, so albums made to flow keep their transitions. Also on by default.</li>
+<li><strong>Smart start</strong> skips silence at the end and start of tracks, so the fade happens where the music is.</li>
+</ul>
+<h3>Curves and lengths</h3>
+<p>For finer control there are fade curves and lengths. <strong>Fade-out curve</strong> and <strong>Fade-in curve</strong> each offer Equal power (the default), Linear, S-curve, Logarithmic and Exponential. Equal power keeps the overall level steady through the overlap. Linear can sound like a small dip in the middle.</p>
+<p><strong>Fade-out length</strong> and <strong>Fade-in length</strong> set how much of the crossfade each fade takes, from 10 to 100 percent. At 100 percent both fades span the whole overlap. The fade-out is placed at the end of the overlap and the fade-in at the start, so a short fade-in brings the next song up to full volume early while the old one is still fading.</p>
+<h3>Filter sweeps</h3>
+<p><strong>Filter sweep</strong> adds DJ-style EQ movement during the blend:</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Option</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>Off</td><td>Plain volume crossfade</td></tr>
+<tr><td>Low-pass out</td><td>The outgoing song loses its highs as it fades</td></tr>
+<tr><td>High-pass in</td><td>The incoming song starts thin and gains its bass</td></tr>
+<tr><td>Bass swap (both)</td><td>The outgoing song hands its bass to the incoming one</td></tr>
+</tbody></table></div>
+<p>A bass swap stops two kick drums and two bass lines from piling up in the overlap, a common reason crossfades sound muddy.</p>
+<h3>Tempo matching</h3>
+<p>Turn on <strong>BPM matching</strong> and Tarn detects each track's tempo and matches the next track to the current one during the blend. Its options:</p>
+<ul>
+<li><strong>Max tempo change</strong> sets how far Tarn may bend the tempo, from ±0.5 to ±16 percent. The default is ±6 percent. If two songs are further apart than that, they blend without matching.</li>
+<li><strong>Beat-aligned start</strong> starts the blend on a beat so the kicks line up. On by default.</li>
+<li><strong>Keep pitch</strong> time-stretches instead of speeding up, so vocals don't change key. Off by default.</li>
+<li><strong>Tempo return</strong> glides the new song back to its own tempo after the blend, over 8 seconds by default (1 to 30).</li>
+</ul>
+<p>Tarn analyses each track's loudness and tempo once and saves the result. The <strong>Track analysis</strong> row shows how many tracks it has measured and has a <strong>Clear</strong> button. If you changed too much, <strong>Crossfade defaults</strong> has a <strong>Reset</strong> button that restores every crossfade option.</p>
+<h2>AutoMix: beat-matched, DJ-style transitions</h2>
+<p>Turn on <strong>AutoMix</strong> at the top of <strong>Settings → Transitions</strong>, or with the <strong>AutoMix</strong> button on the right side of the player bar, whose tooltip reads AutoMix: mixing… while a blend is running. While it is on, it overrides the manual crossfade settings. In Tarn's own words, it blends songs like a DJ: it picks the moment (outro, bar lines) and the length for every song, matches tempo without changing the key, lines up the beats and swaps the bass.</p>
+<p>From the AutoMix source code, the Normal style works like this:</p>
+<ul>
+<li>The blend ends where the music ends, with trailing silence skipped.</li>
+<li>If the outgoing song has a quiet outro, the blend starts when the outro starts (up to 16 seconds), so the next song rises over it.</li>
+<li>With a clear beat, the blend lasts whole bars, 8 bars for faster songs and 4 for slower ones, and starts on a bar line.</li>
+<li>Without a usable beat, such as a ballad or a spoken intro, it falls back to a short, smooth fade.</li>
+</ul>
+<p><strong>AutoMix style</strong> switches between the two styles:</p>
+<ul>
+<li><strong>Normal</strong> gives smooth blends timed to every song.</li>
+<li><strong>DJ</strong> plays it like a club DJ and picks a move for every pair of songs. It can build up and drop straight into the next song's hook, blend on the beat with a bass swap, or echo out right on the phrase.</li>
+</ul>
+<p>When you skip a song with AutoMix on, Tarn uses a crossfade between 4 and 10 seconds, taken from your crossfade duration.</p>
+<h2>Auto-DJ: ordering the queue by tempo and key</h2>
+<p>A great transition still sounds odd when a 170 BPM drum and bass track follows a 70 BPM ballad. <strong>Auto-DJ</strong>, under the same settings section, reorders the upcoming songs by tempo so transitions flow. Tarn's own hint says it works best with BPM matching.</p>
+<p>Some details from the code:</p>
+<ul>
+<li>It never moves the very next song, since that one may already be loading. It reorders a window of up to 8 songs after it.</li>
+<li>It treats half and double time as equal, so a 70 BPM song can sit next to a 140 BPM one.</li>
+<li>If you move songs by hand inside that window, Auto-DJ respects your order.</li>
+<li>It pauses while shuffle is on.</li>
+</ul>
+<p>Turn on <strong>Harmonic mixing</strong> under it and Tarn also detects each song's key and prefers neighbours that blend in key, using the Camelot wheel that DJs use: the same key, a fifth apart, or the relative major or minor. Keys are written in Camelot notation, such as 8B for C major and 8A for A minor.</p>
+<h2>What crossfades skip</h2>
+<p>Podcast episodes stay out of crossfades and autoplay. Local files you add to Tarn (MP3, M4A, FLAC, OGG and WAV) crossfade like everything else, so you can mix your own collection with YouTube Music in one queue.</p>
+<h2>Getting a good mix</h2>
+<p>A few settings that tend to work:</p>
+<ol>
+<li>For background listening, leave crossfade at 4 to 6 seconds with Equal power curves and <strong>Album continuity</strong> on.</li>
+<li>For a party, turn on AutoMix in the DJ style plus Auto-DJ, and let it run. Add <strong>Harmonic mixing</strong> if you want blends to land in compatible keys.</li>
+<li>For a chill evening, AutoMix in the Normal style, and maybe the Late Night preset from the <a href="/blog/youtube-music-equalizer/">equalizer guide</a>.</li>
+</ol>
+<p>If you want to listen together with friends while Tarn mixes, see <a href="https://rexsystems.me/blog/listen-to-music-together-online/">how to listen to music together online</a>. And if your playlists are still on Spotify, <a href="/blog/import-spotify-playlist-to-youtube-music/">import them to YouTube Music</a> first.</p>
+<h2>FAQ</h2>
+<h3>Does YouTube Music have crossfade?</h3>
+<p>Google's help pages don't document it as of December 2026. Android Authority reported on December 16, 2026 that some iPhone users see an <strong>Enable crossfade</strong> toggle under <strong>Settings → Playback &amp; restrictions</strong>, but Google hadn't announced it.</p>
+<h3>How do I crossfade YouTube Music on PC?</h3>
+<p>Use a desktop player that crossfades. Tarn crossfades by default (4 seconds) and has AutoMix, tempo matching and filter sweeps under <strong>Settings → Transitions</strong>.</p>
+<h3>What is the best crossfade length?</h3>
+<p>It depends on the music. A few seconds suits most playlists. Beat-matched blends sound good longer, which is why Tarn's AutoMix measures the length in bars for songs with a clear beat instead of using a fixed number of seconds.</p>
+<h3>What is the difference between AutoMix Normal and DJ in Tarn?</h3>
+<p>Normal makes smooth blends timed to each song. DJ picks a club-style move for every pair of songs: a drop into the next song's hook, a beat-matched blend with a bass swap, or an echo out on the phrase.</p>
+<h3>Does Tarn crossfade between songs on the same album?</h3>
+<p>Not by default. <strong>Album continuity</strong> keeps album tracks without a crossfade, and you can turn it off.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/apple-music-to-youtube-music/">Apple Music to YouTube Music: 3 Ways to Move Playlists</a></li>
+<li><a href="/blog/obs-now-playing-overlay/">OBS Now Playing Overlay: Show the Current Song</a></li>
+<li><a href="/blog/scrobble-youtube-music-listenbrainz-lastfm/">ListenBrainz and Last.fm: Scrobble YouTube Music</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>

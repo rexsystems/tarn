@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube Music Lyrics: Synced Lyrics on Your Desktop | Tarn</title>
+  <meta name="description" content="Where YouTube Music lyrics come from, what LRC synced lyrics files are, and how Tarn shows synced lyrics letter by letter or makes them with Whisper.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="YouTube Music Lyrics: Synced Lyrics on Your Desktop | Tarn">
+  <meta property="og:description" content="Where YouTube Music lyrics come from, what LRC synced lyrics files are, and how Tarn shows synced lyrics letter by letter or makes them with Whisper.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "YouTube Music Lyrics: Synced Lyrics on Your Desktop", "description": "Where YouTube Music lyrics come from, what LRC synced lyrics files are, and how Tarn shows synced lyrics letter by letter or makes them with Whisper.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "YouTube Music Lyrics: Synced Lyrics on Your Desktop", "item": "https://tarn.rexsystems.me/blog/youtube-music-synced-lyrics/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Why are YouTube Music lyrics not synced for some songs?", "acceptedAnswer": {"@type": "Answer", "text": "YouTube Music only has timed lyrics for some songs. For the rest it shows plain text or nothing. Tarn fills the gap with LRCLIB and, on desktop, with Whisper."}}, {"@type": "Question", "name": "What is LRCLIB?", "acceptedAnswer": {"@type": "Answer", "text": "LRCLIB describes itself as a free and open lyrics database. Apps like Tarn query its API for synced and plain lyrics when the streaming service has none."}}, {"@type": "Question", "name": "Can I translate YouTube Music lyrics?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, in YouTube Music: open the Lyrics tab on a song in another language and tap Translate. Tarn can also translate lyrics on your computer once you turn on Translate lyrics (added December 22, 2026). It uses Google Translate, so it is off by default."}}, {"@type": "Question", "name": "How big is the Whisper model in Tarn?", "acceptedAnswer": {"@type": "Answer", "text": "You choose: Fast is 57 MB, Balanced is 181 MB and Best is 547 MB. It is downloaded once and can be deleted in settings."}}, {"@type": "Question", "name": "Does Whisper send my music anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. Whisper runs on your computer. The model file is downloaded once, and the song is transcribed locally."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>YouTube Music Lyrics: Synced Lyrics on Your Desktop</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> YouTube Music shows lyrics in the <strong>Lyrics</strong> tab of the player when it has them, and for many songs those lyrics are timed to the music. Synced lyrics in general are text with a timestamp on each line, often stored in the LRC format, and free databases like LRCLIB collect them. <a href="/">Tarn</a>, our desktop player for YouTube Music, uses YouTube Music's timed lyrics first, falls back to LRCLIB, and can even generate synced lyrics on your computer with Whisper when nobody has them.</p>
+<p>Full disclosure: we build Tarn, an unofficial YouTube Music client that is not affiliated with YouTube or Google. Facts about Tarn below come from its source code as of December 2026.</p>
+<h2>How to see lyrics in YouTube Music</h2>
+<p>In the YouTube Music apps, start a song, open the full player and switch to the <strong>Lyrics</strong> tab. Not every song has lyrics, and not every song with lyrics has timing.</p>
+<p>YouTube Music can also translate them. Its <a href="https://support.google.com/youtubemusic/answer/6313542">help page on customizing music</a> says you can view translated lyrics for a song in a language different from your device's language: go to the <strong>Lyrics</strong> tab and tap <strong>Translate</strong> at the bottom of the screen. The translation goes to your device's language, so you change it by changing the device language.</p>
+<h2>What are synced lyrics?</h2>
+<p>Plain lyrics are just the words. Synced lyrics add timing, so a player knows which line to highlight and when to scroll. The most common file format for this is LRC.</p>
+<h3>What is an LRC file?</h3>
+<p>An LRC file is a plain text file that sits next to a song, usually with the same name (song.mp3 and song.lrc). Each line starts with a time tag in minutes, seconds and hundredths of a second, as described in <a href="https://en.wikipedia.org/wiki/LRC_(file_format">the LRC format's Wikipedia entry</a>):</p>
+<pre><code class="language-text">[ti:Song title]
+[ar:Artist]
+[al:Album]
+[00:12.00]First line of the song
+[00:17.20]Second line of the song
+[00:21.10][00:45.10]A chorus line that repeats
+</code></pre>
+<p>The tags at the top (title, artist, album) are optional metadata. A line can carry several time tags when it repeats, as in the chorus above. An extended form adds a time tag before each word in angle brackets, like &lt;00:12.40&gt;, so players can highlight word by word, but most files you find only time whole lines.</p>
+<h3>Where do synced lyrics come from?</h3>
+<p>Besides what streaming services show in their own apps, there are open databases you can query. <a href="https://lrclib.net">LRCLIB</a> calls itself a free and open lyrics database, and it has a public API that apps can query for a song's synced and plain lyrics.</p>
+<h2>Where Tarn gets its lyrics</h2>
+<p>Tarn tries sources in order and stops at the first good answer:</p>
+<ol>
+<li>YouTube Music's timed lyrics, when YouTube Music has them for the song.</li>
+<li>LRCLIB, when YouTube Music has no timed lyrics. This is controlled by <strong>Synced lyrics from LRCLIB</strong> in <strong>Settings → Lyrics &amp; visuals</strong>, and it is on by default. Before searching, Tarn trims things like [4K], | Lyrics or ft. credits from video titles so LRCLIB's exact match has a better chance.</li>
+<li>YouTube Music's plain lyrics when nobody has timing, or LRCLIB's plain lyrics if YouTube Music has none at all. Songs from your own local files skip step 1 and go straight to LRCLIB.</li>
+<li>Whisper, which can listen to the song on your computer and write synced lyrics for it (more below).</li>
+</ol>
+<p>Under the lyrics, Tarn shows where they came from, such as Lyrics from LRCLIB or a note that Whisper made them.</p>
+<h2>Letter-by-letter synced lyrics in Tarn</h2>
+<p>Open the side panel with the <strong>Queue</strong> button on the player bar and switch to its <strong>Lyrics</strong> tab. In <strong>Now playing</strong>, the full-screen player, the <strong>Lyrics</strong> button opens the same panel. The line being sung fills in letter by letter, so you can see roughly where in the line the singer is.</p>
+<p>That fill is worked out from the line timings: Tarn spreads it across the line from one timestamp to the next. Most synced lyrics only time whole lines, so think of it as a good estimate rather than word-perfect karaoke.</p>
+<p>The look is adjustable in <strong>Settings → Lyrics &amp; visuals</strong>:</p>
+<ul>
+<li><strong>Letter-by-letter fill</strong> turns the fill on or off.</li>
+<li><strong>Glow</strong> puts a soft light on the letters being sung.</li>
+<li><strong>Blur distant lines</strong> makes lines fade out of focus the further they are from the current one (full screen only).</li>
+<li><strong>Instrumental dots</strong> shows three dots that fill up during long gaps between lines.</li>
+<li><strong>Text size</strong>, <strong>Uppercase</strong>, <strong>Alignment</strong> and <strong>Lyrics colour</strong>, which by default follows the cover of the song playing.</li>
+</ul>
+<h2>Fullscreen lyric styles</h2>
+<p>The full-screen player has eight lyric styles. Pick one under <strong>Fullscreen lyrics style</strong> in settings, or from the <strong>Lyrics look</strong> button while the full-screen player is open.</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Style</th><th>What it looks like</th></tr></thead>
+<tbody>
+<tr><td>Classic</td><td>Scrolling column next to the cover</td></tr>
+<tr><td>Spotlight</td><td>One big line, neighbours above and below</td></tr>
+<tr><td>Fisheye</td><td>Lines bulge out like through a lens</td></tr>
+<tr><td>Lens</td><td>Seen through a glass sphere, lines roll over it</td></tr>
+<tr><td>Poster</td><td>Words stacked like a gig poster</td></tr>
+<tr><td>Bounce</td><td>Every letter hops as it is sung</td></tr>
+<tr><td>Terminal</td><td>Typed out line by line</td></tr>
+<tr><td>Subtitles</td><td>Low on screen, made for video</td></tr>
+</tbody></table></div>
+<p>You can also choose a lyrics font (Sans, Serif, Mono, Condensed or Rounded; Terminal always uses a monospace font), add a <strong>Visualizer</strong> with bars or a wave in the cover's colour, and play the song's music video behind the lyrics with <strong>Music video in the background</strong>. That last option downloads the video without sound and has a <strong>Darken video</strong> slider so the text stays readable.</p>
+<h2>Whisper-generated lyrics for songs with no synced lyrics</h2>
+<p>Some songs have no lyrics anywhere, or only plain text with no timing. For those, Tarn can use Whisper, the speech recognition model, through the whisper.cpp project. It runs entirely on your computer.</p>
+<p>It works in two ways:</p>
+<ul>
+<li>When a song has no lyrics at all, Whisper transcribes it and each phrase becomes a timed line. The panel offers <strong>Generate with Whisper</strong>.</li>
+<li>When a song has plain lyrics, Whisper listens to the song and matches the real text to the words it heard, so the known lyrics get timings. The panel offers <strong>Sync with Whisper</strong>.</li>
+</ul>
+<p>The first time, Tarn downloads a model once. You pick which one under <strong>Whisper lyrics</strong> in <strong>Settings → Lyrics &amp; visuals</strong>:</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Model</th><th>Download</th><th>Underlying whisper.cpp file</th></tr></thead>
+<tbody>
+<tr><td>Fast</td><td>57 MB</td><td>base, quantized</td></tr>
+<tr><td>Balanced (default)</td><td>181 MB</td><td>small, quantized</td></tr>
+<tr><td>Best</td><td>547 MB</td><td>large-v3-turbo, quantized</td></tr>
+</tbody></table></div>
+<p>Bigger models are slower and more accurate. Results are saved per song, so a song is only processed once, and turning on <strong>Generate lyrics automatically</strong> makes Tarn do it by itself whenever a song has no synced lyrics and the model is already downloaded. Downloaded models and saved results can be deleted from the same settings section.</p>
+<p>Be realistic about the output. Tarn labels it: lyrics made by Whisper on this computer may have mistakes, and Whisper timings may be a little off. Tarn skips anything longer than 20 minutes, since that is more likely a mix or a podcast than a song.</p>
+<h3>Where Whisper lyrics are not available</h3>
+<p>Whisper needs a processor with AVX2 (along with FMA and F16C) on Intel and AMD computers, so older CPUs don't get the option. It is also not available in the Windows ARM64 build. On those machines the Whisper rows simply don't appear in settings. It is a desktop feature, so the phone builds and the browser version don't have it either.</p>
+<h2>Lyrics translation in Tarn</h2>
+<p>Tarn can show a translation under each line, and how lines in other scripts, such as Korean or Japanese, are read in Latin letters. Both are off by default, because they send the lyrics of the songs you open to Google Translate. Turn them on with <strong>Translate lyrics</strong> and <strong>Show how it reads</strong> in Settings or in the <strong>Lyrics look</strong> popover, and pick the language under <strong>Translate to</strong>. Results are cached on disk, so a song is looked up once. Translation was added on December 22, 2026, to the desktop app, Tarn Server and the phone builds, so it needs a build released after that date.</p>
+<p>If you want Tarn on a home server so you can open it from any browser, see our guide to <a href="https://rexsystems.me/blog/self-hosted-youtube-music-server-docker/">a self-hosted YouTube Music server with Docker</a>.</p>
+<p>Lyrics also pair well with Tarn's sound effects. A slowed song with lyrics scrolling in the Spotlight style is a mood of its own; see <a href="/blog/slowed-and-reverb/">slowed and reverb</a>. And if you came from Spotify, our guide to <a href="/blog/import-spotify-playlist-to-youtube-music/">importing a Spotify playlist to YouTube Music</a> gets your songs over first.</p>
+<h2>FAQ</h2>
+<h3>Why are YouTube Music lyrics not synced for some songs?</h3>
+<p>YouTube Music only has timed lyrics for some songs. For the rest it shows plain text or nothing. Tarn fills the gap with LRCLIB and, on desktop, with Whisper.</p>
+<h3>What is LRCLIB?</h3>
+<p>LRCLIB describes itself as a free and open lyrics database. Apps like Tarn query its API for synced and plain lyrics when the streaming service has none.</p>
+<h3>Can I translate YouTube Music lyrics?</h3>
+<p>Yes, in YouTube Music: open the <strong>Lyrics</strong> tab on a song in another language and tap <strong>Translate</strong>. Tarn can also translate lyrics on your computer once you turn on <strong>Translate lyrics</strong> (added December 22, 2026). It uses Google Translate, so it is off by default.</p>
+<h3>How big is the Whisper model in Tarn?</h3>
+<p>You choose: Fast is 57 MB, Balanced is 181 MB and Best is 547 MB. It is downloaded once and can be deleted in settings.</p>
+<h3>Does Whisper send my music anywhere?</h3>
+<p>No. Whisper runs on your computer. The model file is downloaded once, and the song is transcribed locally.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/scrobble-youtube-music-listenbrainz-lastfm/">ListenBrainz and Last.fm: Scrobble YouTube Music</a></li>
+<li><a href="/blog/youtube-music-mac-app/">YouTube Music Desktop App for Mac: Your Options</a></li>
+<li><a href="/blog/youtube-music-discord-rich-presence/">YouTube Music Discord Rich Presence: How to Set It Up</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>

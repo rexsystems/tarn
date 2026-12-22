@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube Music Mini Player and Keyboard Shortcuts | Tarn</title>
+  <meta name="description" content="YouTube Music keyboard shortcuts and mini player options on desktop, plus Tarn&#x27;s mini player, global hotkeys, media keys and terminal controls.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="YouTube Music Mini Player and Keyboard Shortcuts | Tarn">
+  <meta property="og:description" content="YouTube Music keyboard shortcuts and mini player options on desktop, plus Tarn&#x27;s mini player, global hotkeys, media keys and terminal controls.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "YouTube Music Mini Player and Keyboard Shortcuts", "description": "YouTube Music keyboard shortcuts and mini player options on desktop, plus Tarn's mini player, global hotkeys, media keys and terminal controls.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "YouTube Music Mini Player and Keyboard Shortcuts", "item": "https://tarn.rexsystems.me/blog/youtube-music-mini-player-shortcuts/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What are the YouTube Music keyboard shortcuts?", "acceptedAnswer": {"@type": "Answer", "text": "Google doesn't publish a list for YouTube Music, and the website's keys only work while its tab has focus. In Tarn the defaults are Space for play/pause, Ctrl+→ and Ctrl+← for next and previous, the arrow keys to seek 5 seconds, / for search and B for an A-B loop."}}, {"@type": "Question", "name": "Does YouTube Music have a mini player on PC?", "acceptedAnswer": {"@type": "Answer", "text": "The installable web app opens the full website in its own window. Tarn has a small always-on-top mini player you open from the player bar or the tray icon."}}, {"@type": "Question", "name": "How do I control YouTube Music when the window isn't focused?", "acceptedAnswer": {"@type": "Answer", "text": "Use your keyboard's media keys, which Tarn supports through the system media controls, or set global hotkeys in Tarn under Settings → Shortcuts & system."}}, {"@type": "Question", "name": "Can I use YouTube Music media keys on Linux?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, with a client that supports MPRIS. Tarn does, so media keys, desktop media widgets and playerctl all work."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>YouTube Music Mini Player and Keyboard Shortcuts</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> the YouTube Music website responds to keyboard keys only while its tab or window has focus, and Google's help center doesn't publish a shortcut list for it. To control music from anywhere, you need media keys or a desktop client with global hotkeys. Tarn has a small always-on-top mini player, a tray or menu bar icon, media key support, shortcuts you can rebind, optional global hotkeys and commands like <code>tarn --next</code> for scripts.</p>
+<p>Full disclosure: we build Tarn, a YouTube Music player. The Tarn key bindings below are taken from its source code as of December 22, 2026.</p>
+<h2>Does YouTube Music have keyboard shortcuts?</h2>
+<p>The web player at music.youtube.com does react to keys, but there's no official list to point you to. Google's <a href="https://support.google.com/youtube/answer/7631406?hl=en">Keyboard shortcuts for YouTube</a> page covers youtube.com (where Shift+? shows the list) and has no YouTube Music section, and we found no equivalent page in the YouTube Music Help Center as of December 2026.</p>
+<p>The bigger limit is focus. A web page only receives key presses while its tab or window is active. Switch to a game, a document or a video call and the website's shortcuts stop working. That's the main reason people look for a desktop client: browser extensions and wrappers exist for this, and <a href="https://ytmdesktop.github.io/">ytmdesktop</a>, for example, lists custom shortcuts that work "from anywhere".</p>
+<h2>Is there a YouTube Music mini player on desktop?</h2>
+<p>Google's installable web app, installed from Chrome through <strong>Cast, Save, and Share → Install YouTube Music</strong> as its <a href="https://support.google.com/youtubemusic/answer/9231765">help page</a> describes, gives you YouTube Music in a separate window. You can shrink that window, but it is still the full website rather than a compact player.</p>
+<p>A real mini player is a small window with the cover and the basic controls that stays on top while you work. For that you need a desktop client. We compared the main ones in <a href="https://rexsystems.me/blog/youtube-music-desktop-apps-compared/">Best YouTube Music desktop app: 4 options compared</a>.</p>
+<h2>Tarn's mini player</h2>
+<p>Tarn is our open-source (GPL-3.0) YouTube Music player for Windows, macOS and Linux, a native Rust app with no webview. It is an unofficial client and not affiliated with YouTube or Google.</p>
+<p>The mini player is a 360 by 110 pixel window that stays on top of other windows. It shows the cover, the title and artists, previous, play/pause and next buttons and a thin progress line. Long titles scroll.</p>
+<p>There are two ways to open it:</p>
+<ol>
+<li>Click the <strong>Mini player</strong> button in the player bar at the bottom of the main window.</li>
+<li>With the tray icon turned on, left-click the tray icon. The mini player opens as a popup near the icon, and a second click closes it.</li>
+</ol>
+<h2>Tray and menu bar icon</h2>
+<p>The tray icon is off until you turn it on. Open <strong>Settings → Shortcuts &amp; system</strong> and switch on <strong>Tray icon</strong>. It gives you play/pause, next, previous and like from the system tray on Windows and Linux, or the menu bar on macOS.</p>
+<p>With the tray icon on, a second option appears: <strong>Close to tray</strong>. Closing the window then keeps the music playing, and you quit from the tray menu.</p>
+<p>On macOS there is also a Dock menu: right-click Tarn's Dock icon for Play, Previous, Next and Like. On Windows, hovering Tarn's taskbar button shows Like, Previous, Play/Pause and Next buttons under the preview.</p>
+<h2>Media keys</h2>
+<p>Tarn registers with each system's own media controls: MPRIS on Linux, the system media transport controls on Windows and Now Playing on macOS. Your keyboard's play/pause, next and previous keys work without any setup, and so do the media widgets in GNOME, KDE, Windows and macOS. On Linux, tools that speak MPRIS, such as <code>playerctl</code>, can control it as well.</p>
+<h2>Tarn's default keyboard shortcuts</h2>
+<p>These work while Tarn's main window has focus and you're not typing in a text field:</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Action</th><th>Default key</th></tr></thead>
+<tbody>
+<tr><td>Play / pause</td><td>Space</td></tr>
+<tr><td>Next track</td><td>Ctrl+→</td></tr>
+<tr><td>Previous track</td><td>Ctrl+←</td></tr>
+<tr><td>Seek forward 5 seconds</td><td>→</td></tr>
+<tr><td>Seek back 5 seconds</td><td>←</td></tr>
+<tr><td>Search</td><td>/</td></tr>
+<tr><td>Loop a section (A-B)</td><td>B</td></tr>
+</tbody></table></div>
+<p>Volume up, volume down and like have no default key. You can give them one.</p>
+<p>A few keys are fixed. Alt+← and Alt+→ go back and forward between pages. F11 toggles fullscreen. Esc closes open menus, the expanded player and side panels. Ctrl+F (Cmd+F on a Mac) jumps to the filter box on pages with a song list: the library, downloads, local files, history, and albums or playlists with more than six songs.</p>
+<p>The A-B loop works like this: press B where the loop should start, press B again where it should end, and Tarn repeats that part. Press B once more to clear it. The loop also ends when the song changes or you seek past its end.</p>
+<h2>How to change shortcuts in Tarn</h2>
+<ol>
+<li>Open <strong>Settings → Shortcuts &amp; system</strong>.</li>
+<li>Under <strong>Keyboard shortcuts</strong>, click the shortcut you want to change.</li>
+<li>Press the new key combination. Backspace clears the shortcut, Esc cancels.</li>
+</ol>
+<p><strong>Reset to defaults</strong> puts every in-app shortcut back as listed above.</p>
+<h2>Global hotkeys</h2>
+<p>Global hotkeys work even when Tarn is in the background or minimized. They are in the same place, under <strong>Global hotkeys</strong>, and none are set by default, so Tarn never takes a key combination away from another app unless you ask it to.</p>
+<p>You can assign global hotkeys to play/pause, next track, previous track, seek forward or back 5 seconds, volume up, volume down, like current track and <strong>Show / hide Tarn</strong>. Tarn's own advice in the settings is to pick combinations other apps don't use. <strong>Clear all</strong> removes every global hotkey at once.</p>
+<h2>Control Tarn from a terminal or a script</h2>
+<p>A running Tarn also takes commands from the command line:</p>
+<pre><code class="language-sh">tarn --play-pause
+tarn --pause
+tarn --resume
+tarn --next
+tarn --prev
+</code></pre>
+<p>These hand the command to the running app and leave its window where it is. <code>tarn --help</code> lists them. If Tarn isn't running, the command prints "Tarn isn't running." and exits with code 1, which is easy to check in a script. If your shell can't find <code>tarn</code>, use the full path of the installed Tarn program.</p>
+<p>This is handy for tiling window managers, launchers and macro keyboards. In a sway config, for example:</p>
+<pre><code class="language-text">bindsym $mod+p exec tarn --play-pause
+bindsym $mod+bracketright exec tarn --next
+bindsym $mod+bracketleft exec tarn --prev
+</code></pre>
+<h2>Control from your phone</h2>
+<p>Tarn's phone remote lets you control playback from your phone's browser on the same Wi-Fi. Turn on <strong>Phone remote</strong>, scan the QR code with your phone and you get play controls without installing anything on the phone.</p>
+<h2>The Ctrl+K command palette</h2>
+<p>Tarn has a command palette: press Ctrl+K (Cmd+K on a Mac) and type to find songs, playlists, settings and actions from one field. You can change the key in the shortcut settings like any other shortcut. It was added on December 22, 2026, in the desktop app as well as Tarn Server and the phone builds, so it needs a build released after that date; <strong>Check for updates</strong> in Settings gets you the newest one.</p>
+<p>For more desktop features, see <a href="/blog/youtube-music-crossfade-automix/">AutoMix and crossfade</a> and <a href="/blog/youtube-music-equalizer/">the equalizer</a>.</p>
+<h2>FAQ</h2>
+<h3>What are the YouTube Music keyboard shortcuts?</h3>
+<p>Google doesn't publish a list for YouTube Music, and the website's keys only work while its tab has focus. In Tarn the defaults are Space for play/pause, Ctrl+→ and Ctrl+← for next and previous, the arrow keys to seek 5 seconds, / for search and B for an A-B loop.</p>
+<h3>Does YouTube Music have a mini player on PC?</h3>
+<p>The installable web app opens the full website in its own window. Tarn has a small always-on-top mini player you open from the player bar or the tray icon.</p>
+<h3>How do I control YouTube Music when the window isn't focused?</h3>
+<p>Use your keyboard's media keys, which Tarn supports through the system media controls, or set global hotkeys in Tarn under <strong>Settings → Shortcuts &amp; system</strong>.</p>
+<h3>Can I use YouTube Music media keys on Linux?</h3>
+<p>Yes, with a client that supports MPRIS. Tarn does, so media keys, desktop media widgets and <code>playerctl</code> all work.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/best-music-player-for-windows/">Best Music Player for Windows: 5 Options Compared</a></li>
+<li><a href="/blog/youtube-music-discord-rich-presence/">YouTube Music Discord Rich Presence: How to Set It Up</a></li>
+<li><a href="/blog/youtube-music-mac-app/">YouTube Music Desktop App for Mac: Your Options</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>

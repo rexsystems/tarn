@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slowed and Reverb: What It Is and How to Make It | Tarn</title>
+  <meta name="description" content="What slowed and reverb and nightcore edits are, how to make one in Audacity, and how to play any song slowed and reverb live in the free Tarn player.">
+  <link rel="canonical" href="https://tarn.rexsystems.me/blog/slowed-and-reverb/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta property="og:title" content="Slowed and Reverb: What It Is and How to Make It | Tarn">
+  <meta property="og:description" content="What slowed and reverb and nightcore edits are, how to make one in Audacity, and how to play any song slowed and reverb live in the free Tarn player.">
+  <meta property="og:image" content="https://tarn.rexsystems.me/img/og.jpg">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://tarn.rexsystems.me/blog/slowed-and-reverb/">
+  <meta property="og:site_name" content="Tarn">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f8f5ed">
+  <script data-cfasync="false">try{document.documentElement.dataset.mode=localStorage.getItem('tarn-mode')||'light'}catch{}</script>
+  <link rel="preload" href="/fonts/dm.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/tarn.css">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "Slowed and Reverb: What It Is and How to Make It", "description": "What slowed and reverb and nightcore edits are, how to make one in Audacity, and how to play any song slowed and reverb live in the free Tarn player.", "datePublished": "2026-12-22", "dateModified": "2026-12-22", "inLanguage": "en", "url": "https://tarn.rexsystems.me/blog/slowed-and-reverb/", "mainEntityOfPage": "https://tarn.rexsystems.me/blog/slowed-and-reverb/", "image": "https://tarn.rexsystems.me/img/og.jpg", "author": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "publisher": {"@type": "Organization", "name": "RexSystems", "url": "https://rexsystems.me"}, "about": {"@type": "SoftwareApplication", "name": "Tarn", "url": "https://tarn.rexsystems.me/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows, macOS, Linux"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Tarn", "item": "https://tarn.rexsystems.me/"}, {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://tarn.rexsystems.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "Slowed and Reverb: What It Is and How to Make It", "item": "https://tarn.rexsystems.me/blog/slowed-and-reverb/"}]}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the difference between slowed and reverb and nightcore?", "acceptedAnswer": {"@type": "Answer", "text": "Slowed and reverb plays a song slower and lower and adds a big reverb. Nightcore plays it faster and higher. Both let the pitch follow the speed."}}, {"@type": "Question", "name": "What speed is a slowed and reverb song?", "acceptedAnswer": {"@type": "Answer", "text": "There is no fixed number, and editors pick by ear. Tarn's Slowed + reverb preset uses 0.85× with 35 percent reverb, which lowers the pitch by about 2.8 semitones."}}, {"@type": "Question", "name": "Does nightcore change the pitch?", "acceptedAnswer": {"@type": "Answer", "text": "Classic nightcore does. The song is sped up with the pitch following, so 1.25× raises it by about 3.9 semitones. If you only want a faster tempo, use a keep pitch or time-stretch option, which is Change Tempo in Audacity and Keep pitch in Tarn."}}, {"@type": "Question", "name": "Can I add slowed and reverb to YouTube Music songs?", "acceptedAnswer": {"@type": "Answer", "text": "Not in YouTube Music itself, as far as Google's help pages describe. Tarn, an unofficial YouTube Music player, applies its Nightcore and Slowed + reverb presets live to anything it plays, streamed songs included."}}, {"@type": "Question", "name": "Which Audacity effect lowers the pitch along with the speed?", "acceptedAnswer": {"@type": "Answer", "text": "Change Speed and Pitch, under Effect → Pitch and Tempo. Change Tempo keeps the pitch the same, so it won't give you the slowed sound."}}]}]}</script>
+  <script defer src="https://stats.694206767.xyz/script.js" data-website-id="ee1ac809-faa2-4992-bb08-1e3701f0ba5e"></script>
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <nav id="navigation" aria-label="Main">
+      <a href="/#tour">Tour</a>
+      <a href="/#features">Features</a>
+      <a href="/#server">Tarn Server</a>
+      <a href="/blog/" aria-current="page">Guides</a>
+      <a href="/download">Download</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://github.com/rexsystems/tarn" class="git" aria-label="Tarn on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.01-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.35-1.76-1.35-1.76-1.1-.75.08-.74.08-.74 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23.96-.27 1.98-.4 3-.4 1.02 0 2.05.13 3 .4 2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.8 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.19.69.82.58C20.56 21.8 24 17.3 24 12 24 5.37 18.63 0 12 0z" /></svg><span>GitHub</span></a>
+      <button id="theme" aria-label="Dark mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 4a8.6 8.6 0 1 0 10 10Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+      </button>
+      <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </header>
+  <main id="main">
+    <article class="wrap post">
+      <header class="post-head">
+        <p class="post-kicker"><a href="/blog/">Guides</a></p>
+        <h1>Slowed and Reverb: What It Is and How to Make It</h1>
+        <time datetime="2026-12-22">December 22, 2026</time>
+      </header>
+      <div class="prose">
+<p><strong>Quick answer:</strong> a slowed and reverb edit plays a song a bit slower, usually so the pitch drops with it, and adds reverb so it sounds wide and far away. Nightcore is the opposite direction: faster and higher. You can make a file in Audacity with <strong>Change Speed and Pitch</strong> plus <strong>Reverb</strong>, or skip the editing and have a player apply it live. <a href="/">Tarn</a>, our free desktop player for YouTube Music, has Nightcore and Slowed + reverb presets that work on any song you play.</p>
+<p>Full disclosure: we build Tarn. The Audacity part of this guide works on its own, and you don't need Tarn for it.</p>
+<h2>What does slowed and reverb mean?</h2>
+<p>Two changes are stacked on the original track.</p>
+<p>The first is speed. A slowed edit plays the song below its original speed, and the pitch is allowed to fall with it, the way a record sounds when the turntable runs slow. Vocals get deeper, the beat gets heavier, and everything feels a little sleepy.</p>
+<p>The second is reverb, the effect that simulates a room. A short, quiet reverb sounds like a small room. A long, loud one sounds like a hall or a cathedral. Slowed edits usually lean on a big, obvious reverb so the song feels distant and dreamy.</p>
+<p>Nightcore goes the other way. The song is sped up, again with the pitch following, so voices come out higher and brighter and the tempo jumps.</p>
+<h2>Speed vs pitch: why slowed songs sound lower</h2>
+<p>When you speed up or slow down audio the simple way, every frequency moves by the same factor. The <a href="https://manual.audacityteam.org/man/change_speed.html">Audacity manual</a> puts it plainly: when reducing speed, all frequencies become lower, and when increasing speed, they all become higher.</p>
+<p>You can work out how far the pitch moves with a bit of math. The change in semitones is 12 × log2(speed).</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Speed</th><th>Pitch change</th></tr></thead>
+<tbody>
+<tr><td>0.80×</td><td>about 3.9 semitones lower</td></tr>
+<tr><td>0.85×</td><td>about 2.8 semitones lower</td></tr>
+<tr><td>1.25×</td><td>about 3.9 semitones higher</td></tr>
+</tbody></table></div>
+<p>So a 0.85× slowed edit drops the song by almost three semitones, which is why a singer can sound like a different person.</p>
+<p>There is a second way to change speed: time-stretching, which changes the tempo but keeps the pitch where it was. Audacity calls this <strong>Change Tempo</strong>, and most music apps call it something like keep pitch. It is useful when you want a song slower for practice, but it does not give you the classic slowed sound, because the voice stays at its original pitch.</p>
+<h2>How to make a slowed and reverb edit in Audacity</h2>
+<p>Audacity is a free audio editor for Windows, macOS and Linux. These steps use the menu names from Audacity's current documentation. Use a file you have the right to edit, such as a song you bought as an MP3 or your own recording.</p>
+<ol>
+<li>Open the file in Audacity and select the whole track (click inside it and press Ctrl+A, or Cmd+A on a Mac).</li>
+<li>Open <strong>Effect → Pitch and Tempo → Change Speed and Pitch</strong>. Per the <a href="https://support.audacityteam.org/audio-editing/speeding-up-and-slowing-down-audio">Audacity support guide</a>, this is the effect that changes speed and pitch together.</li>
+<li>Set the <strong>Speed Multiplier</strong> to a value like 0.850, or type a <strong>Percent Change</strong> of -15. The manual allows multipliers from 0.010 to 50.000. Press <strong>Preview</strong>, then <strong>Apply</strong>.</li>
+<li>With the track still selected, open <strong>Effect → Delay and Reverb → Reverb</strong>.</li>
+<li>Start from one of the factory presets. The <a href="https://manual.audacityteam.org/man/reverb.html">Reverb page of the manual</a> lists Vocal I, Vocal II, Bathroom, Small Room Bright, Small Room Dark, Medium Room, Large Room, Church Hall and Cathedral. Large Room or Church Hall is a good starting point for this style.</li>
+<li>Adjust to taste. <strong>Room Size</strong> sets how big the room sounds, <strong>Reverberance</strong> sets how long the tail lasts, and <strong>Wet Gain</strong> sets how loud the reverb is next to the original. <strong>Damping</strong> and <strong>Tone High</strong> take the edge off a bright reverb.</li>
+<li>Preview, apply, and export the result from the <strong>File</strong> menu.</li>
+</ol>
+<h3>Making nightcore in Audacity instead</h3>
+<p>Use the same <strong>Change Speed and Pitch</strong> effect with a multiplier above 1, such as 1.250 (a Percent Change of 25). Skip the reverb, or keep it very light.</p>
+<h3>Tips that make edits sound better</h3>
+<ul>
+<li>Apply speed before reverb. If you add reverb first and slow it down after, the reverb tail gets stretched and lowered with everything else, which tends to sound muddy.</li>
+<li>Watch the levels. Reverb adds energy, and a loud reverb on an already loud master can clip. Lower <strong>Wet Gain</strong> before you reach for anything else.</li>
+<li>Don't confuse <strong>Change Speed and Pitch</strong> with <strong>Change Tempo</strong>. Only the first one lowers the voice.</li>
+</ul>
+<h2>Can you play any song slowed and reverb without editing it?</h2>
+<p>Yes, if your player can process the sound as it plays. That is the idea behind the speed presets in Tarn. Instead of making a new file for every song, you switch the effect on and everything you play comes out slowed and reverbed, or nightcore, until you switch it off.</p>
+<p>Tarn is an unofficial client for YouTube Music, not affiliated with YouTube or Google. It runs on Windows, macOS and Linux, and you can use it with or without signing in. Its audio is decoded inside the app, which is what lets it change speed and add reverb on the fly. If you have never tried it, our <a href="https://rexsystems.me/blog/youtube-music-desktop-app-windows/">YouTube Music desktop app guide for Windows</a> covers installing it.</p>
+<h2>How to turn on slowed + reverb or nightcore in Tarn</h2>
+<ol>
+<li>Open <strong>Settings</strong> and go to the <strong>Sound</strong> section. You can also type speed into the search box at the top of the settings page.</li>
+<li>Find <strong>Speed &amp; effects</strong> and pick a preset: <strong>Normal</strong>, <strong>Nightcore</strong>, <strong>Slowed + reverb</strong> or <strong>Custom</strong>.</li>
+<li>Play anything. The change applies to the song that is already playing.</li>
+</ol>
+<p>Here is what the presets do, straight from Tarn's source code:</p>
+<div class="table-scroll" role="region" aria-label="Table, scrolls sideways" tabindex="0"><table>
+<thead><tr><th>Preset</th><th>Speed</th><th>Pitch</th><th>Reverb</th></tr></thead>
+<tbody>
+<tr><td>Normal</td><td>1×</td><td>unchanged</td><td>off</td></tr>
+<tr><td>Nightcore</td><td>1.25×</td><td>follows the speed</td><td>off</td></tr>
+<tr><td>Slowed + reverb</td><td>0.85×</td><td>follows the speed</td><td>35%</td></tr>
+</tbody></table></div>
+<p>When any preset other than Normal is on, three more controls appear under it.</p>
+<ul>
+<li><strong>Speed</strong> goes from 0.5× to 2× in steps of 0.05.</li>
+<li><strong>Keep pitch</strong> decides between the two kinds of speed change described above. Off means the pitch follows the speed, like a record, which is what the Nightcore and Slowed + reverb presets use. On means Tarn time-stretches instead, so the tempo changes and the key stays put.</li>
+<li><strong>Reverb</strong> goes from 0 to 100 percent.</li>
+</ul>
+<p>Change any of them and the dropdown switches to <strong>Custom</strong>. If you pick <strong>Custom</strong> while you are on Normal, Tarn starts you at 1.1× with <strong>Keep pitch</strong> on, a gentle speed-up that doesn't change the key.</p>
+<h3>The speed chip on the player bar</h3>
+<p>While an effect is on, a small chip sits at the right end of the seek bar. It reads slowed, nightcore, or the speed itself (for example 1.1×) when you use your own mix. Click it to go straight back to normal speed. That is handy when a slowed edit is fine for a late-night playlist but not for the song a friend just asked you to put on.</p>
+<h3>What happens under the hood</h3>
+<p>Speed changes glide in over about a third of a second instead of jumping, so switching presets mid-song doesn't click. The reverb is a stereo reverb in the style of Freeverb, and Tarn only builds it when the reverb amount is above zero. The effects sit at the end of the audio chain, after the mix, so they also apply to crossfades between songs and to local files you play in Tarn. The seek bar keeps counting the song's own time, so a three-minute song still shows three minutes even though it takes longer to play at 0.85×.</p>
+<p>The setting is saved, so if you quit Tarn with Slowed + reverb on, it is still on the next time you open the app.</p>
+<h2>Making your own sound: custom speed, pitch and reverb</h2>
+<p>The presets are a starting point. A few combinations people tend to like:</p>
+<ul>
+<li>For a softer slowed edit, try 0.9× with <strong>Keep pitch</strong> off and reverb around 20 percent. The voice drops by less than two semitones and the song stays easy to recognise.</li>
+<li>For a heavier one, go down to 0.8× and push the reverb to 50 percent or more.</li>
+<li>To learn a song on an instrument, use 0.75× with <strong>Keep pitch</strong> on and no reverb. The key stays the same, so you can play along.</li>
+<li>To make a workout mix faster without chipmunk vocals, use 1.1× to 1.15× with <strong>Keep pitch</strong> on.</li>
+</ul>
+<p>Slowed edits also pair well with the equalizer. The Late Night preset in <strong>Settings → Sound → Equalizer</strong> lifts the low end and pulls down the highs, which suits the hazy sound. Our <a href="/blog/youtube-music-equalizer/">YouTube Music equalizer guide</a> explains the bands and presets. If you want songs to melt into each other as well, see the <a href="/blog/youtube-music-crossfade-automix/">crossfade and AutoMix guide</a>.</p>
+<h2>Slowed and reverb in Tarn vs making a file</h2>
+<p>The two approaches answer different needs.</p>
+<p>An Audacity edit gives you a file. You can tune every reverb parameter, use it in a video, or play it on a device that has no effects at all. The cost is time: one file per song, and you need a copy of the song to start from.</p>
+<p>Tarn's presets give you no file, only sound. You get one switch that works on every song, including music you stream and never download, and you can turn it off with one click. You get fewer knobs than Audacity's reverb: one amount slider instead of room size, damping and tone controls.</p>
+<h2>FAQ</h2>
+<h3>What is the difference between slowed and reverb and nightcore?</h3>
+<p>Slowed and reverb plays a song slower and lower and adds a big reverb. Nightcore plays it faster and higher. Both let the pitch follow the speed.</p>
+<h3>What speed is a slowed and reverb song?</h3>
+<p>There is no fixed number, and editors pick by ear. Tarn's Slowed + reverb preset uses 0.85× with 35 percent reverb, which lowers the pitch by about 2.8 semitones.</p>
+<h3>Does nightcore change the pitch?</h3>
+<p>Classic nightcore does. The song is sped up with the pitch following, so 1.25× raises it by about 3.9 semitones. If you only want a faster tempo, use a keep pitch or time-stretch option, which is <strong>Change Tempo</strong> in Audacity and <strong>Keep pitch</strong> in Tarn.</p>
+<h3>Can I add slowed and reverb to YouTube Music songs?</h3>
+<p>Not in YouTube Music itself, as far as Google's help pages describe. Tarn, an unofficial YouTube Music player, applies its Nightcore and Slowed + reverb presets live to anything it plays, streamed songs included.</p>
+<h3>Which Audacity effect lowers the pitch along with the speed?</h3>
+<p><strong>Change Speed and Pitch</strong>, under <strong>Effect → Pitch and Tempo</strong>. <strong>Change Tempo</strong> keeps the pitch the same, so it won't give you the slowed sound.</p>
+<p><a href="https://tarn.rexsystems.me/download">Download Tarn</a> · <a href="https://docs.rexsystems.me/tarn/">Tarn docs</a> · <a href="https://github.com/rexsystems/tarn">Source on GitHub</a></p>
+<h2>Related guides</h2>
+<ul class="post-related">
+<li><a href="/blog/scrobble-youtube-music-listenbrainz-lastfm/">ListenBrainz and Last.fm: Scrobble YouTube Music</a></li>
+<li><a href="/blog/youtube-music-discord-rich-presence/">YouTube Music Discord Rich Presence: How to Set It Up</a></li>
+<li><a href="/blog/youtube-music-mac-app/">YouTube Music Desktop App for Mac: Your Options</a></li>
+</ul>
+      </div>
+      <aside class="post-cta">
+        <p><strong>Tarn</strong> is a free, open-source desktop player for YouTube Music on Windows, macOS and Linux. Play with or without a Google account.</p>
+        <a class="button hot" href="/download">Download Tarn</a>
+      </aside>
+    </article>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="/" aria-label="Tarn home"><svg class="mark draw" viewBox="10 80 492 365" width="36" height="36" aria-hidden="true" focusable="false"><path class="m" pathLength="1" d="M48.5 308.8 L153.4 183 L231.5 272.7 L331.4 144.8 L460.3 305.9"/><path class="w" pathLength="1" d="M36 372 H62 C85 372 100 352.5 122 352.5 C146 352.5 165 384 190 384 C216 384 240 349 266 349 C293 349 312 384 338 384 C362 384 380 358.5 402 358.5 C424 358.5 436 372 456 372 H476"/></svg>Tarn</a>
+    <p>Unofficial client. Tarn is independent of YouTube and Google.</p>
+    <nav aria-label="Footer"><a href="/blog/">Guides</a><a href="https://github.com/rexsystems/tarn/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/rexsystems/tarn/releases">Releases</a><a href="https://github.com/rexsystems/tarn">GitHub</a></nav>
+  </footer>
+</body>
+</html>
