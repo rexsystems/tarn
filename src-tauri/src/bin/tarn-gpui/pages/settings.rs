@@ -2049,10 +2049,10 @@ impl Tarn {
             "karaoke",
             None,
             tr("Karaoke"),
-            Some(tr("Turns the singer down. The microphone button in the player sets how much")),
-            s.karaoke,
+            Some(tr("Adds a microphone button to the player: takes the voice out so you can sing, and can score you")),
+            s.karaoke_show,
             false,
-            |this, v, cx| this.set_karaoke(v, cx),
+            |this, v, cx| this.set_karaoke_show(v, cx),
             t,
             cx,
         ));

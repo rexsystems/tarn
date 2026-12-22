@@ -288,10 +288,15 @@ impl Tarn {
         add("automix", "AutoMix".into(), on_off(self.settings.automix), "AutoMixIcon", "dj mix blend crossfade", false, act!(|s, cx| s.toggle_automix(cx)));
         add("mute", if self.player.volume < 0.01 { tr("Unmute") } else { tr("Mute") }, none(), "VolumeMute01Icon", "mute volume sunet volum", true, act!(|s, cx| s.toggle_mute(cx)));
 
-        let singing = self.settings.karaoke;
-        add("karaoke", tr("Karaoke"), on_off(singing), "Mic01Icon", "karaoke sing voice vocals voce canta", false, act!(|s, cx| s.set_karaoke(!singing, cx)));
+        let sings = self.settings.karaoke_show;
+        if sings {
+            let singing = self.settings.karaoke;
+            add("karaoke", tr("Karaoke"), on_off(singing), "Mic01Icon", "karaoke sing voice vocals voce canta", false, act!(|s, cx| s.set_karaoke(!singing, cx)));
+        }
         if self.player.track.is_some() && self.lyrics_ok {
-            add("sing", tr("Sing in fullscreen"), tr("Karaoke"), "Mic01Icon", "karaoke sing canta ecran", true, act!(|s, cx| s.sing_fullscreen(cx)));
+            if sings {
+                add("sing", tr("Sing in fullscreen"), tr("Karaoke"), "Mic01Icon", "karaoke sing canta ecran", true, act!(|s, cx| s.sing_fullscreen(cx)));
+            }
             add("card", tr("Share lyrics as picture"), none(), "Image01Icon", "share image picture story instagram poza versuri", false, act!(|s, cx| s.open_lyric_card(None, cx)));
         }
         add("party", tr("Party"), none(), "PartyPopperIcon", "party vote guests qr petrecere voturi invitati", false, act!(|s, cx| s.open_votes(cx)));

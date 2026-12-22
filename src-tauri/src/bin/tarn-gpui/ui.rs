@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnimationExt, canvas, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, quad, svg,
-    AnyElement, App, Bounds, Corners, Div, ElementId, FontWeight, Hsla, ObjectFit, Pixels,
+    AnyElement, App, Bounds, Corners, Div, ElementId, FontWeight, Hsla, ObjectFit, Pixels, Point,
     SharedString, Stateful, Transformation,
 };
 
@@ -618,6 +618,14 @@ pub fn anchor_rect(key: &'static str) -> Option<(f32, f32, f32, f32)> {
         a.borrow().get(key).map(|b| {
             (f32::from(b.left()), f32::from(b.top()), f32::from(b.right()), f32::from(b.bottom()))
         })
+    })
+}
+
+/// Whether a point is over what [`anchor`] marked.
+pub fn over_anchor(key: &'static str, p: Point<Pixels>) -> bool {
+    anchor_rect(key).is_some_and(|(l, t, r, b)| {
+        let (x, y) = (f32::from(p.x), f32::from(p.y));
+        x >= l && x <= r && y >= t && y <= b
     })
 }
 

@@ -45,6 +45,15 @@ impl Tarn {
         self.set_s(cx, |s| s.karaoke = on);
     }
 
+    /// Karaoke in the app at all. Taking it away also gives the voice back.
+    pub fn set_karaoke_show(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.close_sing(cx);
+        self.set_s(cx, |s| {
+            s.karaoke_show = on;
+            s.karaoke &= on;
+        });
+    }
+
     pub fn voices_refresh(&mut self, cx: &mut Context<Self>) {
         self.call::<tarn_lib::separate::Status>("voices_status", json!({}), cx, |this, r, _| {
             if let Ok(s) = r {
@@ -194,7 +203,11 @@ impl Tarn {
             .text_color(t.text)
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_sing(cx)))
+            .on_mouse_down_out(cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
+                if !ui::over_anchor("kq", e.position) {
+                    this.close_sing(cx)
+                }
+            }))
             .child(
                 div()
                     .flex()

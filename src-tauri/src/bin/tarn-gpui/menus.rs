@@ -48,6 +48,7 @@ impl Tarn {
         let mut out = vec![];
         out.extend(self.render_votes(window, cx));
         out.extend(self.render_quiz(window, cx));
+        out.extend(self.render_volpop(window, cx));
         out.extend(self.render_sing(window, cx));
         out.extend(self.render_sang(cx));
         if let Some(p) = self.render_popovers(window, cx) {

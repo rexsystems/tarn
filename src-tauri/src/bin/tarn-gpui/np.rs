@@ -1540,7 +1540,7 @@ impl Tarn {
                 ),
             );
         }
-        if side > 183. {
+        if side > 183. && self.settings.karaoke_show {
             row = row.child(self.render_sing_btn(cx));
         }
         if side > 229. {
@@ -1694,6 +1694,7 @@ impl Tarn {
             row = row.child(self.render_jam_btn(cx));
         }
         if side > 245. {
+            self.close_volpop(cx);
             let muted = volume < 0.01;
             row = row.child(
                 div()
@@ -1720,6 +1721,8 @@ impl Tarn {
                     )
                     .child(div().flex_1().min_w(px(48.)).flex().items_center().child(self.np.vol.clone())),
             );
+        } else if side > 183. {
+            row = row.child(self.render_vol_btn(cx));
         }
         if side > 137. {
             row = row.child(

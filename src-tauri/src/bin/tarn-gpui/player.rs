@@ -962,8 +962,18 @@ impl Tarn {
         if loading && !playing {
             row = row.child(div().mx(px(6.)).child(ui::spinner(18., 2., t.text_2)));
         }
+        // A button and its gap take 46 px, the volume slider at least 130. What
+        // doesn't fit stays out, and the slider folds into a button first.
+        let w = if loading && !playing { w - 32. } else { w };
+        // Karaoke was asked for in the settings: it goes before the rest.
+        let sing = self.settings.karaoke_show && w >= 182.;
+        let x = if sing { 46. } else { 0. };
+        let slider = w >= 312. + x;
+        if slider {
+            self.close_volpop(cx);
+        }
         let mixing = self.settings.automix && self.player.xfade.is_some() && self.player.xfade_from.is_some();
-        if w >= 195. {
+        if w >= 136. {
             row = row.child(
                 IconBtn::new("rc-automix", "AutoMixIcon", 22.)
                     .btn(Btn::Lg)
@@ -983,7 +993,7 @@ impl Tarn {
                 .tooltip(ui::tooltip(tr("Queue")))
                 .on_click(cx.listener(|this, _, _, cx| this.open_panel("queue", cx))),
         );
-        if w >= 241. {
+        if w >= 182. + x {
             let left = self.sleep_left();
             let on = self.pui.sleep.is_some() || (self.menu_kind == Some("sleep") && self.menu.is_some());
             let mut st = div().relative().flex().items_center().child(
@@ -1021,16 +1031,16 @@ impl Tarn {
             }
             row = row.child(st);
         }
-        if w >= 333. {
+        if w >= 358. + x {
             row = row.child(self.render_remote_btn(cx));
         }
-        if w >= 379. {
+        if w >= 404. + x {
             row = row.child(self.render_jam_btn(cx));
         }
-        if w >= 425. {
+        if sing {
             row = row.child(self.render_sing_btn(cx));
         }
-        if w >= 149. {
+        if slider {
             let muted = volume < 0.01;
             row = row.child(
                 div()
@@ -1038,7 +1048,7 @@ impl Tarn {
                     .items_center()
                     .gap(px(8.))
                     .w(px(140.))
-                    .min_w(px(100.))
+                    .min_w(px(124.))
                     .flex_shrink(1.)
                     .ml(px(4.))
                     .child(
@@ -1052,8 +1062,10 @@ impl Tarn {
                     )
                     .child(div().flex_1().min_w(px(72.)).flex().items_center().child(self.pui.vol.clone())),
             );
+        } else if w >= 90. {
+            row = row.child(self.render_vol_btn(cx));
         }
-        if w >= 287. {
+        if w >= 228. + x {
             row = row.child(
                 IconBtn::new("rc-mini", "MiniPlayerIcon", 22.)
                     .btn(Btn::Lg)

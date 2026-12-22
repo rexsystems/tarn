@@ -351,6 +351,9 @@ pub struct Settings {
     /// Reverb amount 0..=1 (0 = off).
     #[serde(default)]
     pub reverb: f64,
+    /// Karaoke has its button in the player (it stays out until asked for).
+    #[serde(default)]
+    pub karaoke_show: bool,
     /// Karaoke: the singer is turned down to `karaoke_voice`.
     #[serde(default)]
     pub karaoke: bool,
@@ -554,6 +557,7 @@ impl Default for Settings {
             speed: default_speed(),
             speed_keep_pitch: false,
             reverb: 0.0,
+            karaoke_show: false,
             karaoke: false,
             karaoke_voice: 0.0,
             karaoke_ai: false,

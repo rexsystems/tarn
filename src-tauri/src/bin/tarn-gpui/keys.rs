@@ -125,12 +125,14 @@ impl Tarn {
             cx.stop_propagation();
             return;
         }
-        if self.card.open || self.sing.open || self.votes.open && !self.pal.open {
+        if self.card.open || self.sing.open || self.volpop.open || self.votes.open && !self.pal.open {
             if k.key == "escape" {
                 if self.card.open {
                     self.close_card(cx);
                 } else if self.sing.open {
                     self.close_sing(cx);
+                } else if self.volpop.open {
+                    self.close_volpop(cx);
                 } else {
                     self.close_votes(cx);
                 }

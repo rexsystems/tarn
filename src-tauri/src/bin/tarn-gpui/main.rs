@@ -51,6 +51,7 @@ mod store;
 mod theme;
 mod ui;
 mod updater;
+mod volpop;
 mod votes_ui;
 mod widgets;
 mod wgen;

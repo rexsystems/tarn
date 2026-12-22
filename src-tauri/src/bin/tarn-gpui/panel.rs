@@ -991,7 +991,7 @@ impl Tarn {
                 .justify_end()
                 .gap(px(2.))
                 .mb(px(4.))
-                .child(
+                .children(self.settings.karaoke_show.then(|| {
                     IconBtn::new("ly-sing", "Mic01Icon", 18.)
                         .on(self.settings.karaoke)
                         .render(t)
@@ -999,8 +999,8 @@ impl Tarn {
                         .on_click(cx.listener(|this, _, _, cx| {
                             let on = !this.settings.karaoke;
                             this.set_karaoke(on, cx)
-                        })),
-                )
+                        }))
+                }))
                 .child(
                     IconBtn::new("ly-card", "Image01Icon", 18.)
                         .render(t)

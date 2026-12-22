@@ -196,6 +196,8 @@ impl App {
         if settings.lyrics_whisper_model == "balanced" && !whisper::any_model() {
             settings.lyrics_whisper_model = "auto".into();
         }
+        // On from before it had a switch of its own.
+        settings.karaoke_show |= settings.karaoke;
         separate::init(store.data_dir());
         #[cfg(desktop)]
         sing::init(store.data_dir());

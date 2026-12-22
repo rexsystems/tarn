@@ -2122,7 +2122,7 @@
     add('shuffle', tr('Shuffle'), ShuffleIcon, toggleShuffle, { hint: player.shuffle ? tr('On') : tr('Off'), keywords: 'shuffle amesteca aleatoriu' });
     add('repeat', tr('Repeat'), RepeatIcon, cycleRepeatUi, { hint: player.repeat === 'off' ? tr('Off') : player.repeat === 'one' ? tr('One song') : tr('All'), keywords: 'repeat repeta loop', onType: true });
     add('automix', 'AutoMix', AudioWave01Icon, toggleAutoMix, { hint: settings.automix ? tr('On') : tr('Off'), keywords: 'dj mix blend crossfade' });
-    add('karaoke', tr('Karaoke'), Mic01Icon, toggleKaraoke, { hint: settings.karaoke ? tr('On') : tr('Off'), keywords: 'karaoke sing voice vocals voce canta' });
+    if (settings.karaoke_show) add('karaoke', tr('Karaoke'), Mic01Icon, toggleKaraoke, { hint: settings.karaoke ? tr('On') : tr('Off'), keywords: 'karaoke sing voice vocals voce canta' });
     add('mute', player.volume < 0.01 ? tr('Unmute') : tr('Mute'), VolumeMute01Icon, toggleMute, { keywords: 'mute volume sunet volum', onType: true });
 
     if (online) for (const m of shownMixes) add(`mix:${m.id}`, tr(MIX_NAMES[m.id].name), PlayIcon, () => playMix(m), { hint: tr('Mix'), keywords: 'mix daily zilnic' });
@@ -4715,11 +4715,11 @@
           {/if}
           <div class="set-row">
             <span class="lb"><Hi icon={Mic01Icon} size={20} /> {tr('Karaoke')}
-              <span class="set-meta">{tr('Turns the singer down so you can sing')}. {tr('Works best on studio recordings. Backing vocals and echo can stay')}</span>
+              <span class="set-meta">{tr('Adds a microphone button to the player that turns the singer down')}. {tr('Works best on studio recordings. Backing vocals and echo can stay')}</span>
             </span>
-            <Toggle checked={!!settings.karaoke} label={tr('Karaoke')} onchange={(v) => { settings.karaoke = v; api.setSettings(settings); }} />
+            <Toggle checked={!!settings.karaoke_show} label={tr('Karaoke')} onchange={(v) => { settings.karaoke_show = v; if (!v) settings.karaoke = false; api.setSettings(settings); }} />
           </div>
-          {#if settings.karaoke}
+          {#if settings.karaoke_show}
             <div class="set-row">
               <span class="lb">{tr('Voice')}
                 <span class="set-meta">{(settings.karaoke_voice ?? 0) < 0.01 ? tr('Gone') : tr('{n}% left', { n: Math.round((settings.karaoke_voice ?? 0) * 100) })}</span>
@@ -5482,15 +5482,17 @@
               btnSize="lg"
             />
             <span class="np-x np-look"><LyricsLook {settings} onsave={() => api.setSettings(settings)} /></span>
-            <IconBtn
-              class="np-sing"
-              icon={Mic01Icon}
-              size={22}
-              on={!!settings.karaoke}
-              onclick={toggleKaraoke}
-              title={tr('Karaoke: turn the voice down')}
-              btnSize="lg"
-            />
+            {#if settings.karaoke_show}
+              <IconBtn
+                class="np-sing"
+                icon={Mic01Icon}
+                size={22}
+                on={!!settings.karaoke}
+                onclick={toggleKaraoke}
+                title={tr('Karaoke: turn the voice down')}
+                btnSize="lg"
+              />
+            {/if}
             <span class="np-x np-sleep">
               <SleepTimer
                 trackId={player.track?.id ?? null}

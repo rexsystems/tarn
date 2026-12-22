@@ -49,7 +49,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 - Synced lyrics from YouTube Music and [LRCLIB](https://lrclib.net), filled in letter by letter as they are sung
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, on the graphics card when there is one, and you can read along while it works. Words fill as they are sung. Needs a one-time model download of 82 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
-- Karaoke: turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
+- Karaoke (switch it on in Settings, Sound): turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
 - Karaoke score: sing into the microphone, see your voice on the tune, and get points and stars at the end. Nothing is recorded (desktop app)
 - Share a few lines as a picture, with the cover and its colours, sized for a story or a post (desktop app)
 - Translation under each line, and how Korean, Japanese and other scripts read in Latin letters. Off by default, because it sends the lyrics to Google Translate

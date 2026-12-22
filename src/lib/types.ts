@@ -210,6 +210,8 @@ export interface Settings {
   speed_keep_pitch?: boolean;
   /** Reverb wet amount 0..1 (0 = off). */
   reverb?: number;
+  /** Karaoke has its button in the player. */
+  karaoke_show?: boolean;
   /** Turn the singer down (karaoke). */
   karaoke?: boolean;
   /** How much of the voice stays, 0..1. */
