@@ -167,6 +167,20 @@ jobs:
         shell: bash
         run: node .github/stamp-release-version.mjs "${{ needs.version.outputs.build }}"
 
+      - name: C++ runtime to ship with Tarn
+        if: matrix.rust_target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+            Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+          if (-not $crt) { throw "No C++ runtime in $vs" }
+          Write-Host $crt.FullName
+          New-Item -ItemType Directory src-tauri\vcrt | Out-Null
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "$($crt.FullName)\$dll" "src-tauri\vcrt\$dll" -ErrorAction Stop
+          }
+
       - name: Use the GPUI app for desktop
         shell: bash
         run: node .github/use-gpui-desktop.mjs
@@ -228,6 +242,17 @@ jobs:
           fi
           echo "dir=$BUNDLE" >> "$GITHUB_OUTPUT"
           test -d "$BUNDLE"
+
+      - name: Check what the installer holds
+        shell: bash
+        run: |
+          LIST=$(7z l "${{ steps.bundle.outputs.dir }}"/nsis/*-setup.exe)
+          for f in tarn.exe ${{ matrix.rust_target == 'x86_64-pc-windows-msvc' && 'msvcp140.dll vcruntime140.dll' || '' }}; do
+            grep -qi "$f" <<< "$LIST" || { echo "::error::$f is missing"; exit 1; }
+          done
+          if grep -E "(probe|soak|playcheck)\.exe" <<< "$LIST"; then
+            echo "::error::test tools in the installer"; exit 1
+          fi
 
       - name: Read version
         id: meta
@@ -390,6 +415,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm run build:linux:ci --features native,vulkan
+
+      - name: Check what the packages hold
+        run: |
+          LIST=$(dpkg-deb -c $(find src-tauri/target -path '*bundle/deb/*.deb' | head -1) | grep 'usr/bin/.')
+          echo "$LIST"
+          [ "$(wc -l <<< "$LIST")" = 1 ] || { echo "::error::expected only tarn in usr/bin"; exit 1; }
 
       - name: Sign Linux package updaters
         # createUpdaterArtifacts signs AppImage; rpm/deb need an explicit sign for
