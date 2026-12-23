@@ -14,6 +14,8 @@ pub struct SpotifyUi {
     saving: bool,
     err: Option<String>,
     key_err: Option<String>,
+    /// Asked to change the key.
+    rekey: bool,
     copied: bool,
 }
 
@@ -38,7 +40,7 @@ impl SpotifyUi {
         let key = field(tr("Soloist key"), true, |s, cx| s.sp_save_key(cx));
         let known = tarn_lib::spotify::client_id();
         client.update(cx, |i, cx| i.set_value(&known, cx));
-        Self { client, key, signing: false, saving: false, err: None, key_err: None, copied: false }
+        Self { client, key, signing: false, saving: false, err: None, key_err: None, rekey: false, copied: false }
     }
 }
 
@@ -100,7 +102,10 @@ impl Tarn {
                 this.set.sp.saving = false;
                 match r {
                     // Soloist has it now: nothing here keeps it.
-                    Ok(()) => this.set.sp.key.update(cx, |i, cx| i.set_value("", cx)),
+                    Ok(()) => {
+                        this.set.sp.rekey = false;
+                        this.set.sp.key.update(cx, |i, cx| i.set_value("", cx))
+                    }
                     Err(e) => this.set.sp.key_err = Some(e),
                 }
                 cx.notify();
@@ -236,22 +241,36 @@ impl Tarn {
         // ---- 2: the sound
         let ready = status == Status::Ready;
         let mut two = under();
+        // Turned down, the field for another key comes back by itself.
+        let ask = !soloist::has_key() || self.set.sp.rekey || status == Status::Refused;
         if soloist::has_key() || matches!(status, Status::Downloading(_)) {
             let line = match &status {
                 Status::Downloading(p) => trf("Downloading Spotify's player… {p}%", &[("p", &p.to_string())]),
                 Status::Starting => tr("Starting Spotify's player…"),
                 Status::NeedsPairing => tr("Last step: open Spotify on your phone or computer, play anything, tap the devices icon and pick “Tarn”. Only this once, on the same Wi-Fi."),
+                Status::Pairing => tr("Spotify found Tarn. Connecting…"),
+                Status::Refused => tr("Spotify found Tarn but refused the Soloist key. Make a new one on Spotify's page, with your Premium account, and paste it here. It starts with spak_ and isn't the Client ID or the Client Secret."),
                 Status::Ready => tr("Connected. Spotify songs play through Spotify's own player."),
                 Status::Failed(e) => trf("Spotify's player isn't working: {error}", &[("error", &tr(e))]),
                 _ => tr("Starts when Spotify is the music source."),
             };
             let line = self.sp_line(t, line);
             let line = match status {
-                Status::NeedsPairing => line.text_color(t.text),
-                Status::Failed(_) => line.text_color(t.danger),
+                Status::NeedsPairing | Status::Pairing => line.text_color(t.text),
+                Status::Failed(_) | Status::Refused => line.text_color(t.danger),
                 _ => line,
             };
             two = two.child(line);
+            if status == Status::NeedsPairing {
+                two = two.child(self.sp_line(t, tr("The Spotify app on this computer works too, and gets past most network problems.")));
+                #[cfg(windows)]
+                if soloist::unseen() {
+                    let fix = self.btn("sp-fw", tr("Allow it in Windows Firewall"), true, t).on_click(cx.listener(|_, _, _, _| {
+                        std::thread::spawn(soloist::allow_in_firewall);
+                    }));
+                    two = two.child(self.sp_line(t, tr("If Tarn doesn't show up on the phone, or won't connect, Windows is probably blocking it:"))).child(div().flex().child(fix));
+                }
+            }
             if soloist::has_key() {
                 let off = self.btn("sp-rm", tr("Remove"), true, t).on_click(cx.listener(|_, _, _, cx| {
                     let bridge = cx.global::<Bridge>().clone();
@@ -262,15 +281,23 @@ impl Tarn {
                     })
                     .detach();
                 }));
-                two = two.child(div().flex().child(off));
+                let mut acts = div().flex().flex_wrap().gap(px(8.));
+                if !ask {
+                    acts = acts.child(self.btn("sp-rekey", tr("Change the key"), true, t).on_click(cx.listener(|this, _, _, cx| {
+                        this.set.sp.rekey = true;
+                        cx.notify();
+                    })));
+                }
+                two = two.child(acts.child(off));
             }
-        } else {
+        }
+        if ask && !matches!(status, Status::Downloading(_)) {
             let open = self.btn("sp-keys", tr("Open Spotify's page"), true, t).on_click(cx.listener(|_, _, _, cx| cx.open_url(KEYS)));
             let label = if self.set.sp.saving { tr("Saving…") } else { tr("Save") };
             let go = ui::text_btn("sp-save", label, BtnStyle::Primary, true, t).on_click(cx.listener(|this, _, _, cx| this.sp_save_key(cx))).into_any_element();
             let e = self.set.sp.key.clone();
             two = two
-                .child(self.sp_line(t, tr("Make a Soloist key on Spotify's page and paste it here. Tarn then downloads Soloist, Spotify's own player. Don't share the key.")))
+                .children((status != Status::Refused).then(|| self.sp_line(t, tr("Make a Soloist key on Spotify's page (it starts with spak_) and paste it here. Tarn then downloads Soloist, Spotify's own player. Don't share the key."))))
                 .child(div().flex().child(open))
                 .child(self.sp_input("sp-key", &e, go, t, cx));
         }

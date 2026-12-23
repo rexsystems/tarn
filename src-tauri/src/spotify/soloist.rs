@@ -49,6 +49,10 @@ pub enum Status {
     Starting,
     /// Waiting for the user to pick "Tarn" in a Spotify app.
     NeedsPairing,
+    /// It was picked, and is signing in.
+    Pairing,
+    /// It was picked, and Spotify turned the sign-in down: nearly always the key.
+    Refused,
     Ready,
     Failed(String),
 }
@@ -95,11 +99,14 @@ struct Shared {
     pid: Option<u32>,
     /// The last thing Soloist complained about.
     said: String,
+    /// Since it started: a Spotify app looked at it, and one picked it.
+    seen: bool,
+    asked: Option<Instant>,
 }
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
     static S: OnceLock<Mutex<Shared>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Shared { status: Status::Off, remote: Remote::default(), tx: None, pid: None, said: String::new() }))
+    S.get_or_init(|| Mutex::new(Shared { status: Status::Off, remote: Remote::default(), tx: None, pid: None, said: String::new(), seen: false, asked: None }))
         .lock()
         .unwrap_or_else(|e| e.into_inner())
 }
@@ -127,6 +134,13 @@ pub fn ready() -> bool {
     g.remote.connected && g.remote.logged_in
 }
 
+/// Waiting to be picked, and no Spotify app has reached it: something, mostly
+/// a firewall, is in the way.
+pub fn unseen() -> bool {
+    let g = shared();
+    g.status == Status::NeedsPairing && !g.seen
+}
+
 /// "lossless", "very_high"…: what is playing now.
 pub fn quality() -> Option<String> {
     let g = shared();
@@ -151,7 +165,8 @@ pub fn why_not() -> &'static str {
         Status::Off => "Spotify: add your Soloist key in Settings to hear Spotify songs",
         Status::Unsupported => "Spotify has no player for this kind of computer",
         Status::Downloading(_) => "Spotify's player is still downloading",
-        Status::NeedsPairing => "Spotify: pick “Tarn” in the devices list of the Spotify app first",
+        Status::NeedsPairing | Status::Pairing => "Spotify: pick “Tarn” in the devices list of the Spotify app first",
+        Status::Refused => "Spotify refused the Soloist key. See Settings",
         _ => "Spotify's player isn't working. See Settings",
     }
 }
@@ -188,6 +203,11 @@ fn marker() -> PathBuf {
     base().join("key-saved")
 }
 
+/// There once it has been signed in.
+fn paired() -> PathBuf {
+    base().join("paired")
+}
+
 pub fn has_key() -> bool {
     marker().is_file()
 }
@@ -218,12 +238,21 @@ pub fn want(on: bool) {
     }
 }
 
+/// Soloist takes any text for a key and only fails later, while pairing.
+fn check_key(key: &str) -> Result<()> {
+    if key.len() == 32 && key.chars().all(|c| c.is_ascii_hexdigit()) {
+        bail!("Spotify: that's the Client ID or Client Secret. The Soloist key is on another page and starts with spak_");
+    }
+    if !key.starts_with("spak_") || key.len() < 12 || key.len() > 4096 || !key.chars().all(|c| c.is_ascii_graphic()) {
+        bail!("Spotify: that isn't a Soloist key. It starts with spak_");
+    }
+    Ok(())
+}
+
 /// Save the user's key, fetching Soloist if needed, and start it.
 pub async fn set_key(key: &str) -> Result<()> {
     let key = key.trim();
-    if key.len() < 8 || key.len() > 4096 || !key.chars().all(|c| c.is_ascii_graphic()) {
-        bail!("Spotify: that doesn't look like a Soloist key");
-    }
+    check_key(key)?;
     if !supported() {
         bail!(why_not());
     }
@@ -232,6 +261,14 @@ pub async fn set_key(key: &str) -> Result<()> {
         if !exe().is_file() {
             install().await?;
         }
+        // A session made with another key doesn't work with this one, and one
+        // that was turned down spoils the next try.
+        tokio::task::spawn_blocking(|| {
+            stop_stale();
+            wipe(&data());
+            let _ = std::fs::remove_file(paired());
+        })
+        .await?;
         std::fs::create_dir_all(data())?;
         save_key(key).await?;
         std::fs::write(marker(), b"")?;
@@ -249,15 +286,19 @@ pub async fn set_key(key: &str) -> Result<()> {
 /// Remove Soloist with its key, its Spotify session and its cache.
 pub fn remove() {
     want(false);
-    // Its files are in use until it is gone.
+    wipe(&base());
+    if supported() {
+        set_status(Status::Off);
+    }
+}
+
+/// Delete a folder Soloist used. Its files are in use until it is gone.
+fn wipe(dir: &Path) {
     for _ in 0..10 {
-        if std::fs::remove_dir_all(base()).is_ok() || !base().exists() {
+        if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
             break;
         }
         std::thread::sleep(Duration::from_millis(150));
-    }
-    if supported() {
-        set_status(Status::Off);
     }
 }
 
@@ -391,6 +432,7 @@ async fn run_once(run: u64) -> Result<i32> {
     let mut cmd = tokio::process::Command::new(exe());
     crate::ytdlp::silence_tokio(&mut cmd);
     cmd.args(["--device-name", DEVICE, "--integrator-name", "Tarn", "--ws", "127.0.0.1:0", "--cache-size", "1000"])
+        .args((!paired().exists()).then_some("--verbose"))
         .arg("--data-dir")
         .arg(&data)
         .arg("--cache-dir")
@@ -403,6 +445,7 @@ async fn run_once(run: u64) -> Result<i32> {
         let mut g = shared();
         g.pid = child.id();
         g.said.clear();
+        (g.seen, g.asked) = (false, None);
     }
     let _ = child.stdout.take().map(listen);
     let _ = child.stderr.take().map(listen);
@@ -434,6 +477,94 @@ async fn run_once(run: u64) -> Result<i32> {
     Ok(code?.code().unwrap_or(1))
 }
 
+/// What Soloist only says in its log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum News {
+    /// A Spotify app asked what it is.
+    Seen,
+    /// It was picked in one.
+    Asked,
+    /// Spotify didn't sign it in.
+    Refused,
+}
+
+fn news(line: &str) -> Option<News> {
+    let l = line.to_lowercase();
+    let has = |all: &[&str]| all.iter().any(|w| l.contains(w));
+    if has(&["received adduser"]) {
+        Some(News::Asked)
+    } else if has(&["received getinfo"]) {
+        Some(News::Seen)
+    } else if has(&["login failed", "session_access_denied", "session_auth_code_grant_failure", "session_auth_info_not_found", "session creation via connect failed", "connect session creation failed"]) {
+        Some(News::Refused)
+    } else {
+        None
+    }
+}
+
+/// Before pairing it tells everything; this much of it helps.
+fn worth_noting(line: &str) -> bool {
+    let l = line.to_lowercase();
+    ["error", "fail", "denied", "warn", "login", "zeroconf", "expired", "api key", "api-key", "ready", "running", "soloist "].iter().any(|w| l.contains(w))
+}
+
+fn heard(n: News) {
+    let mut g = shared();
+    match n {
+        News::Seen => {
+            let first = !std::mem::replace(&mut g.seen, true);
+            drop(g);
+            if first {
+                super::changed();
+            }
+        }
+        News::Asked => {
+            let at = Instant::now();
+            (g.seen, g.asked) = (true, Some(at));
+            drop(g);
+            set_status(Status::Pairing);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(45)).await;
+                if shared().asked == Some(at) && status() == Status::Pairing {
+                    crate::diag::log("soloist: picked, but it never signed in");
+                    set_status(Status::Failed("Tarn was picked, but Spotify never finished connecting. Pick it again, or change the key".into()));
+                }
+            });
+        }
+        News::Refused if g.status == Status::Ready => {}
+        News::Refused if g.asked.is_none() && paired().exists() => {
+            // Its saved sign-in, tried once at the start: without internet yet
+            // that fails too, and it wouldn't try again by itself.
+            g.said = "Spotify didn't sign it in. Trying again".into();
+            let pid = g.pid;
+            drop(g);
+            if let Some(pid) = pid {
+                std::thread::spawn(move || kill(pid));
+            }
+        }
+        News::Refused => {
+            drop(g);
+            set_status(Status::Refused);
+        }
+    }
+}
+
+/// Windows: let Spotify apps of this network reach Soloist. Asks for an
+/// administrator, and takes away the rule that blocks it, which Windows makes
+/// when its own question about it is dismissed.
+#[cfg(windows)]
+pub fn allow_in_firewall() {
+    use windows::core::{w, HSTRING, PCWSTR};
+    let exe = exe();
+    let run = format!(
+        r#"/d /s /c "netsh advfirewall firewall delete rule name=all dir=in program="{0}" & netsh advfirewall firewall add rule name="Tarn: Spotify" dir=in action=allow program="{0}" remoteip=localsubnet profile=any enable=yes""#,
+        exe.display()
+    );
+    // SAFETY: plain strings that outlive the call.
+    let r = unsafe { windows::Win32::UI::Shell::ShellExecuteW(None, w!("runas"), w!("cmd.exe"), &HSTRING::from(run), PCWSTR::null(), windows::Win32::UI::WindowsAndMessaging::SW_HIDE) };
+    crate::diag::log(format!("soloist: firewall rule asked for ({})", r.0 as isize));
+}
+
 /// Soloist's own messages go in Tarn's log.
 fn listen(out: impl tokio::io::AsyncRead + Unpin + Send + 'static) {
     tokio::spawn(async move {
@@ -443,11 +574,20 @@ fn listen(out: impl tokio::io::AsyncRead + Unpin + Send + 'static) {
             if l.is_empty() {
                 continue;
             }
-            // A key is never printed, but better safe.
-            let l: String = l.split(' ').map(|w| if w.contains("spak_") { "<key>" } else { w }).collect::<Vec<_>>().join(" ");
-            crate::diag::log(format!("soloist: {l}"));
-            if l.to_lowercase().contains("error") {
-                shared().said = l.chars().take(160).collect();
+            let news = news(l);
+            if !worth_noting(l) && news.is_none() {
+                continue;
+            }
+            // Neither keys nor tokens go in the log, which people share.
+            let l: String = l.split(' ').map(|w| if w.contains("spak_") || w.len() > 64 { "<secret>" } else { w }).collect::<Vec<_>>().join(" ");
+            // Spotify apps look at it every few seconds.
+            if news != Some(News::Seen) || !shared().seen {
+                crate::diag::log(format!("soloist: {l}"));
+            }
+            match news {
+                Some(n) => heard(n),
+                None if l.to_lowercase().contains("error") => shared().said = l.chars().take(160).collect(),
+                None => {}
             }
         }
     });
@@ -590,7 +730,13 @@ fn on_event(v: &Value) {
     let is = g.remote.logged_in;
     drop(g);
     if v["type"] == "auth_state" || is != was || !known && is {
-        set_status(if is { Status::Ready } else { Status::NeedsPairing });
+        if is {
+            let _ = std::fs::write(paired(), b"");
+            set_status(Status::Ready);
+        } else if !matches!(status(), Status::Pairing | Status::Refused) {
+            // Those two say more than "not signed in".
+            set_status(Status::NeedsPairing);
+        }
     }
 }
 
@@ -1049,6 +1195,26 @@ mod tests {
         decide(&mut l, &remote("spotify:track:a", "playing", 0.0, 2000.0), &local(0.1), 2000.0);
         assert_eq!(l.stage, Stage::Playing);
         l
+    }
+
+    #[test]
+    fn only_takes_a_soloist_key() {
+        assert!(check_key("spak_0123456789abcdef").is_ok());
+        let why = |k: &str| check_key(k).unwrap_err().to_string();
+        assert!(why("0123456789abcdef0123456789ABCDEF").contains("Client Secret"));
+        assert!(why("something else").contains("spak_") && why("spak_").contains("spak_"));
+    }
+
+    #[test]
+    fn reads_what_happens_while_pairing() {
+        // Lines of real logs, of the plain and the verbose kind.
+        assert_eq!(news("01:00:38.359 I [f:302] zeroconf: received getInfo"), Some(News::Seen));
+        assert_eq!(news("01:00:54.247 I [f:186] zeroconf: received addUser"), Some(News::Asked));
+        for l in ["2026-08-17 18:57:22.241: login failed: make sure --api-key is valid", "Session creation via Connect failed, error: session_auth_code_grant_failure", "E [f:813] Connect session creation failed: session_invalid_connect_auth_token"] {
+            assert_eq!(news(l), Some(News::Refused), "{l}");
+        }
+        assert_eq!(news("waiting for login"), None);
+        assert!(worth_noting("waiting for login") && !worth_noting("cache: 12 files"));
     }
 
     #[test]
