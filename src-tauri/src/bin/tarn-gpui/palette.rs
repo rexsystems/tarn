@@ -299,6 +299,11 @@ impl Tarn {
             }
             add("card", tr("Share lyrics as picture"), none(), "Image01Icon", "share image picture story instagram poza versuri", false, act!(|s, cx| s.open_lyric_card(None, cx)));
         }
+        let desk = crate::deskly::is_open();
+        add("deskly", tr("Lyrics on the desktop"), on_off(desk), "SubtitleIcon", "desktop lyrics overlay floating versuri plutitoare ecran", false, act!(|_s, cx| cx.defer(crate::deskly::toggle)));
+        let on_tv = self.tv.now.name.clone();
+        add("tv", tr("Play on a TV or speaker"), on_tv.unwrap_or_default(), "CastIcon", "cast chromecast dlna tv speaker boxa televizor trimite", false, act!(|s, cx| s.open_tv_here(cx)));
+        add("alarm", tr("Alarm"), if self.alarm.set.on { self.alarm.set.time() } else { String::new() }, "AlarmClockIcon", "alarm clock wake morning alarma trezire desteptator", false, act!(|s, cx| s.open_alarm(cx)));
         add("party", tr("Party"), none(), "PartyPopperIcon", "party vote guests qr petrecere voturi invitati", false, act!(|s, cx| s.open_votes(cx)));
         add("quiz", tr("Guess the song"), none(), "GameController02Icon", "quiz game guess joc ghiceste melodia", false, act!(|s, cx| s.open_quiz(cx)));
 

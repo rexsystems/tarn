@@ -326,6 +326,8 @@ impl Mixer {
             quiet_ms: self.quiet_ms.clone(),
             xf_milli: self.xf_milli.clone(),
             viz_n: 0,
+            #[cfg(feature = "tv")]
+            tv: Vec::new(),
         }
     }
 
@@ -788,6 +790,9 @@ pub struct MixerSource {
     xf_milli: Arc<AtomicU32>,
     /// Samples pushed to the visualizer tap (format refresh counter).
     viz_n: u32,
+    /// Samples on their way to a TV.
+    #[cfg(feature = "tv")]
+    tv: Vec<i16>,
 }
 
 fn apply_gain(frame: &mut [i16], gain: f32) {
@@ -1178,6 +1183,20 @@ impl Iterator for MixerSource {
                 crate::viz::set_format(g.sr, g.ch);
             }
             crate::viz::push(v);
+        }
+        #[cfg(feature = "tv")]
+        if crate::tv::on() {
+            self.tv.push(v);
+            // The frame just finished, so channels never get swapped.
+            if self.tv.len() >= 1024 {
+                let g = self.inner.lock();
+                if g.frame_i >= g.frame.len() {
+                    crate::tv::push(g.sr, g.ch, &self.tv);
+                    self.tv.clear();
+                }
+            }
+        } else if !self.tv.is_empty() {
+            self.tv.clear();
         }
         Some(v)
     }

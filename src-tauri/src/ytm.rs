@@ -1582,6 +1582,14 @@ impl Ytm {
             .await
     }
 
+    /// Tell the account's history that `id` was played.
+    pub async fn add_to_history(&self, id: &str) -> Result<()> {
+        if self.cookie_header().is_none() {
+            anyhow::bail!("signed out");
+        }
+        self.it().add_to_history(id).await
+    }
+
     pub async fn playlist_remove_duplicates(&self, playlist_id: &str) -> Result<usize> {
         not_spotify(playlist_id)?;
         self.it()

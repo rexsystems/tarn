@@ -41,7 +41,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Auto-DJ reorders the queue by tempo and, if you want, by musical key
 - A queue you can search, reorder and save as a playlist
 - Speed control with nightcore and slowed + reverb presets, a five-band equalizer and volume normalization
-- A-B loop (press <kbd>B</kbd> at the start, again at the end), waveform seek bar, sleep timer
+- A-B loop (press <kbd>B</kbd> at the start, again at the end), waveform seek bar, sleep timer, and an alarm clock that wakes you with a playlist (desktop app)
 - Skip talking and credits in music videos with SponsorBlock (off by default)
 - Pick the output device, or let Tarn switch when headphones connect
 
@@ -51,6 +51,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, on the graphics card when there is one, and you can read along while it works. Words fill as they are sung. Needs a one-time model download of 82 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
 - Karaoke (switch it on in Settings, Sound): turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
 - Karaoke score: sing into the microphone, see your voice on the tune, and get points and stars at the end. Nothing is recorded (desktop app)
+- Lyrics on the desktop: the line being sung floats over your other windows (desktop app)
 - Share a few lines as a picture, with the cover and its colours, sized for a story or a post (desktop app)
 - Translation under each line, and how Korean, Japanese and other scripts read in Latin letters. Off by default, because it sends the lyrics to Google Translate
 - Fullscreen player with eight lyric styles, a visualizer and the song's music video in the background
@@ -81,8 +82,9 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 - Listen along: play the same music in sync with friends, on your Wi-Fi or over the internet. You can host the relay yourself with [one command](#self-hosted-listen-along-server)
 - Party: friends in the room scan a QR code, ask for songs and vote for what plays next. Same Wi-Fi, nothing to install (desktop app)
+- Play on a TV or speaker of your network: Chromecast and DLNA, crossfades and equalizer included. Right click the volume to pick one (desktop app)
 - Phone remote: scan a QR code and control Tarn from your phone's browser on the same Wi-Fi
-- Discord Rich Presence, and scrobbling to Last.fm and ListenBrainz
+- Discord Rich Presence, and scrobbling to Last.fm and ListenBrainz. What you play can also count in your YouTube history (off by default)
 - Now playing page for OBS, Home Assistant controls, and the current song as your Slack status or in a Telegram message
 - Lights that pulse with the bass through OpenRGB or WLED, and vibration on devices connected to Intiface Central
 

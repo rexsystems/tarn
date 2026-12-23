@@ -185,6 +185,42 @@ impl InnerTube {
         serde_json::from_str(&text).map_err(|e| anyhow!("innertube json: {e}"))
     }
 
+    /// Count a play of `video_id` on the account, as the web player does.
+    pub async fn add_to_history(&self, video_id: &str) -> Result<()> {
+        let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() / 86400;
+        let v = self
+            .post(
+                "player",
+                json!({
+                    "videoId": video_id,
+                    "contentCheckOk": true,
+                    "racyCheckOk": true,
+                    "playbackContext": { "contentPlaybackContext": { "signatureTimestamp": days - 1 } },
+                }),
+            )
+            .await?;
+        let base = v.pointer("/playbackTracking/videostatsPlaybackUrl/baseUrl").and_then(Value::as_str).unwrap_or_default();
+        let url = crate::yt_history::report_url(base, &crate::yt_history::nonce()).ok_or_else(|| {
+            let why = v.pointer("/playabilityStatus/status").and_then(Value::as_str).unwrap_or("no status");
+            anyhow!("nowhere to report the play ({why})")
+        })?;
+        let mut req = self.http.get(url).header("User-Agent", user_agent()).header("Origin", ORIGIN).header("Referer", "https://music.youtube.com/");
+        if let Some(c) = &self.cookie {
+            req = req.header("Cookie", c).header("X-Goog-AuthUser", "0");
+            if let Some(auth) = crate::auth::authorization_now(c) {
+                req = req.header("Authorization", auth);
+            }
+        }
+        if let Some(pid) = &self.page_id {
+            req = req.header("X-Goog-PageId", pid);
+        }
+        let status = req.send().await?.status();
+        if !status.is_success() {
+            return Err(anyhow!("HTTP {status}"));
+        }
+        Ok(())
+    }
+
     pub async fn browse(&self, browse_id: &str, params: Option<&str>) -> Result<Value> {
         let mut body = json!({ "browseId": browse_id });
         if let Some(p) = params {

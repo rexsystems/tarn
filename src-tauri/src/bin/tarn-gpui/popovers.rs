@@ -499,6 +499,29 @@ impl Tarn {
                     }
                 }))),
         );
+        // The other thing to do with a device.
+        let hov = t.bg_hover;
+        let tv = div()
+            .id("rq-tv")
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .mt(px(12.))
+            .px(px(10.))
+            .h(px(40.))
+            .rounded(px(10.))
+            .bg(t.bg)
+            .text_size(px(13.5))
+            .font_weight(ui::fw(550.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hov))
+            .on_click(cx.listener(|this, _, _, cx| this.open_tv_here(cx)))
+            .child(icon("CastIcon", 18.))
+            .child(div().flex_1().child(match &self.tv.now.name {
+                Some(n) if self.tv_on() => trf("Playing on {name}", &[("name", n)]),
+                _ => tr("Play on a TV or speaker"),
+            }))
+            .child(icon("ArrowRight01Icon", 16.));
         if let Some(e) = &info.error {
             col = col.child(div().mt(px(8.)).text_size(px(12.)).text_color(t.danger).child(e.clone()));
         }
@@ -564,7 +587,7 @@ impl Tarn {
                     ),
             );
         }
-        col.into_any_element()
+        col.child(tv).into_any_element()
     }
 
     fn jam_pop(&mut self, t: &Theme, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

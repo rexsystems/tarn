@@ -6,7 +6,8 @@ use gpui::{canvas, deferred, div, prelude::*, px, AnyElement, Context, MouseButt
 use std::time::Duration;
 
 use crate::app::Tarn;
-use crate::theme::{hex, mix};
+use crate::i18n::{tr, trf};
+use crate::theme::{hex, mix, Theme};
 use crate::ui::{self, Btn, IconBtn};
 
 const TALL: f32 = 128.;
@@ -62,6 +63,32 @@ impl Tarn {
         .detach();
     }
 
+    /// The volume's button: a click mutes, a right click says where the sound
+    /// goes. While that is a TV it says so, and a click brings it back.
+    pub fn vol_btn(&self, id: &'static str, muted: bool, t: &Theme, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let tv = self.tv_on();
+        IconBtn::new(id, if tv { "CastIcon" } else { "VolumeHighIcon" }, 20.)
+            .alt("VolumeMute01Icon", muted && !tv)
+            .btn(Btn::Lg)
+            .round()
+            .on(tv)
+            .render(t)
+            .on_mouse_down(MouseButton::Right, cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.close_volpop(cx);
+                this.open_tv_here(cx)
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| if tv { this.open_tv_here(cx) } else { this.toggle_mute(cx) }))
+    }
+
+    pub fn vol_tip(&self, muted: bool) -> String {
+        match &self.tv.now.name {
+            Some(n) if self.tv_on() => trf("Playing on {name}", &[("name", n)]),
+            _ if muted => tr("Unmute"),
+            _ => tr("Mute. Right click: play on a TV or speaker"),
+        }
+    }
+
     pub fn render_vol_btn(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let t = ui::theme(cx);
         let muted = self.player.volume < 0.01;
@@ -82,12 +109,7 @@ impl Tarn {
                 cx.stop_propagation();
             }))
             .child(
-                IconBtn::new("vp-btn", "VolumeHighIcon", 20.)
-                    .alt("VolumeMute01Icon", muted)
-                    .btn(Btn::Lg)
-                    .round()
-                    .render(&t)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
+                self.vol_btn("vp-btn", muted, &t, cx),
             )
             .into_any_element()
     }

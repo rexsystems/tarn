@@ -8643,6 +8643,7 @@ dependencies = [
  "rten",
  "rten-tensor",
  "rust-embed",
+ "rustls",
  "rustypipe",
  "semver",
  "sentry",

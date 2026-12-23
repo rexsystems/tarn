@@ -27,6 +27,8 @@ pub struct Desktop {
     pub main: Option<AnyWindowHandle>,
     /// The mini player window and whether it is the tray popup.
     pub mini: Option<(AnyWindowHandle, bool)>,
+    /// Lyrics floating on the desktop.
+    pub deskly: Option<AnyWindowHandle>,
     /// Last known main window bounds (for reopening and saving).
     pub bounds: Option<WindowBounds>,
     /// Physical/logical ratio of the main window.
@@ -155,6 +157,7 @@ pub fn first_window(window: &mut Window, cx: &mut App) -> Entity<Tarn> {
         root: root.clone(),
         main: Some(window.window_handle()),
         mini: None,
+        deskly: None,
         bounds: Some(window.window_bounds()),
         scale: window.scale_factor(),
         media_started: false,
@@ -169,6 +172,7 @@ pub fn first_window(window: &mut Window, cx: &mut App) -> Entity<Tarn> {
     }
     start_ticker(cx);
     start_single_instance(cx);
+    crate::deskly::restore(cx);
     cx.on_app_quit(|cx| {
         if let Some(b) = cx.try_global::<Desktop>().and_then(|d| d.bounds) {
             save_geom(b);

@@ -31,6 +31,7 @@ mod login;
 mod mix;
 mod transition;
 mod stats;
+mod yt_history;
 mod episodes;
 // Only the native app has the page; the others just know what a local id is.
 #[cfg_attr(not(feature = "native"), allow(dead_code))]
@@ -77,6 +78,8 @@ mod quiz;
 mod jam;
 mod rpm_update;
 pub mod cast;
+#[cfg(feature = "tv")]
+pub mod tv;
 // Phones: system media session / Discord presence are desktop-only for now.
 #[cfg(target_os = "android")]
 mod android_media;
@@ -3856,6 +3859,7 @@ fn emit_loop(handle: Host, app: Arc<App>) {
         // The queue can be thousands of tracks: send it when it changes (and
         // now and then, to resync), not with every 200 ms position update.
         let mut last_queue_sig: Option<u64> = None;
+        let mut yt_plays = yt_history::Watch::default();
         let mut artist_asked = std::collections::HashSet::<String>::new();
         let mut last_account_key = String::from("\u{0}");
         let mut last_queue_sent = std::time::Instant::now();
@@ -3906,6 +3910,18 @@ fn emit_loop(handle: Host, app: Arc<App>) {
             }
             let mut st = app.player.snapshot();
             app.stats.tick(&st);
+            if let Some(id) = yt_plays.tick(&st) {
+                let on = app.settings.lock().youtube_history;
+                if on && app.auth.lock().signed_in {
+                    let app2 = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        match app2.ytm.add_to_history(&id).await {
+                            Ok(()) => diag::log(format!("youtube history: added {id}")),
+                            Err(e) => diag::log(format!("youtube history: {id}: {e}")),
+                        }
+                    });
+                }
+            }
             episodes::tick(app.store.data_dir(), &st);
             // A song without an artist: ask YouTube, once per song.
             if let Some(t) = st.track.as_ref().filter(|t| t.artists.is_empty() && !t.id.is_empty()) {

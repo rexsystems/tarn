@@ -555,6 +555,8 @@ pub struct Tarn {
     pub ly_tr: crate::lytr::LyTr,
     pub sing: crate::singing::SingUi,
     pub volpop: crate::volpop::VolPop,
+    pub tv: crate::tv_ui::TvUi,
+    pub alarm: crate::alarm::AlarmUi,
     pub votes: crate::votes_ui::VoteUi,
     pub quiz: crate::quiz_ui::QuizUi,
     pub card: crate::card_ui::CardUi,
@@ -673,6 +675,8 @@ impl Tarn {
             ly_tr: Default::default(),
             sing: Tarn::init_sing(cx),
             volpop: Default::default(),
+            tv: Default::default(),
+            alarm: crate::alarm::AlarmUi::load(),
             votes: Default::default(),
             quiz: Default::default(),
             card: Default::default(),
@@ -735,6 +739,7 @@ impl Tarn {
         me.page_filter = Some(pf);
         me._events = Some(me.listen_events(cx));
         me.start_popovers(cx);
+        me.start_alarm(cx);
         me.boot(cx);
         me.watch_party_code(cx);
         me.start_update_check(cx);
@@ -1100,7 +1105,7 @@ impl Tarn {
             }
             "toast" => {
                 if let Some(s) = payload.as_str().filter(|s| !s.is_empty()) {
-                    self.info(s.to_string(), 3600, cx);
+                    self.info(tr(s), 3600, cx);
                 }
             }
             "hotkey" | "tray" => match payload.as_str() {
@@ -1137,6 +1142,11 @@ impl Tarn {
             }
             // Its account or its player changed state.
             "spotify" => cx.notify(),
+            "tv" => {
+                if let Ok(n) = serde_json::from_value(payload) {
+                    self.on_tv(n, cx);
+                }
+            }
             "voices" => {
                 if let Ok(s) = serde_json::from_value::<tarn_lib::separate::Status>(payload) {
                     self.voices = s;
@@ -1318,7 +1328,7 @@ impl Tarn {
         let track_changed = p.track.as_ref().map(|t| &t.id) != self.player.track.as_ref().map(|t| &t.id);
         if p.position != self.player.position || p.playing != self.player.playing || track_changed {
             let (pos, playing) = (p.position, p.playing);
-            self.ly_clock(pos, playing);
+            self.ly_clock((pos - self.tv_lag()).max(0.), playing);
         }
         if p.queue.len() != self.player.queue.len() || p.queue.iter().zip(&self.player.queue).any(|(a, b)| a.id != b.id) {
             // Backend caught up: fall back to the authoritative list.

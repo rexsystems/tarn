@@ -1333,6 +1333,11 @@ impl Player {
         self.phase.load(Ordering::Relaxed) == 1
     }
 
+    /// Id of the current song.
+    #[cfg(feature = "tv")]
+    pub fn track_id(&self) -> Option<String> {
+        self.state.lock().track.as_ref().map(|t| t.id.clone())
+    }
     pub fn volume(&self) -> f32 {
         self.state.lock().volume
     }
@@ -1746,6 +1751,31 @@ fn flush_pending_adopt(extras: &AudioExtras, state: &Mutex<PlayerState>) {
     extras.blending.store(false, Ordering::Relaxed);
 }
 
+/// The loudness of this computer: silent while a TV has the sound.
+fn here(v: f32) -> f32 {
+    #[cfg(feature = "tv")]
+    if crate::tv::on() {
+        return 0.0;
+    }
+    v
+}
+
+/// What the player did to the sound, for a TV that is playing it.
+fn tell_tv(_did: Did) {
+    #[cfg(feature = "tv")]
+    match _did {
+        Did::Jump { natural } => crate::tv::cut(natural),
+        Did::Pause => crate::tv::hold(),
+    }
+}
+
+#[cfg_attr(not(feature = "tv"), allow(dead_code))]
+enum Did {
+    /// `natural`: a song after the one that just ended.
+    Jump { natural: bool },
+    Pause,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn audio_thread(
     rx: std::sync::mpsc::Receiver<Cmd>,
@@ -1843,6 +1873,7 @@ fn audio_thread(
                             s.position = start;
                             s.loading = false;
                         }
+                        tell_tv(Did::Jump { natural: phase.load(Ordering::Relaxed) == 0 });
                         mix.play(src, crate::mix::CLICK_FADE);
                         mix.set_origin(start);
                     }
@@ -1866,6 +1897,7 @@ fn audio_thread(
                         s.playing = false;
                         drop(s);
                         mix.arm(src);
+                        tell_tv(Did::Pause);
                         mix.set_origin(start);
                     }
                     Err(e) => {
@@ -1951,20 +1983,28 @@ fn audio_thread(
             Ok(Cmd::Cut(audio, start)) => {
                 match make_source(audio, start) {
                     Ok(src) => {
+                        tell_tv(Did::Jump { natural: false });
                         mix.cut(src, crate::mix::CLICK_FADE, start);
                         flush_pending_adopt(&extras, &state);
                     }
                     Err(e) => eprintln!("cut: {e}"),
                 }
             }
-            Ok(Cmd::Pause) => mix.pause(),
+            Ok(Cmd::Pause) => {
+                tell_tv(Did::Pause);
+                mix.pause()
+            }
             Ok(Cmd::Resume) => {
+                tell_tv(Did::Jump { natural: true });
                 if !mix.resume() {
                     eprintln!("resume: no decoder; requesting re-resolve");
                     recover.store(true, Ordering::SeqCst);
                 }
             }
-            Ok(Cmd::Stop) => mix.stop(),
+            Ok(Cmd::Stop) => {
+                tell_tv(Did::Pause);
+                mix.stop()
+            }
             Ok(Cmd::Seek(secs)) => {
                 // Fade out so the cut isn't a pop, then swap the decoder.
                 mix.fading_out();
@@ -1992,6 +2032,7 @@ fn audio_thread(
                         Ok(src) => {
                             samples.store(0, Ordering::SeqCst);
                             state.lock().position = secs;
+                            tell_tv(Did::Jump { natural: false });
                             mix.seek_swap(src);
                             mix.set_origin(secs);
                             buffering.store(false, Ordering::Relaxed);
@@ -2005,7 +2046,7 @@ fn audio_thread(
                     }
                 }
             }
-            Ok(Cmd::Volume(v)) => sink.set_volume(v),
+            Ok(Cmd::Volume(v)) => sink.set_volume(here(v)),
             Ok(Cmd::Output(_)) if network => {}
             Ok(Cmd::Output(name)) => {
                 // Same mixer, new device: the old sink stops pulling before
@@ -2013,7 +2054,7 @@ fn audio_thread(
                 if let Some((s, h, _)) = crate::output::open(name.as_deref()) {
                     match Sink::try_new(&h) {
                         Ok(new_sink) => {
-                            new_sink.set_volume(state.lock().volume);
+                            new_sink.set_volume(here(state.lock().volume));
                             sink.stop();
                             new_sink.append(mix.source());
                             new_sink.play();

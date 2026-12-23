@@ -346,7 +346,7 @@ impl Render for Mini {
 /// The mini player is undecorated (`decorations: false`); an untitled AppKit
 /// window would still show its (disabled) traffic lights, so hide them.
 #[cfg(target_os = "macos")]
-fn hide_traffic_lights(window: &Window) {
+pub fn hide_traffic_lights(window: &Window) {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

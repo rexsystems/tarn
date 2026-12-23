@@ -1996,6 +1996,13 @@ impl Tarn {
                 t,
                 cx,
             ));
+            let label = tr("TVs and speakers on this Wi-Fi");
+            let meta = tr("Chromecast and DLNA. Everything Tarn plays is sent there, a few seconds behind");
+            let b = self.btn("tv-pick", if self.tv_on() { self.tv.now.name.clone().unwrap_or_default() } else { tr("Choose") }, false, t).on_click(cx.listener(|this, e: &gpui::ClickEvent, _, cx| {
+                let p = e.position();
+                this.open_tv(f32::from(p.x) + 40., f32::from(p.y) + 300., cx)
+            }));
+            v.push(It { text: format!("{label} {meta} chromecast dlna cast tv"), el: self.row(tiny, lb(t, None, label, Some(meta)), b), row: true });
             v.push(self.tog_row(
                 "out_auto",
                 None,
@@ -2616,6 +2623,19 @@ impl Tarn {
             t,
             cx,
         ));
+        if self.auth.signed_in && !self.on_spotify() {
+            v.push(self.tog_row(
+                "yt_history",
+                None,
+                tr("Add to YouTube history"),
+                Some(tr("Songs you hear for half a minute count on your YouTube account too, and its recommendations learn from them")),
+                s.youtube_history,
+                false,
+                |this, v, cx| this.set_s(cx, |s| s.youtube_history = v),
+                t,
+                cx,
+            ));
+        }
         v.push(self.tog_row(
             "analytics",
             None,

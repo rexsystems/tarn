@@ -22,6 +22,8 @@ pub enum Dialog {
     EditPlaylist(EditPl),
     /// `window.prompt()`: one text field, OK / Cancel.
     Prompt(PromptDlg),
+    /// The alarm: set it, or it is ringing.
+    Alarm,
 }
 
 pub type PromptCb = Rc<dyn Fn(&mut Tarn, String, &mut Context<Tarn>)>;
@@ -364,6 +366,9 @@ impl Tarn {
     }
 
     pub fn close_dialog(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.dialog, Some(Dialog::Alarm)) {
+            self.alarm_quiet(cx);
+        }
         if self.dialog.take().is_some() {
             cx.notify();
         }
@@ -954,12 +959,13 @@ impl Tarn {
             Dialog::EditPlaylist(_) => self.render_ep(&t, window, cx),
             Dialog::ImportPlaylist(_) => self.render_imp(&t, window, cx),
             Dialog::Prompt(_) => self.render_prompt(&t, window, cx),
+            Dialog::Alarm => self.render_alarm(&t, cx),
         };
         let (a, close_on_down) = match self.dialog.as_ref()? {
             Dialog::NewPlaylist(_) => (0.5, false),
             Dialog::EditPlaylist(_) => (0.55, false),
             Dialog::ImportPlaylist(i) => (0.55, i.phase != ImpPhase::Running),
-            Dialog::Prompt(_) => (0.5, false),
+            Dialog::Prompt(_) | Dialog::Alarm => (0.5, false),
         };
         let is_imp = matches!(self.dialog, Some(Dialog::ImportPlaylist(_)));
         let scrim = div()
@@ -996,7 +1002,7 @@ impl Tarn {
         Some(scrim.into_any_element())
     }
 
-    fn dlg_box(&self, w: f32, pad: f32, t: &Theme, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    pub(crate) fn dlg_box(&self, w: f32, pad: f32, t: &Theme, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         div()
             .id("dlg-box")
             .w(px(w))

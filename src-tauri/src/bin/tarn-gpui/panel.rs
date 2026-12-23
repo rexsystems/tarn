@@ -1001,6 +1001,13 @@ impl Tarn {
                             this.set_karaoke(on, cx)
                         }))
                 }))
+                .children(l.synced.then(|| {
+                    IconBtn::new("ly-desk", "SubtitleIcon", 18.)
+                        .on(crate::deskly::is_open())
+                        .render(t)
+                        .tooltip(ui::tooltip(tr("Lyrics on the desktop")))
+                        .on_click(|_, _, cx| cx.defer(crate::deskly::toggle))
+                }))
                 .child(
                     IconBtn::new("ly-card", "Image01Icon", 18.)
                         .render(t)

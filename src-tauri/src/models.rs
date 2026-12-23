@@ -434,6 +434,9 @@ pub struct Settings {
     /// Music) or "spotify" (while a Spotify account is signed in).
     #[serde(default = "default_music_source")]
     pub music_source: String,
+    /// Tell YouTube what was played, for the account's own history.
+    #[serde(default)]
+    pub youtube_history: bool,
     /// Closing the main window hides it to the tray instead of quitting.
     #[serde(default)]
     pub close_to_tray: bool,
@@ -590,6 +593,7 @@ impl Default for Settings {
             global_hotkeys: Default::default(),
             tray_icon: false,
             music_source: default_music_source(),
+            youtube_history: false,
             close_to_tray: false,
             normalize: false,
             normalize_target: default_normalize_target(),

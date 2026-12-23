@@ -331,7 +331,11 @@ impl Tarn {
             entries.push(MenuEntry::Sep);
             entries.push(MenuEntry::new(tr("Turn off sleep timer"), |this, _, cx| this.set_sleep(None, cx)).danger());
         }
-        self.open_menu(x, y, entries, cx);
+        entries.push(MenuEntry::Sep);
+        let a = &self.alarm.set;
+        let label = if a.on { trf("Alarm: {time}", &[("time", &a.time())]) } else { tr("Alarm…") };
+        entries.push(MenuEntry::new(label, |this, _, cx| this.open_alarm(cx)).icon("AlarmClockIcon"));
+        self.open_menu(x, y - 50., entries, cx);
         self.menu_kind = Some("sleep");
     }
 
@@ -1066,13 +1070,9 @@ impl Tarn {
                     .flex_shrink(1.)
                     .ml(px(4.))
                     .child(
-                        IconBtn::new("rc-vol", "VolumeHighIcon", 20.)
-                            .alt("VolumeMute01Icon", muted)
-                            .btn(Btn::Lg)
-                            .round()
-                            .render(&t)
-                            .tooltip(ui::tooltip(if muted { tr("Unmute") } else { tr("Mute") }))
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
+                        self.vol_btn("rc-vol", muted, &t, cx)
+                            .child(ui::anchor("vol"))
+                            .tooltip(ui::tooltip(self.vol_tip(muted))),
                     )
                     .child(div().flex_1().min_w(px(72.)).flex().items_center().child(self.pui.vol.clone())),
             );

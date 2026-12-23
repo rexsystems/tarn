@@ -139,6 +139,10 @@ pub fn forget_token(dir: &std::path::Path) {
 /// socket sends nothing; it only asks the OS which interface it would use.
 #[cfg(desktop)]
 pub(crate) fn lan_ip() -> Option<IpAddr> {
+    #[cfg(debug_assertions)]
+    if let Some(ip) = std::env::var("TARN_LAN_IP").ok().and_then(|v| v.parse().ok()) {
+        return Some(ip);
+    }
     let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
     s.connect(("192.0.2.1", 9)).ok()?; // TEST-NET-1, never routed
     let ip = s.local_addr().ok()?.ip();

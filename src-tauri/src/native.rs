@@ -81,6 +81,13 @@ impl Backend {
             tauri::async_runtime::spawn(crate::spotify::soloist::follow(app.player.clone()));
         }
         crate::discord::start(app.clone());
+        #[cfg(feature = "tv")]
+        {
+            let host = host.clone();
+            crate::tv::set_emit(move |s| {
+                let _ = host.emit("tv", s);
+            });
+        }
         #[cfg(feature = "stems")]
         {
             let (host, host2) = (host.clone(), host.clone());
@@ -188,6 +195,22 @@ impl Backend {
         self.app.player.set_trim(mult);
     }
 
+    /// Devices of the network that can play for Tarn. Takes a few seconds.
+    #[cfg(feature = "tv")]
+    pub async fn tv_find(&self) -> Vec<crate::tv::Target> {
+        tauri::async_runtime::spawn_blocking(crate::tv::find).await.unwrap_or_default()
+    }
+
+    /// Play on `target` instead of this computer.
+    #[cfg(feature = "tv")]
+    pub async fn tv_start(&self, target: crate::tv::Target) -> Result<(), String> {
+        let (player, host) = (self.app.player.clone(), self.host.clone());
+        let end = move |why: String| {
+            let _ = host.emit("toast", why);
+        };
+        tauri::async_runtime::spawn_blocking(move || crate::tv::start(player, target, end)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    }
+
     #[cfg(feature = "native")]
     pub fn set_haptics(&self, on: bool) {
         if on {
@@ -234,6 +257,9 @@ impl Backend {
 
     /// Quitting: save the session and flush listening stats.
     pub fn shutdown(&self, geom: Option<crate::persist::WinGeom>) {
+        // A TV would go on waiting for more.
+        #[cfg(feature = "tv")]
+        crate::tv::shutdown();
         // Soloist is a separate process: it would keep playing after Tarn.
         #[cfg(feature = "spotify")]
         crate::spotify::soloist::stop();
