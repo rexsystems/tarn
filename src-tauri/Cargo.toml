@@ -47,7 +47,9 @@ whisper = ["dep:whisper-rs"]
 vulkan = ["whisper", "whisper-rs/vulkan", "dep:libloading"]
 # Karaoke with AI: the voice taken out by a neural network, in plain Rust.
 stems = ["dep:rten", "dep:rten-tensor", "dep:realfft"]
-native = ["whisper", "stems", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite", "dep:resvg"]
+# Spotify through its own Soloist player and Web API (desktop app).
+spotify = ["dep:futures", "dep:tokio-tungstenite", "dep:flate2", "dep:tar", "dep:base64"]
+native = ["whisper", "stems", "spotify", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite", "dep:resvg"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

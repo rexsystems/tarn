@@ -63,6 +63,23 @@ impl Backend {
             }
         });
         crate::output::watch(app.player.clone());
+        #[cfg(feature = "spotify")]
+        {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            let was = AtomicBool::new(crate::spotify::active());
+            crate::spotify::soloist::want(crate::spotify::active());
+            let (app2, host2) = (app.clone(), host.clone());
+            crate::spotify::set_emit(Arc::new(move || {
+                let is = crate::spotify::active();
+                if was.swap(is, Ordering::SeqCst) != is {
+                    crate::diag::log(format!("music source: {}", if is { "Spotify" } else { "YouTube Music" }));
+                    crate::spotify::soloist::want(is);
+                    crate::source_changed(&app2, &host2);
+                }
+                let _ = host2.emit("spotify", serde_json::json!({}));
+            }));
+            tauri::async_runtime::spawn(crate::spotify::soloist::follow(app.player.clone()));
+        }
         crate::discord::start(app.clone());
         #[cfg(feature = "stems")]
         {
@@ -217,6 +234,9 @@ impl Backend {
 
     /// Quitting: save the session and flush listening stats.
     pub fn shutdown(&self, geom: Option<crate::persist::WinGeom>) {
+        // Soloist is a separate process: it would keep playing after Tarn.
+        #[cfg(feature = "spotify")]
+        crate::spotify::soloist::stop();
         // Give the stop message a moment to leave before the process does.
         #[cfg(feature = "native")]
         self.hub.shutdown();

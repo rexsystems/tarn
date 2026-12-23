@@ -430,6 +430,10 @@ pub struct Settings {
     /// Show an icon in the system tray / menu bar (desktop).
     #[serde(default)]
     pub tray_icon: bool,
+    /// Where search, Home and the library come from: "youtube" (YouTube
+    /// Music) or "spotify" (while a Spotify account is signed in).
+    #[serde(default = "default_music_source")]
+    pub music_source: String,
     /// Closing the main window hides it to the tray instead of quitting.
     #[serde(default)]
     pub close_to_tray: bool,
@@ -530,6 +534,10 @@ pub struct Settings {
     pub jam_discord_button: bool,
 }
 
+fn default_music_source() -> String {
+    "youtube".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -581,6 +589,7 @@ impl Default for Settings {
             shortcuts: Default::default(),
             global_hotkeys: Default::default(),
             tray_icon: false,
+            music_source: default_music_source(),
             close_to_tray: false,
             normalize: false,
             normalize_target: default_normalize_target(),

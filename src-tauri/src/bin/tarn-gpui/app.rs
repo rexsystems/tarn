@@ -277,6 +277,10 @@ fn friendly_raw(e: &str, fallback: &str) -> String {
     if s.is_empty() {
         return fallback.into();
     }
+    // Tarn's own Spotify messages already say what to do.
+    if s.starts_with("Spotify") || s.starts_with("Sign in to Spotify") || s.starts_with("This song") {
+        return s.into();
+    }
     if is_auth_error(s) {
         return "Sign in to continue".into();
     }
@@ -344,6 +348,11 @@ pub fn home_feed_ok(h: Option<&Home>) -> bool {
     })
 }
 
+/// A Home from Spotify (its items carry Spotify ids).
+pub fn home_is_spotify(h: &Home) -> bool {
+    h.shelves.iter().flat_map(|s| &s.items).any(|i| tarn_lib::spotify::is_spotify(&i.id))
+}
+
 pub fn is_home_upgrade(next: &Home, prev: Option<&Home>) -> bool {
     let Some(prev) = prev.filter(|p| !p.shelves.is_empty()) else {
         return home_feed_ok(Some(next)) || !next.shelves.is_empty();
@@ -384,10 +393,17 @@ fn read_home_cache(account: &str) -> Option<Home> {
     if account != "anon" && !h.signed_in {
         return None;
     }
+    // Spotify accounts' keys start with "spotify:": never the other source's Home.
+    if !h.shelves.is_empty() && home_is_spotify(&h) != account.starts_with("spotify:") {
+        return None;
+    }
     Some(h)
 }
 
 fn write_home_cache(h: &Home, account: &str) {
+    if !h.shelves.is_empty() && home_is_spotify(h) != account.starts_with("spotify:") {
+        return;
+    }
     let mut t = h.clone();
     for s in &mut t.shelves {
         s.items.truncate(36);
@@ -863,9 +879,24 @@ impl Tarn {
         cx.set_global(t);
     }
 
+    /// Spotify is the music source now (and signed in).
+    pub fn on_spotify(&self) -> bool {
+        self.auth.store.as_deref() == Some("spotify")
+    }
+
+    /// The song playing is Spotify's: Tarn's own sound tools don't reach it.
+    pub fn spotify_song(&self) -> bool {
+        self.player.track.as_ref().is_some_and(|t| tarn_lib::spotify::is_spotify(&t.id))
+    }
+
     pub fn account_key(&self) -> String {
         if self.auth.signed_in {
-            self.auth.account.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| "user".into())
+            let name = self.auth.account.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| "user".into());
+            // A Spotify account's Home is kept apart from a YouTube one of the same name.
+            if self.on_spotify() {
+                return format!("spotify:{name}");
+            }
+            name
         } else {
             "anon".into()
         }
@@ -1104,6 +1135,8 @@ impl Tarn {
                     self.on_whisper_event(s, cx);
                 }
             }
+            // Its account or its player changed state.
+            "spotify" => cx.notify(),
             "voices" => {
                 if let Ok(s) = serde_json::from_value::<tarn_lib::separate::Status>(payload) {
                     self.voices = s;
@@ -1121,7 +1154,7 @@ impl Tarn {
                     return;
                 }
                 if let Ok(h) = serde_json::from_value::<Home>(payload) {
-                    if h.shelves.is_empty() || !is_home_upgrade(&h, self.home.as_ref()) {
+                    if h.shelves.is_empty() || !is_home_upgrade(&h, self.home.as_ref()) || home_is_spotify(&h) != self.on_spotify() {
                         return;
                     }
                     let ok = home_feed_ok(Some(&h));
@@ -1203,7 +1236,29 @@ impl Tarn {
             let Ok(a) = r else { return };
             let was = this.auth.signed_in;
             let was_name = this.auth.account.as_ref().map(|a| a.name.clone());
+            let was_spotify = this.on_spotify();
             this.auth = a.clone();
+            if this.on_spotify() != was_spotify {
+                // YouTube Music <-> Spotify: nothing from the other source
+                // stays on screen. Paint this source's last Home at once.
+                this.home = read_home_cache(&this.account_key());
+                this.home_boot = this.home.is_none();
+                this.home_inflight = false;
+                this.chip = None;
+                this.explore = None;
+                this.library = None;
+                if a.signed_in {
+                    this.load_library(Some(4), Some(0), cx);
+                }
+                // Pages of the other source too, search results included.
+                if matches!(this.view, View::Search | View::Explore | View::Charts | View::NewReleases | View::History | View::Artist { .. } | View::Album { .. } | View::Playlist { .. } | View::Genre { .. }) {
+                    this.set_search_q("", cx);
+                    this.go(View::Home, cx);
+                }
+                this.load_home(None, cx);
+                cx.notify();
+                return;
+            }
             if a.signed_in != was {
                 this.explore = None;
                 if !a.signed_in {
@@ -1489,7 +1544,15 @@ impl Tarn {
         let quiet = params.is_none() && self.home.is_some();
         let token = if quiet { None } else { Some(self.begin_page_load()) };
         let with_params = params.is_some();
+        let spotify = self.on_spotify();
         self.call::<Home>("get_home", json!({ "params": params }), cx, move |this, r, cx| {
+            if this.on_spotify() != spotify {
+                // Asked before a source switch: the switch loads its own.
+                if let Some(t) = token {
+                    this.end_page_load(t);
+                }
+                return;
+            }
             if !with_params {
                 this.home_inflight = false;
             }
@@ -1664,7 +1727,7 @@ impl Tarn {
                 kind: "playlist".into(),
                 id: "LM".into(),
                 playlist_id: Some("LM".into()),
-                name: "Liked Music".into(),
+                name: if self.on_spotify() { "Liked Songs" } else { "Liked Music" }.into(),
                 cover: all.first().and_then(|t| t.cover.clone()),
                 track_count: Some(all.len() as u64),
                 tracks: all.iter().take(100).cloned().collect(),
@@ -1800,9 +1863,11 @@ impl Tarn {
         let defer = defer_ms.unwrap_or(if cached_ok { 2500 } else { 0 });
         let retries = retries.unwrap_or(3);
         if self.library.is_none() {
-            self.call::<Library>("get_library_lite", json!({}), cx, |this, r, _| {
+            let spotify = self.on_spotify();
+            self.call::<Library>("get_library_lite", json!({}), cx, move |this, r, _| {
                 if let Ok(lite) = r {
                     if this.library.is_none()
+                        && this.on_spotify() == spotify
                         && lite.signed_in
                         && (!lite.playlists.is_empty() || !lite.artists.is_empty() || !lite.albums.is_empty())
                     {
@@ -1826,7 +1891,10 @@ impl Tarn {
     }
 
     fn library_full(&mut self, retries: u32, attempt: u32, cx: &mut Context<Self>) {
+        let spotify = self.on_spotify();
         self.call::<Library>("get_library", json!({}), cx, move |this, r, cx| match r {
+            // Asked before a source switch: the switch loads its own.
+            _ if this.on_spotify() != spotify => {}
             Ok(l) => {
                 let empty = l.playlists.is_empty() && l.liked.is_empty() && l.albums.is_empty() && l.artists.is_empty();
                 // Signed out here while auth says signed in: the session's

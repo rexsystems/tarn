@@ -251,6 +251,10 @@ impl Tarn {
             return None;
         }
 
+        if self.spotify_song() {
+            let note = tr("Spotify doesn't let apps show lyrics for its songs");
+            return (!lk.np).then(|| col.child(ui::txt(14., 20., 500., lk.dim).child(note)).into_any_element());
+        }
         let busy = self.whisper_busy_elsewhere();
         if !lk.np {
             let head = if has { None } else { Some(tr("No lyrics for this song")) };

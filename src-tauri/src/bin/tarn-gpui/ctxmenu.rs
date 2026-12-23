@@ -33,6 +33,9 @@ pub fn is_system_playlist(id: &str) -> bool {
 
 /// format.ts `shareUrl`.
 pub fn share_url(kind: &str, id: &str) -> String {
+    if let Some(u) = tarn_lib::spotify::web_url(id) {
+        return u;
+    }
     match kind {
         "video" => format!("https://music.youtube.com/watch?v={id}"),
         "album" => format!("https://music.youtube.com/browse/{id}"),
@@ -512,7 +515,9 @@ impl Tarn {
                 out.push(MenuEntry::new(tr("Like"), move |this, _, cx| this.like_track(t1.clone(), "like", cx)).icon("FavouriteIcon"));
             }
             let t1 = t.clone();
-            if self.is_disliked(&t.id) {
+            if tarn_lib::spotify::is_spotify(&t.id) {
+                // Spotify has no dislike.
+            } else if self.is_disliked(&t.id) {
                 out.push(MenuEntry::new(tr("Remove dislike"), move |this, _, cx| this.like_track(t1.clone(), "removelike", cx)).icon("ThumbsDownIcon"));
             } else {
                 out.push(MenuEntry::new(tr("Dislike"), move |this, _, cx| this.like_track(t1.clone(), "dislike", cx)).icon("ThumbsDownIcon"));
@@ -539,10 +544,12 @@ impl Tarn {
                 if self.col_owned() && matches!(self.view, View::Playlist { .. }) {
                     if let Some(col) = self.collection.as_ref().filter(|col| col.tracks.iter().any(|x| x.id == t.id)) {
                         let pid = col.playlist_id.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| col.id.clone());
-                        let (p1, t1) = (pid.clone(), t.clone());
-                        out.push(MenuEntry::new(tr("Move to top"), move |this, _, cx| this.move_in_playlist(p1.clone(), t1.clone(), true, cx)).icon("ArrowUp01Icon"));
-                        let (p1, t1) = (pid.clone(), t.clone());
-                        out.push(MenuEntry::new(tr("Move to bottom"), move |this, _, cx| this.move_in_playlist(p1.clone(), t1.clone(), false, cx)).icon("ArrowDown01Icon"));
+                        if !tarn_lib::spotify::is_spotify(&pid) {
+                            let (p1, t1) = (pid.clone(), t.clone());
+                            out.push(MenuEntry::new(tr("Move to top"), move |this, _, cx| this.move_in_playlist(p1.clone(), t1.clone(), true, cx)).icon("ArrowUp01Icon"));
+                            let (p1, t1) = (pid.clone(), t.clone());
+                            out.push(MenuEntry::new(tr("Move to bottom"), move |this, _, cx| this.move_in_playlist(p1.clone(), t1.clone(), false, cx)).icon("ArrowDown01Icon"));
+                        }
                         let (p1, t1) = (pid, t.clone());
                         out.push(MenuEntry::new(tr("Remove from playlist"), move |this, _, cx| this.remove_from_playlist(p1.clone(), t1.clone(), cx)).icon("Delete02Icon").danger());
                     }
@@ -572,7 +579,7 @@ impl Tarn {
             let id = t.id.clone();
             out.push(MenuEntry::new(tr("Copy link"), move |this, _, cx| this.copy_link("video", &id, cx)).icon("Link01Icon"));
         }
-        if online || self.off.playable.contains(&t.id) {
+        if (online || self.off.playable.contains(&t.id)) && !tarn_lib::spotify::is_spotify(&t.id) {
             let t1 = t.clone();
             out.push(MenuEntry::new(tr("Export as MP3"), move |this, _, cx| this.export_mp3(vec![t1.clone()], None, false, cx)).icon("MusicNote01Icon"));
         }
@@ -605,7 +612,8 @@ impl Tarn {
             return out;
         }
         let have = self.source_info(&k.id);
-        if k.kind != "artist" && (online || have.is_some()) {
+        let spotify = tarn_lib::spotify::is_spotify(&k.id) || k.id == "LM" && self.on_spotify();
+        if k.kind != "artist" && !spotify && (online || have.is_some()) {
             let (label, ic) = match &have {
                 None => (tr("Download"), "Download04Icon"),
                 Some(h) if h.done < h.total => (tr("Cancel download"), "Cancel01Icon"),
@@ -760,7 +768,7 @@ impl Tarn {
             if owned && online {
                 let ids: Vec<&str> = c.tracks.iter().map(|t| t.id.as_str()).filter(|s| !s.is_empty()).collect();
                 let uniq: std::collections::HashSet<&str> = ids.iter().copied().collect();
-                if uniq.len() < ids.len() {
+                if uniq.len() < ids.len() && !tarn_lib::spotify::is_spotify(&pid) {
                     let p1 = pid.clone();
                     out.push(
                         MenuEntry::new(trf("Remove duplicates ({n})", &[("n", &(ids.len() - uniq.len()).to_string())]), move |this, _, cx| this.remove_duplicates(p1.clone(), cx))

@@ -70,6 +70,13 @@ impl Tarn {
         };
         col = col.child(self.collection_hero(&c, &t, cx));
 
+        if c.tracks.is_empty() && !self.off.offline && tarn_lib::spotify::is_spotify(&c.id) {
+            // Someone else's: the note under its name says how to play it.
+            if c.description.as_deref() != Some(tarn_lib::spotify::HIDDEN) {
+                col = col.child(ui::txt(14., 20., 400., t.text_2).py(px(28.)).px(px(4.)).child(tr("This playlist is empty")));
+            }
+            return col.into_any_element();
+        }
         if c.tracks.is_empty() {
             let msg = if self.off.offline { tr("Nothing from this is downloaded yet.") } else { tr("This playlist has no songs yet (YouTube Music reports it as empty).") };
             col = col.child(ui::txt(14., 20., 400., t.text_2).py(px(28.)).px(px(4.)).child(msg));
@@ -134,7 +141,7 @@ impl Tarn {
 
         // ---- meta
         let k = c.album_type.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| if c.kind == "album" { tr("Album") } else { tr("Playlist") });
-        let mut meta = div().min_w_0().pb(px(4.)).child(div().mb(px(8.)).child(ui::spaced(k.to_uppercase(), 12., 16., 600., t.text_2, 0.06, cx)));
+        let mut meta = div().min_w_0().flex_1().pb(px(4.)).child(div().mb(px(8.)).child(ui::spaced(k.to_uppercase(), 12., 16., 600., t.text_2, 0.06, cx)));
         let title = ui::spaced(c.name.clone(), 48., 52., 750., t.text, -0.03, cx);
         if owned && online {
             let hov = t.bg_hover;
@@ -206,7 +213,9 @@ impl Tarn {
         }
         meta = meta.child(sub);
         if c.kind == "playlist" {
-            if let Some(d) = c.description.clone().filter(|s| !s.is_empty()) {
+            if let Some(d) = c.description.as_deref().filter(|s| !s.is_empty()) {
+                // Tarn's own note, on a Spotify playlist of someone else.
+                let d = if d == tarn_lib::spotify::HIDDEN { tr(d) } else { d.to_string() };
                 meta = meta.child(
                     div()
                         .id("hero-desc")
@@ -222,12 +231,19 @@ impl Tarn {
         let tracks = Rc::new(c.tracks.clone());
         let cov = c.cover.clone();
         let mut acts = div().flex().flex_wrap().items_center().gap(px(10.)).mt(px(20.));
-        let (t1, c1) = (tracks.clone(), cov.clone());
+        let hidden = Some(c.id.clone()).filter(|id| c.kind == "playlist" && c.tracks.is_empty() && !owned && tarn_lib::spotify::is_spotify(id));
+        let (t1, c1, h1) = (tracks.clone(), cov.clone(), hidden.clone());
         acts = acts.child(
-            ui::text_btn_ex("col-play", Some("PlayIcon"), tr("Play"), BtnStyle::Primary, false, t).on_click(cx.listener(move |this, _, _, cx| this.play_tracks(&t1, 0, c1.as_deref(), cx))),
+            ui::text_btn_ex("col-play", Some("PlayIcon"), tr("Play"), BtnStyle::Primary, false, t).on_click(cx.listener(move |this, _, _, cx| match &h1 {
+                Some(id) => this.play_hidden(id, false, cx),
+                None => this.play_tracks(&t1, 0, c1.as_deref(), cx),
+            })),
         );
         let (t1, c1) = (tracks.clone(), cov.clone());
         acts = acts.child(ui::text_btn_ex("col-shuffle", Some("ShuffleIcon"), tr("Shuffle"), BtnStyle::Ghost, false, t).on_click(cx.listener(move |this, _, _, cx| {
+            if let Some(id) = &hidden {
+                return this.play_hidden(id, true, cx);
+            }
             this.play_tracks(&t1, 0, c1.as_deref(), cx);
             this.send("set_shuffle", serde_json::json!({ "on": true }), cx);
         })));
@@ -242,7 +258,7 @@ impl Tarn {
             View::Album { album_id } => Some(album_id.clone()),
             _ => None,
         };
-        if let Some(sid) = src_id.filter(|id| !crate::mixes::is_mix(id)) {
+        if let Some(sid) = src_id.filter(|id| !crate::mixes::is_mix(id) && !tarn_lib::spotify::is_spotify(id) && !c.tracks.iter().any(|t| tarn_lib::spotify::is_spotify(&t.id))) {
             let have = self.source_info(&sid);
             if online || have.is_some() {
                 let (kind, name, cover, sub_line, all) = (c.kind.clone(), c.name.clone(), c.cover.clone(), c.author.clone().or_else(|| Some(ui::artists_line(&c.artists)).filter(|s| !s.is_empty())), c.tracks.clone());

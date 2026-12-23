@@ -513,7 +513,7 @@ impl Tarn {
             let label = format!("{} · {}", tr("Party"), crate::votes_ui::guests_label(self.votes.info.guests));
             extra.push(("party-chip", label, tr("Show the party"), |this, cx| this.open_votes(cx)));
         }
-        if self.settings.karaoke {
+        if self.settings.karaoke && !self.spotify_song() {
             extra.push(("sing-chip", tr("Karaoke"), tr("Bring the voice back"), |this, cx| this.set_karaoke(false, cx)));
         }
         for (id, label, tip, run) in extra {
@@ -782,6 +782,19 @@ impl Tarn {
                 .text_size(px(13.))
                 .line_height(px(18.))
                 .text_color(t.text_2);
+            if tarn_lib::spotify::is_spotify(&track.id) {
+                let lossless = tarn_lib::spotify::soloist::quality().as_deref() == Some("lossless");
+                let tip = if lossless { format!("Spotify · {}", tr("Lossless")) } else { "Spotify".into() };
+                artists = artists.items_center().child(
+                    div()
+                        .id("lk-spotify")
+                        .flex_none()
+                        .mr(px(6.))
+                        .text_color(crate::theme::rgba8(30, 215, 96, 1.))
+                        .child(crate::ui::icon("SpotifyIcon", 15.))
+                        .tooltip(crate::ui::tooltip(tip)),
+                );
+            }
             for (k, a) in track.artists.iter().enumerate() {
                 if k > 0 {
                     artists = artists.child(", ");
@@ -837,7 +850,8 @@ impl Tarn {
                     .tooltip(ui::tooltip(tr("Like")))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
             );
-            if n_likes > 1 {
+            // Spotify has no dislike.
+            if n_likes > 1 && !self.spotify_song() {
                 likes = likes.child(
                     IconBtn::new("lk-dis", "ThumbsDownIcon", 22.)
                         .on(disliked)
@@ -966,7 +980,7 @@ impl Tarn {
         // doesn't fit stays out, and the slider folds into a button first.
         let w = if loading && !playing { w - 32. } else { w };
         // Karaoke was asked for in the settings: it goes before the rest.
-        let sing = self.settings.karaoke_show && w >= 182.;
+        let sing = self.settings.karaoke_show && w >= 182. && !self.spotify_song();
         let x = if sing { 46. } else { 0. };
         let slider = w >= 312. + x;
         if slider {

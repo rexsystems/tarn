@@ -97,6 +97,10 @@ impl Tarn {
             .when_some(self.search.clone(), |d, s| d.child(div().w_full().flex().justify_center().occlude().child(s)));
 
         let mut actions = div().flex().flex_none().items_center().gap(px(4.)).ml_auto().mr(px(if mac { 10. } else { 2. })).when(snap, |d| d.pt(px(1.)));
+        // Only once a Spotify account is set up.
+        if tarn_lib::spotify::signed_in() && vw - center_w > 2. * 230. {
+            actions = actions.child(self.render_source_switch(&t, cx));
+        }
         if store::acct_top() {
             let on = self.acct_menu.is_some();
             let av: AnyElement = match self.auth.account.as_ref().and_then(|a| a.photo.clone()).filter(|_| self.auth.signed_in) {
@@ -199,6 +203,48 @@ impl Tarn {
             .into_any_element()
     }
 
+    /// YouTube Music / Spotify switch in the title bar.
+    fn render_source_switch(&self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let spotify = self.on_spotify();
+        let seg = |id: &'static str, label: &'static str, on: bool| {
+            let hov = t.bg_hover;
+            div()
+                .id(id)
+                .h(px(22.))
+                .px(px(10.))
+                .rounded(px(11.))
+                .flex()
+                .items_center()
+                .text_size(px(12.))
+                .font_weight(fw(if on { 600. } else { 500. }))
+                .when(on, |d| d.bg(t.accent).text_color(t.accent_fg))
+                .when(!on, |d| d.text_color(t.text_2).cursor_pointer().hover(move |s| s.bg(hov)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(label)
+        };
+        div()
+            .id("tb-source")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.))
+            .p(px(2.))
+            .mr(px(4.))
+            .rounded(px(13.))
+            .bg(t.bg_active)
+            .occlude()
+            .child(seg("tb-src-yt", "YouTube", !spotify).on_click(cx.listener(|this, _, _, cx| this.set_source(false, cx))))
+            .child(seg("tb-src-sp", "Spotify", spotify).on_click(cx.listener(|this, _, _, cx| this.set_source(true, cx))))
+            .into_any_element()
+    }
+
+    pub fn set_source(&mut self, spotify: bool, cx: &mut Context<Self>) {
+        let source = if spotify { "spotify" } else { "youtube" };
+        if self.settings.music_source != source {
+            self.set_s(cx, |s| s.music_source = source.into());
+        }
+    }
+
     pub fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.send("save_session_now", serde_json::json!({}), cx);
         self.close_main(window, cx);
@@ -271,10 +317,13 @@ impl Tarn {
                 self.nav_item("nav-home", "Home01Icon", "Home", self.nav_on("home"), compact, &t)
                     .on_click(cx.listener(|this, _, _, cx| this.go_home(cx))),
             )
-            .child(
-                self.nav_item("nav-explore", "Compass01Icon", "Explore", explore_on, compact, &t)
-                    .on_click(cx.listener(|this, _, _, cx| this.go(View::Explore, cx))),
-            )
+            // Spotify gives apps no charts or new releases.
+            .when(!self.on_spotify(), |d| {
+                d.child(
+                    self.nav_item("nav-explore", "Compass01Icon", "Explore", explore_on, compact, &t)
+                        .on_click(cx.listener(|this, _, _, cx| this.go(View::Explore, cx))),
+                )
+            })
             .child(
                 self.nav_item("nav-lib", "LibraryIcon", "Library", self.nav_on("library") || self.nav_on("history"), compact, &t)
                     .on_click(cx.listener(|this, _, _, cx| this.go(View::Library, cx))),

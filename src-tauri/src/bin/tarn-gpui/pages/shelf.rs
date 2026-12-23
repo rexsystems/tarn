@@ -261,7 +261,10 @@ impl Tarn {
         let moods = shelf.kind == "moods" || items.iter().all(|i| i.kind == "mood");
         let carousel = !moods && !compact;
         let h = self.row_handle(key);
-        let head = self.shelf_head(key, shelf.subtitle.clone(), shelf.title.clone(), if carousel { Some(h.clone()) } else { None }, cx);
+        // Tarn's own titles, unlike YouTube's, are for Tarn to translate.
+        let own = shelf.id.as_deref().is_some_and(|id| id.starts_with("spotify-"));
+        let title = if own { tr(&shelf.title) } else { shelf.title.clone() };
+        let head = self.shelf_head(key, shelf.subtitle.clone(), title, if carousel { Some(h.clone()) } else { None }, cx);
         let body: AnyElement = if moods {
             self.render_mood_grid(key, items.iter().map(|i| (i.title.clone(), i.color.clone(), Some(i.clone()))).collect(), cx)
         } else if compact {

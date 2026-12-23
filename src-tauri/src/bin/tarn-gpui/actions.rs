@@ -101,9 +101,20 @@ impl Tarn {
         self.send("set_shuffle", json!({ "on": true }), cx);
     }
 
+    /// A Spotify playlist whose songs Spotify doesn't tell apps: its player
+    /// plays it, and says what comes next.
+    pub fn play_hidden(&mut self, id: &str, shuffle: bool, cx: &mut Context<Self>) {
+        self.info(tr("Starting the playlist on Spotify…"), 2600, cx);
+        self.send("set_shuffle", json!({ "on": false }), cx);
+        self.send_or_fail("play_context", json!({ "id": id, "shuffle": shuffle }), "Can't play this", cx);
+    }
+
     pub fn play_collection(&mut self, item: ShelfItem, shuffle: bool, cx: &mut Context<Self>) {
         let id = if item.id.is_empty() { item.browse_id.clone().unwrap_or_default() } else { item.id.clone() };
         let done = move |this: &mut Self, tracks: Vec<Track>, cover: Option<String>, item: ShelfItem, cx: &mut Context<Self>| {
+            if tracks.is_empty() && item.kind == "playlist" && tarn_lib::spotify::is_spotify(&item.id) {
+                return this.play_hidden(&item.id, shuffle, cx);
+            }
             if tracks.is_empty() {
                 this.info(tr("This playlist is empty"), 2600, cx);
                 this.open_item(&item, cx);

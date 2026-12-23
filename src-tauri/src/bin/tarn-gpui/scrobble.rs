@@ -160,7 +160,10 @@ async fn lb_submit(http: reqwest::Client, token: String, kind: &'static str, t: 
         "media_player": "Tarn",
         "submission_client": "Tarn",
     });
-    if !t.id.is_empty() && !is_local(&t.id) {
+    if let Some(u) = tarn_lib::spotify::web_url(&t.id) {
+        info["music_service"] = json!("spotify.com");
+        info["origin_url"] = json!(u);
+    } else if !t.id.is_empty() && !is_local(&t.id) {
         info["music_service"] = json!("music.youtube.com");
         info["origin_url"] = json!(format!("https://music.youtube.com/watch?v={}", t.id));
     }

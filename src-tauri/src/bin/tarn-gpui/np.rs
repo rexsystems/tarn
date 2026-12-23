@@ -1462,7 +1462,7 @@ impl Tarn {
                 .tooltip(ui::tooltip(tr("Like")))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
         );
-        if side > 367. {
+        if side > 367. && !self.spotify_song() {
             row = row.child(
                 IconBtn::new("np-dislike", "ThumbsDownIcon", 22.)
                     .on(disliked)
@@ -1540,7 +1540,7 @@ impl Tarn {
                 ),
             );
         }
-        if side > 183. && self.settings.karaoke_show {
+        if side > 183. && self.settings.karaoke_show && !self.spotify_song() {
             row = row.child(self.render_sing_btn(cx));
         }
         if side > 229. {

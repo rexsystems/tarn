@@ -376,9 +376,10 @@ struct Host {
     conns: std::sync::atomic::AtomicUsize,
 }
 
-/// Songs guests can play too: the host's local files stay on this computer.
+/// Songs guests can play too: the host's local files stay on this computer,
+/// and Spotify songs need the host's Spotify account.
 fn sharable(t: &Track) -> bool {
-    !t.id.is_empty() && !crate::local_files::is_local(&t.id)
+    !t.id.is_empty() && !crate::local_files::is_local(&t.id) && !crate::spotify::is_spotify(&t.id)
 }
 
 fn host_state(app: &crate::App) -> JamState {

@@ -60,6 +60,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Your liked songs, playlists, albums and artists once you sign in. Create, edit and reorder playlists, change who can see them and remove duplicates
 - Smart playlists that fill themselves from your likes, downloads and history, with rules for tempo, length, artist and play count
 - Daily mixes on Home, made on your computer from what you play: today's favourites, mornings, late nights, and songs you haven't heard in a while
+- Spotify as a second music source (desktop app, needs Spotify Premium): your library, search and playlists, played through Spotify's own Soloist player. Set it up in Settings, Spotify
 - Import a playlist from a public Spotify or Apple Music link, a file exported from Apple Music or iTunes, or a pasted list of songs, and export one as CSV
 - Local files: add folders from your computer and play MP3, M4A, FLAC, OGG and WAV next to everything else, crossfades included. The files are not changed or uploaded
 - Podcasts: search for shows and episodes, and pick up an episode where you stopped. Episodes stay out of autoplay, crossfades, stats and scrobbling

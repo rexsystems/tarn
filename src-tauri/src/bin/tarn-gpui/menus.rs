@@ -342,7 +342,7 @@ impl Tarn {
             "quiz" => self.open_quiz(cx),
             "library" => self.go(crate::app::View::Library, cx),
             "liked" => self.go(crate::app::View::Playlist { playlist_id: "LM".into() }, cx),
-            "signin" => self.send("open_login", serde_json::json!({}), cx),
+            "signin" => self.open_login(cx),
             "signout" => self.sign_out_now(cx),
             _ => {}
         }
@@ -410,6 +410,7 @@ impl Tarn {
                 .child(crate::ui::txt(13., 20., 500., t.text).child(crate::i18n::tr(label)))
                 .on_click(cx.listener(move |this, _, _, cx| this.acct_pick(id, cx)))
         };
+        let spotify = self.on_spotify();
         let mut m = div().flex().flex_col().child(head);
         if !signed {
             let (bg, fg) = (t.text, t.bg);
@@ -437,7 +438,7 @@ impl Tarn {
         }
         m = m.child(sep()).child(item("stats", "ChartColumnIcon", "Your stats", cx)).child(item("history", "HistoryIcon", "History", cx));
         if signed {
-            m = m.child(item("liked", "FavouriteIcon", "Liked Music", cx)).child(item("library", "LibraryIcon", "Library", cx));
+            m = m.child(item("liked", "FavouriteIcon", if spotify { "Liked Songs" } else { "Liked Music" }, cx)).child(item("library", "LibraryIcon", "Library", cx));
         }
         m = m.child(item("downloads", "Download04Icon", "Downloads", cx));
         m = m.child(sep()).child(item("party", "PartyPopperIcon", "Party", cx)).child(item("quiz", "GameController02Icon", "Guess the song", cx));

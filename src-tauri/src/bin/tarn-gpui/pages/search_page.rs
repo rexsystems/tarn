@@ -64,10 +64,17 @@ impl Tarn {
                 .into_any_element();
         };
         let tab = self.search_tab;
+        // Spotify has no music videos, community playlists or podcasts here.
+        let spotify = self.results.as_ref().is_some_and(|r| {
+            r.songs.iter().map(|t| &t.id).chain(r.albums.iter().map(|a| &a.id)).chain(r.artists.iter().map(|a| &a.id)).any(|id| tarn_lib::spotify::is_spotify(id))
+        });
 
         // ---- tabs
         let mut tabs = div().id("search-tabs").flex().gap(px(4.)).pt(px(8.)).pb(px(20.)).overflow_x_scroll().restrict_scroll_to_axis();
         for (id, label) in TABS {
+            if spotify && matches!(id, SearchTab::Videos | SearchTab::Community | SearchTab::Podcasts) {
+                continue;
+            }
             let on = id == tab;
             let (hb, ht) = (t.bg_hover, t.text);
             let mut b = div()
@@ -236,7 +243,7 @@ impl Tarn {
             .child(div().mb(px(6.)).child(ui::spaced(top.kind.to_uppercase(), 12., 16., 600., t.text_3, 0.06, cx)))
             .child(ttl)
             .child(ui::txt(14., 20., 400., t.text_2).mt(px(6.)).child(sub));
-        let mut acts = div().flex().gap(px(8.)).mt(px(16.));
+        let mut acts = div().flex().flex_wrap().gap(px(8.)).mt(px(16.));
         if is_track {
             let (a, b, c) = (top.clone(), top.clone(), top.id.clone());
             acts = acts

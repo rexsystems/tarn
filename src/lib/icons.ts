@@ -157,3 +157,4 @@ export { PartyPopperIcon } from '@hugeicons/core-free-icons';
 export { GameController02Icon } from '@hugeicons/core-free-icons';
 export { Image01Icon } from '@hugeicons/core-free-icons';
 export { ChampionIcon } from '@hugeicons/core-free-icons';
+export { SpotifyIcon } from '@hugeicons/core-free-icons';

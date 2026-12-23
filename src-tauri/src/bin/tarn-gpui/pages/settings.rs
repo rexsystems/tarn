@@ -27,7 +27,10 @@ use crate::theme::{hex, mix, rgba8, Theme};
 use crate::ui::{self, fw, icon, BtnStyle};
 use crate::{bridge::Bridge, scrobble, store, widgets};
 
-pub const SET_SECS: [(&str, &str); 10] = [
+#[path = "settings/spotify.rs"]
+mod spotify;
+
+pub const SET_SECS: [(&str, &str); 11] = [
     ("general", "General"),
     ("playback", "Playback"),
     ("transitions", "Transitions"),
@@ -35,6 +38,7 @@ pub const SET_SECS: [(&str, &str); 10] = [
     ("lyrics", "Lyrics & visuals"),
     ("storage", "Storage"),
     ("data", "Data & stats"),
+    ("spotify", "Spotify"),
     ("connect", "Connections"),
     ("system", "System"),
     ("about", "About"),
@@ -310,6 +314,7 @@ pub struct ScrUi {
 
 pub struct SetUi {
     pub q: Entity<TextInput>,
+    pub sp: spotify::SpotifyUi,
     pub query: String,
     pub sec: &'static str,
     pub dd: Option<Dd>,
@@ -411,6 +416,7 @@ impl SetUi {
             })
             .detach();
         }
+        let sp = spotify::SpotifyUi::new(cx);
         let jam_code = field("Code (e.g. 482 913) or invite link", 13., cx);
         cx.subscribe(&jam_code, |this: &mut Tarn, _, ev: &InputEvent, cx| match ev {
             InputEvent::Submit => {
@@ -440,6 +446,7 @@ impl SetUi {
         .detach();
         Self {
             q,
+            sp,
             query: String::new(),
             sec: "general",
             dd: None,
@@ -1463,6 +1470,7 @@ impl Tarn {
             ("lyrics", tr("Lyrics & visuals"), tr("Synced lyrics and the fullscreen player"), self.sec_lyrics(tiny, cw, &t, cx)),
             ("storage", tr("Offline & storage"), tr("Downloads and cache on this device"), self.sec_storage(tiny, &t, cx)),
             ("data", tr("Data & stats"), tr("What Tarn has downloaded and how much you've listened"), self.sec_data(tiny, &t, cx)),
+            ("spotify", "Spotify".into(), tr("Play your Spotify library in Tarn (Premium)"), self.sec_spotify(tiny, &t, cx)),
             ("connect", tr("Connections & privacy"), tr("Discord, scrobbling and your history"), self.sec_connect(&t, cx)),
             ("system", tr("Shortcuts & system"), tr("Keyboard and tray"), self.sec_system(&t, cx)),
             ("about", tr("About"), tr("Updates, diagnostics and account"), self.sec_about(&t, cx)),

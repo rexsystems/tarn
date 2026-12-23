@@ -146,6 +146,8 @@ pub struct Player {
     /// Last manual Next/Prev/pick time — rapid skips skip the long fade.
     last_manual: Arc<Mutex<Option<Instant>>>,
     ab: Arc<Mutex<Option<AbLoop>>>,
+    /// How many times [`Self::seek`] was called.
+    seeks: Arc<AtomicU64>,
 }
 
 impl Player {
@@ -279,6 +281,7 @@ impl Player {
             xfade_from,
             last_manual,
             ab: Arc::new(Mutex::new(None)),
+            seeks: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -813,7 +816,7 @@ impl Player {
 
     /// Queue a complete (or downloading) body for analysis when useful.
     pub fn analyze(&self, id: &str, body: Arc<crate::decode::GrowingBody>) {
-        if !self.wants_analysis() {
+        if !self.wants_analysis() || crate::spotify::is_spotify(id) {
             return;
         }
         if let Some(a) = self.analyzer.lock().clone() {
@@ -865,6 +868,10 @@ impl Player {
         if to.is_episode || from.is_some_and(|f| f.is_episode) {
             return false;
         }
+        // Spotify's player makes the sound of its songs, one at a time.
+        if crate::spotify::is_spotify(&to.id) || from.is_some_and(|f| crate::spotify::is_spotify(&f.id)) {
+            return false;
+        }
         if manual && !self.xf_manual.load(Ordering::Relaxed) {
             return false;
         }
@@ -909,6 +916,10 @@ impl Player {
         }
         let s = self.snapshot();
         if !s.playing || s.duration <= 1.0 || s.loop_b.is_some() {
+            return None;
+        }
+        // A Spotify song ends when Spotify's player says so.
+        if s.track.as_ref().is_some_and(|t| crate::spotify::is_spotify(&t.id)) {
             return None;
         }
         let (track, index) = match self.next_choice(false) {
@@ -1170,9 +1181,19 @@ impl Player {
                 *ab = None;
             }
         }
+        self.seeks.fetch_add(1, Ordering::SeqCst);
+        self.clock(secs);
+    }
+    /// Move to `secs` without it counting as a seek: a Spotify song's clock
+    /// follows Spotify's player (see spotify::soloist).
+    pub(crate) fn clock(&self, secs: f64) {
         self.samples.store(0, Ordering::Relaxed);
         self.state.lock().position = secs;
         let _ = self.tx.send(Cmd::Seek(secs));
+    }
+    #[cfg(feature = "spotify")]
+    pub(crate) fn seeks(&self) -> u64 {
+        self.seeks.load(Ordering::SeqCst)
     }
     pub fn set_volume(&self, v: f32) {
         let v = (v.clamp(0.0, 1.0) * 100.0).round() / 100.0;

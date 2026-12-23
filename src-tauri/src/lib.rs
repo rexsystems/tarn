@@ -19,7 +19,6 @@ mod viz;
 mod haptics;
 #[cfg(feature = "native")]
 mod integrations;
-#[cfg(feature = "native")]
 pub mod spotify;
 #[cfg(feature = "native")]
 pub use integrations::{home_assistant_yaml, Config as Integrations, Kind as Integration, Note as IntegrationNote, OVERLAY_URL};
@@ -202,6 +201,8 @@ impl App {
         #[cfg(desktop)]
         sing::init(store.data_dir());
         stem::set_cut(settings.karaoke_ai_cut());
+        #[cfg(feature = "spotify")]
+        spotify::init(store.data_dir());
         let ytm = std::sync::Arc::new(Ytm::new()?);
         ytm.apply_settings(&settings);
         ytm.set_offline(settings.offline_mode);
@@ -379,7 +380,7 @@ impl App {
             kind: "playlist".into(),
             id: "LM".into(),
             playlist_id: Some("LM".into()),
-            name: "Liked Music".into(),
+            name: if spotify::active() { "Liked Songs" } else { "Liked Music" }.into(),
             cover: tracks.first().and_then(|t| t.cover.clone()),
             artists: Vec::new(),
             artist_ids: Vec::new(),
@@ -723,6 +724,9 @@ async fn search_tracks(app: AppS, query: String) -> Result<Vec<Track>, String> {
 
 #[tauri::command]
 async fn search_suggestions(app: AppS, query: String) -> Result<Vec<String>, String> {
+    if spotify::active() {
+        return Ok(Vec::new());
+    }
     app.ytm
         .search_suggestions(&query)
         .await
@@ -766,8 +770,10 @@ async fn get_home(
         .home_calls
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let mut slot = app.home_slot.lock().await;
+    let spotify_home = spotify::active();
     let home = match &slot.1 {
-        Some(h) if slot.0 > ticket && home_feed_ok(h) => h.clone(),
+        // Only a Home from the source chosen now.
+        Some(h) if slot.0 > ticket && home_feed_ok(h) && home_is_spotify(h) == spotify_home => h.clone(),
         _ => {
             let handle2 = handle.clone();
             let h = app
@@ -779,17 +785,21 @@ async fn get_home(
                 })
                 .await
                 .map_err(|e| e.to_string())?;
-            slot.0 = app
-                .home_calls
-                .load(std::sync::atomic::Ordering::SeqCst);
-            slot.1 = Some(h.clone());
-            save_home_cache(&app, &h);
+            // The source changed while it loaded: don't keep it.
+            if spotify::active() == spotify_home {
+                slot.0 = app
+                    .home_calls
+                    .load(std::sync::atomic::Ordering::SeqCst);
+                slot.1 = Some(h.clone());
+                save_home_cache(&app, &h);
+            }
             h
         }
     };
     // Mix-art placeholders need a few `next` lookups - do them after the UI
     // already has Home, then push a partial with real covers.
-    if home.signed_in {
+    // YouTube mixes only: Spotify's covers come with its Home.
+    if home.signed_in && !spotify_home {
         let app2 = app.inner().clone();
         let handle2 = handle.clone();
         let mut home2 = home.clone();
@@ -824,6 +834,18 @@ async fn get_home(
     Ok(home)
 }
 
+/// A loaded library is from the source chosen now (one from before a
+/// switch can still sit in the shared slot while the switch happens).
+fn library_from_source(l: &Library) -> bool {
+    let first = l.playlists.iter().map(|p| &p.id).filter(|id| !matches!(id.as_str(), "LM" | "SE")).chain(l.liked.iter().map(|t| &t.id)).next();
+    first.is_some_and(|id| spotify::is_spotify(id) == spotify::active())
+}
+
+/// A Home from Spotify (its items carry Spotify ids).
+fn home_is_spotify(h: &Home) -> bool {
+    h.shelves.iter().flat_map(|s| &s.items).any(|i| spotify::is_spotify(&i.id))
+}
+
 /// Personalized Home is usually fat; a 3-shelf Throwback/Quick picks blob is
 /// the logged-out race we must not treat as a successful refresh.
 pub(crate) fn home_feed_ok(h: &Home) -> bool {
@@ -851,7 +873,30 @@ struct HomeCacheFile {
 }
 
 fn home_cache_path(app: &App) -> std::path::PathBuf {
-    app.store.data_dir().join("home-cache.json")
+    app.store.data_dir().join(if spotify::active() { "home-cache-spotify.json" } else { "home-cache.json" })
+}
+
+/// Who is signed in: the Spotify account while Spotify is the source, else
+/// the YouTube Music one.
+fn source_auth(app: &App) -> AuthStatus {
+    if spotify::active() {
+        return AuthStatus { signed_in: true, mock: false, account: spotify::account_info(), store: Some("spotify".into()) };
+    }
+    app.auth.lock().clone()
+}
+
+/// The music source changed or its account did: drop what was loaded from
+/// the other one, and have the UI ask again.
+#[cfg(feature = "native")]
+pub(crate) fn source_changed(app: &App, handle: &Host) {
+    if let Ok(mut slot) = app.home_slot.try_lock() {
+        slot.1 = None;
+    }
+    if let Ok(mut slot) = app.library_slot.try_lock() {
+        slot.1 = None;
+    }
+    app.clear_liked();
+    let _ = handle.emit("auth", serde_json::json!({}));
 }
 
 fn save_home_cache(app: &App, home: &Home) {
@@ -862,7 +907,11 @@ fn save_home_cache(app: &App, home: &Home) {
         ));
         return;
     }
-    let account = app.auth.lock().account.as_ref().map(|a| a.name.clone());
+    // Never a Home from the other source (one that finished loading after a switch).
+    if home_is_spotify(home) != spotify::active() {
+        return;
+    }
+    let account = source_auth(app).account.map(|a| a.name);
     // Don't persist a logged-out snapshot over a signed-in account.
     if account.is_some() && !home.signed_in {
         return;
@@ -870,7 +919,7 @@ fn save_home_cache(app: &App, home: &Home) {
     // Keep a richer disk snapshot if this live result is thinner.
     if let Ok(bytes) = std::fs::read(home_cache_path(app)) {
         if let Ok(prev) = serde_json::from_slice::<HomeCacheFile>(&bytes) {
-            if prev.home.shelves.len() > home.shelves.len().saturating_add(2) {
+            if home_is_spotify(&prev.home) == spotify::active() && prev.home.shelves.len() > home.shelves.len().saturating_add(2) {
                 crate::diag::log(format!(
                     "home cache: keep richer snapshot ({} > {} shelves)",
                     prev.home.shelves.len(),
@@ -900,13 +949,12 @@ fn save_home_cache(app: &App, home: &Home) {
 fn get_home_cached(app: AppS) -> Option<Home> {
     let bytes = std::fs::read(home_cache_path(&app)).ok()?;
     let file: HomeCacheFile = serde_json::from_slice(&bytes).ok()?;
-    if file.home.shelves.is_empty() {
+    if file.home.shelves.is_empty() || home_is_spotify(&file.home) != spotify::active() {
         return None;
     }
-    let auth = app.auth.lock();
+    let auth = source_auth(&app);
     let name = auth.account.as_ref().map(|a| a.name.clone());
     let signed = auth.signed_in;
-    drop(auth);
     if signed {
         match (name.as_deref(), file.account.as_deref()) {
             // Same account.
@@ -1007,7 +1055,7 @@ async fn get_playlist(app: AppS, id: String) -> Result<Collection, String> {
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut slot = app.library_slot.lock().await;
         let lib = match &slot.1 {
-            Some(l) if slot.0 > ticket => Some(l.clone()),
+            Some(l) if slot.0 > ticket && library_from_source(l) => Some(l.clone()),
             _ => match app.ytm.library().await {
                 Ok(l) => {
                     if l.signed_in {
@@ -1054,6 +1102,9 @@ async fn bg_video(
     id: String,
     is_video: bool,
 ) -> Result<Option<bgvideo::BgVideo>, String> {
+    if spotify::is_spotify(&id) {
+        return Ok(None);
+    }
     bgvideo::resolve(&app.ytm, &id, is_video)
         .await
         .map_err(|e| e.to_string())
@@ -1083,6 +1134,10 @@ async fn get_lyrics(app: AppS, id: String) -> Result<Lyrics, String> {
 
 pub(crate) async fn lyrics_online(app: &App, id: &str) -> Result<Lyrics, String> {
     let id = id.to_string();
+    // Spotify's rules keep other services' lyrics off its songs.
+    if spotify::is_spotify(&id) {
+        return Ok(Lyrics::default());
+    }
     let yt = if local_files::is_local(&id) {
         Ok(Lyrics::default())
     } else {
@@ -1140,7 +1195,7 @@ impl separate::Deck for VoiceDeck {
         s.karaoke && s.karaoke_ai
     }
     fn now(&self) -> Option<(String, std::sync::Arc<decode::GrowingBody>, f64)> {
-        self.0.player.heard()
+        self.0.player.heard().filter(|(id, _, _)| !spotify::is_spotify(id))
     }
     fn next(&self) -> Option<String> {
         let (q, i) = self.0.player.queue_and_index();
@@ -1158,7 +1213,7 @@ impl sing::Stage for VoiceDeck {
         (s.karaoke && s.karaoke_ai && s.karaoke_mic && separate::have_model()).then(|| s.karaoke_mic_device.clone())
     }
     fn now(&self) -> Option<(String, Option<std::sync::Arc<stem::Stem>>, f64, f64, bool)> {
-        let (id, body, _) = self.0.player.heard()?;
+        let (id, body, _) = separate::Deck::now(self)?;
         let s = self.0.player.snapshot();
         Some((id, body.stem(), s.position, s.duration, s.playing))
     }
@@ -1185,6 +1240,9 @@ fn whisper_status() -> whisper::Status {
 async fn whisper_generate(app: AppS, handle: Host, id: String) -> Result<(), String> {
     if id.is_empty() {
         return Err("No song".into());
+    }
+    if spotify::is_spotify(&id) {
+        return Err("Not for Spotify songs".into());
     }
     whisper::forget(&id);
     let plain = lyrics_online(&app, &id).await.ok().filter(|l| !l.synced && !l.lines.is_empty());
@@ -1373,6 +1431,12 @@ pub(crate) async fn start_playback_at(
     // Offline: only downloaded songs can play. Hop over the rest when moving
     // through the queue; refuse an explicit click with a clear reason.
     // A missing local file is not about the connection: it fails below.
+    let (mut queue, mut index) = (queue, index);
+    if queue.iter().any(|t| spotify::mixes(&id, &t.id)) {
+        // From lists made of everything heard (stats, history).
+        index -= queue.iter().take(index).filter(|t| spotify::mixes(&id, &t.id)).count();
+        queue.retain(|t| !spotify::mixes(&id, &t.id));
+    }
     if app.is_offline() && !local_files::is_local(&id) && !app.ytm.cache.has_complete(&id) {
         if skip_on_fail {
             let next = queue
@@ -1415,7 +1479,7 @@ pub(crate) async fn start_playback_at(
         crate::player::PlayStyle::Armed
     } else if same && start > 0.05 {
         crate::player::PlayStyle::Fresh
-    } else if snap.playing && snap.track.is_some() {
+    } else if snap.playing && snap.track.as_ref().is_some_and(|t| !spotify::is_spotify(&t.id)) && !spotify::is_spotify(&track.id) {
         if app.player.should_crossfade(snap.track.as_ref(), &track, manual) {
             crate::player::PlayStyle::Crossfade(app.player.crossfade_secs())
         } else {
@@ -1602,6 +1666,13 @@ async fn playback_failed(
     skip_on_fail: bool,
 ) -> Result<(), String> {
     let title = track.title.clone();
+    #[cfg(feature = "spotify")]
+    if spotify::is_spotify(&track.id) && !spotify::soloist::ready() {
+        // The next one wouldn't play either.
+        app.player.set_error(msg.clone());
+        *app.pending_toast.lock() = Some(msg.clone());
+        return Err(msg);
+    }
     if !skip_on_fail {
         eprintln!("playback failed (hold): {msg} - {title}");
         app.player.set_error(msg.clone());
@@ -1726,6 +1797,20 @@ async fn fetch_autoplay_more(
     if seed_track.as_ref().is_some_and(|t| t.is_episode) || local_files::is_local(seed_id) {
         return Vec::new();
     }
+    // A Spotify song: Spotify's radio for it, and now and then for another
+    // Spotify song heard lately (YouTube's radio would mix in its songs).
+    if spotify::is_spotify(seed_id) {
+        let mut pool = ytm.radio(seed_id).await.unwrap_or_else(|e| {
+            eprintln!("autoplay spotify radio: {e}");
+            Vec::new()
+        });
+        if let Some(alt) = seed_track.as_ref().and_then(smart::alt_seed).filter(|a| spotify::is_spotify(a)) {
+            if smart::pick_autoplay(pool.clone(), &queue, BATCH).len() < 10 || rand::random::<f32>() < 0.35 {
+                pool.extend(ytm.radio(&alt).await.unwrap_or_default());
+            }
+        }
+        return smart::pick_autoplay(pool, &queue, BATCH);
+    }
     let mut pool: Vec<Track> = Vec::new();
     match ytm.radio_continue().await {
         Ok(m) => pool.extend(m),
@@ -1736,7 +1821,7 @@ async fn fetch_autoplay_more(
     // you listened to (still your taste, different neighbourhood).
     let reseed = fresh(&pool) < 10 || rand::random::<f32>() < 0.35;
     if reseed {
-        let alt = seed_track.as_ref().and_then(smart::alt_seed);
+        let alt = seed_track.as_ref().and_then(smart::alt_seed).filter(|a| !spotify::is_spotify(a));
         let radio_seed = alt.as_deref().unwrap_or(seed_id);
         match ytm.radio(radio_seed).await {
             Ok(m) => {
@@ -2263,8 +2348,32 @@ fn cycle_repeat(app: AppS) -> String {
     app.player.cycle_repeat()
 }
 
+/// Play a Spotify playlist whose songs only Spotify's player knows.
+#[tauri::command]
+async fn play_context(app: AppS, id: String, shuffle: bool) -> Result<(), String> {
+    #[cfg(feature = "spotify")]
+    {
+        let tracks = spotify::soloist::play_context(&id, shuffle).await.map_err(|e| e.to_string())?;
+        let first = tracks[0].clone();
+        return start_playback(&app, first, tracks, 0).await;
+    }
+    #[cfg(not(feature = "spotify"))]
+    {
+        let _ = (app, id, shuffle);
+        Err("Spotify isn't available in this version of Tarn".into())
+    }
+}
+
 #[tauri::command]
 fn queue_add(app: AppS, tracks: Vec<Track>, next: bool) {
+    let mut tracks = tracks;
+    if let Some(cur) = app.player.snapshot().track {
+        tracks.retain(|t| !spotify::mixes(&cur.id, &t.id));
+        if tracks.is_empty() {
+            *app.pending_toast.lock() = Some(spotify::NO_MIX.into());
+            return;
+        }
+    }
     if next {
         app.player.insert_next(tracks);
     } else {
@@ -2648,7 +2757,7 @@ async fn library_save(
 }
 
 fn library_cache_path(app: &App) -> std::path::PathBuf {
-    app.store.data_dir().join("library-cache.json")
+    app.store.data_dir().join(if spotify::active() { "library-cache-spotify.json" } else { "library-cache.json" })
 }
 
 fn save_library_cache(app: &App, lib: &Library) {
@@ -2689,7 +2798,7 @@ async fn patch_library_liked(app: &App, id: &str, liked: bool, track: Option<&Tr
 /// playlist sidebar is not skeletons for seconds.
 #[tauri::command]
 fn get_library_cached(app: AppS) -> Option<Library> {
-    let auth = app.auth.lock().clone();
+    let auth = source_auth(&app);
     if !auth.signed_in {
         return None;
     }
@@ -2748,7 +2857,7 @@ async fn get_library(app: AppS) -> Result<Library, String> {
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let mut slot = app.library_slot.lock().await;
     let lib = match &slot.1 {
-        Some(l) if slot.0 > ticket => l.clone(),
+        Some(l) if slot.0 > ticket && library_from_source(l) => l.clone(),
         _ => {
             let l = app.ytm.library().await.map_err(|e| e.to_string())?;
             slot.0 = app
@@ -2791,7 +2900,7 @@ async fn get_history(app: AppS) -> Result<Vec<Track>, String> {
 
 #[tauri::command]
 fn auth_status(app: AppS) -> AuthStatus {
-    app.auth.lock().clone()
+    source_auth(&app)
 }
 
 #[tauri::command]
@@ -3169,6 +3278,11 @@ this run:
 
 #[tauri::command]
 async fn sign_out(app: AppS) -> Result<(), String> {
+    if spotify::active() {
+        spotify::sign_out();
+        app.player.set_rating(false, false);
+        return Ok(());
+    }
     let _ = app.store.clear();
     let _ = app.ytm.set_cookie_header(None).await;
     *app.auth.lock() = AuthStatus::default();
@@ -3190,6 +3304,7 @@ fn set_settings(app: AppS, handle: Host, settings: Settings) {
     // Phone remote on/off is owned by remote_start / remote_stop so a stale
     // frontend settings blob cannot wipe the remembered preference.
     settings.phone_remote = app.settings.lock().phone_remote;
+    let source_moved = app.settings.lock().music_source != settings.music_source;
     app.ytm.apply_settings(&settings);
     *app.notify.lock() = settings.notifications;
     *app.discord.lock() = settings.discord_presence;
@@ -3233,6 +3348,10 @@ fn set_settings(app: AppS, handle: Host, settings: Settings) {
     app.player.set_waveform(settings.seek_waveform);
     save_settings(app.store.data_dir(), &settings);
     *app.settings.lock() = settings;
+    if source_moved {
+        #[cfg(feature = "spotify")]
+        spotify::changed();
+    }
     if app.refresh_offline() {
         let _ = handle.emit("net", app.net_state());
     }
@@ -3271,6 +3390,11 @@ fn offline_download(
     tracks: Vec<Track>,
 ) {
     let id = source.id.clone();
+    let tracks: Vec<Track> = tracks.into_iter().filter(|t| !spotify::is_spotify(&t.id)).collect();
+    if tracks.is_empty() {
+        *app.pending_toast.lock() = Some("Spotify songs can't be downloaded".into());
+        return;
+    }
     app.offline.add_source(&app.ytm.cache, source, tracks);
     let _ = handle.emit("offline", ());
     let off = app.offline.clone();
@@ -3331,6 +3455,7 @@ fn export_mp3(
     if cfg!(mobile) {
         return Err("MP3 export is only available on desktop".into());
     }
+    let tracks: Vec<Track> = tracks.into_iter().filter(|t| !spotify::is_spotify(&t.id)).collect();
     if tracks.iter().all(|t| local_files::is_local(&t.id)) {
         return Err("Nothing to export".into());
     }
@@ -3784,7 +3909,7 @@ fn emit_loop(handle: Host, app: Arc<App>) {
             episodes::tick(app.store.data_dir(), &st);
             // A song without an artist: ask YouTube, once per song.
             if let Some(t) = st.track.as_ref().filter(|t| t.artists.is_empty() && !t.id.is_empty()) {
-                if !local_files::is_local(&t.id) && artist_asked.insert(t.id.clone()) {
+                if !local_files::is_local(&t.id) && !spotify::is_spotify(&t.id) && artist_asked.insert(t.id.clone()) {
                     let (app2, id) = (app.clone(), t.id.clone());
                     tauri::async_runtime::spawn(async move {
                         match app2.ytm.track_info(&id).await {
@@ -4257,6 +4382,7 @@ pub fn run() {
             set_shuffle,
             set_repeat,
             cycle_repeat,
+            play_context,
             queue_add,
             queue_remove,
             queue_move,

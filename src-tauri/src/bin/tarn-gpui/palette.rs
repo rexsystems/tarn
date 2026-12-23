@@ -321,7 +321,11 @@ impl Tarn {
             ("stats", "Stats", "ChartColumnIcon", "stats statistici wrapped recap", false, true, View::Stats),
             ("settings", "Settings", "Settings02Icon", "settings setari preferences", false, false, View::Settings),
         ];
+        let spotify = self.on_spotify();
         for (id, label, ic, kw, needs_net, on_type, view) in pages {
+            if spotify && matches!(id, "explore" | "charts" | "new") {
+                continue;
+            }
             if online || !needs_net {
                 add(&format!("go:{id}"), tr(label), none(), ic, kw, on_type, act!(|s, cx| s.go(view.clone(), cx)));
             }
@@ -330,6 +334,11 @@ impl Tarn {
             add(&format!("sec:{sid}"), tr(label), tr("Settings"), "Settings02Icon", &format!("{label} settings setari"), true, act!(|s, cx| s.open_set_sec(sid, cx)));
         }
 
+        if tarn_lib::spotify::signed_in() {
+            let to = !spotify;
+            let label = if to { "Spotify" } else { "YouTube Music" };
+            add("source", trf("Switch to {name}", &[("name", label)]), none(), "MusicNote01Icon", "spotify youtube source sursa schimba", true, act!(|s, cx| s.set_source(to, cx)));
+        }
         if online && self.auth.signed_in {
             add("new", tr("New playlist"), none(), "Add01Icon", "create new playlist creeaza", true, act!(|s, cx| s.open_new_playlist(None, cx)));
             add("import", tr("Import playlist"), none(), "Link01Icon", "import apple music spotify csv", true, act!(|s, cx| s.open_import(cx)));
@@ -406,7 +415,7 @@ impl Tarn {
             let title = |s: String| ui::one_line(ui::txt(14., 20., 500., t.text)).child(s);
             let (left, mid, hint) = match &r {
                 Row::Cmd(c) => (ico(c.icon), title(c.label.clone()), c.hint.clone()),
-                Row::All => (ico("Search01Icon"), title(trf("Search “{q}” on YouTube Music", &[("q", &q)])), String::new()),
+                Row::All => (ico("Search01Icon"), title(trf(if self.on_spotify() { "Search “{q}” on Spotify" } else { "Search “{q}” on YouTube Music" }, &[("q", &q)])), String::new()),
                 Row::Song(n) => {
                     let s = &self.pal.songs[*n];
                     let art = ui::cover(CoverOpts { src: s.cover.as_deref(), w: 34., h: 34., radius: 5., round: false, video_id: Some(&s.id) }, cx);
