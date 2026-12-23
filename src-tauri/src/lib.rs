@@ -2774,6 +2774,9 @@ async fn get_library(app: AppS) -> Result<Library, String> {
     } else {
         save_library_cache(&app, &lib);
     }
+    let known: std::collections::HashMap<&str, &Track> =
+        lib.liked.iter().map(|t| (t.id.as_str(), t)).collect();
+    app.player.fill_missing_artists(&known);
     app.remember_liked_tracks(lib.liked.clone());
     if let Some(id) = app.player.snapshot().track.as_ref().map(|t| t.id.clone()) {
         app.apply_known_rating(&id);
@@ -3685,6 +3688,7 @@ fn queue_signature(queue: &[Track]) -> u64 {
     for t in queue {
         t.id.hash(&mut h);
         t.title.hash(&mut h);
+        t.artists.is_empty().hash(&mut h);
         t.cover.hash(&mut h);
         t.duration.hash(&mut h);
     }
@@ -3727,6 +3731,7 @@ fn emit_loop(handle: Host, app: Arc<App>) {
         // The queue can be thousands of tracks: send it when it changes (and
         // now and then, to resync), not with every 200 ms position update.
         let mut last_queue_sig: Option<u64> = None;
+        let mut artist_asked = std::collections::HashSet::<String>::new();
         let mut last_account_key = String::from("\u{0}");
         let mut last_queue_sent = std::time::Instant::now();
         loop {
@@ -3777,6 +3782,23 @@ fn emit_loop(handle: Host, app: Arc<App>) {
             let mut st = app.player.snapshot();
             app.stats.tick(&st);
             episodes::tick(app.store.data_dir(), &st);
+            // A song without an artist: ask YouTube, once per song.
+            if let Some(t) = st.track.as_ref().filter(|t| t.artists.is_empty() && !t.id.is_empty()) {
+                if !local_files::is_local(&t.id) && artist_asked.insert(t.id.clone()) {
+                    let (app2, id) = (app.clone(), t.id.clone());
+                    tauri::async_runtime::spawn(async move {
+                        match app2.ytm.track_info(&id).await {
+                            Ok(Some(t)) => {
+                                let known = std::collections::HashMap::from([(id.as_str(), &t)]);
+                                let n = app2.player.fill_missing_artists(&known);
+                                diag::log(format!("artist {id}: was missing, now {:?} ({n} places)", t.artists));
+                            }
+                            Ok(None) => diag::log(format!("artist {id}: missing, YouTube has none")),
+                            Err(e) => diag::log(format!("artist {id}: missing, {e}")),
+                        }
+                    });
+                }
+            }
             // Keep the on-disk account in step (sign-in, sign-out, name fill).
             if app.session_ready.load(std::sync::atomic::Ordering::Relaxed) {
                 let a = app.auth.lock().clone();

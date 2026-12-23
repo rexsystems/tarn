@@ -599,6 +599,36 @@ impl Player {
         }
     }
 
+    /// Put the artist on songs that were given without one, by id. Queues
+    /// saved while fan uploads were taken for podcast episodes have such
+    /// songs, so whether it is an episode is corrected too.
+    pub fn fill_missing_artists(&self, known: &std::collections::HashMap<&str, &Track>) -> usize {
+        let mut n = 0;
+        let mut fill = |t: &mut Track| {
+            if !t.artists.is_empty() {
+                return;
+            }
+            if let Some(k) = known.get(t.id.as_str()).filter(|k| !k.artists.is_empty()) {
+                t.artists = k.artists.clone();
+                t.artist_ids = k.artist_ids.clone();
+                t.is_episode = k.is_episode;
+                if t.album.is_none() {
+                    t.album = k.album.clone();
+                    t.album_id = k.album_id.clone();
+                }
+                n += 1;
+            }
+        };
+        let mut s = self.state.lock();
+        if let Some(t) = s.track.as_mut() {
+            fill(t);
+        }
+        for t in s.queue.iter_mut() {
+            fill(t);
+        }
+        n
+    }
+
     pub fn set_duration(&self, d: f64) {
         let mut s = self.state.lock();
         if d > 0.0 {

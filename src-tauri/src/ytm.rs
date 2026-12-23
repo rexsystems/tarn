@@ -1264,6 +1264,11 @@ impl Ytm {
         Ok(r.items.iter().map(track_from).collect())
     }
 
+    pub async fn track_info(&self, video_id: &str) -> Result<Option<Track>> {
+        local_files::youtube_only(video_id)?;
+        self.it().track_info(video_id).await
+    }
+
     pub async fn lyrics(&self, video_id: &str) -> Result<Lyrics> {
         local_files::youtube_only(video_id)?;
         let details = self
@@ -2678,7 +2683,11 @@ pub fn track_from(t: &TrackItem) -> Track {
     let mut track = Track {
         id: t.id.clone(),
         title: t.name.clone(),
-        artists: t.artists.iter().map(|a| a.name.clone()).collect(),
+        // rustypipe keeps "Various Artists" as a flag, not as a name.
+        artists: match t.artists.is_empty() && t.by_va {
+            true => vec!["Various Artists".into()],
+            false => t.artists.iter().map(|a| a.name.clone()).collect(),
+        },
         artist_ids: t.artists.iter().filter_map(|a| a.id.clone()).collect(),
         album: t.album.as_ref().map(|a| a.name.clone()),
         album_id: t.album.as_ref().map(|a| a.id.clone()),

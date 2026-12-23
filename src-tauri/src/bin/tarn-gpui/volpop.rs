@@ -1,10 +1,11 @@
 //! Volume on a narrow player bar: one button, with the slider standing up
-//! above it when clicked.
+//! above it while the pointer is over either. A click mutes.
 
 use gpui::{canvas, deferred, div, prelude::*, px, AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window};
 
+use std::time::Duration;
+
 use crate::app::Tarn;
-use crate::i18n::tr;
 use crate::theme::{hex, mix, with_alpha};
 use crate::ui::{self, Btn, IconBtn};
 
@@ -14,23 +15,67 @@ const TALL: f32 = 128.;
 pub struct VolPop {
     pub open: bool,
     drag: bool,
+    /// The pointer is over the button or the slider.
+    over: bool,
+    /// Counts enters and leaves, so only the last one's timer acts.
+    turn: u64,
     /// Top and height of the track, for the pointer.
     span: (f32, f32),
 }
 
 impl Tarn {
     pub fn close_volpop(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.volpop).open {
+        let turn = self.volpop.turn + 1;
+        let was = std::mem::replace(&mut self.volpop, VolPop { turn, ..Default::default() });
+        if was.open {
             cx.notify();
         }
     }
 
+    /// The pointer came or went. Opening waits a moment so passing by doesn't
+    /// flash it, closing waits so the way up to the slider may be sloppy.
+    fn volpop_over(&mut self, over: bool, cx: &mut Context<Self>) {
+        if self.volpop.over == over {
+            return;
+        }
+        self.volpop.over = over;
+        self.volpop.turn += 1;
+        if self.volpop.open == over {
+            return;
+        }
+        let turn = self.volpop.turn;
+        let wait = Duration::from_millis(if over { 90 } else { 260 });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.volpop.turn != turn {
+                    return;
+                }
+                if over {
+                    s.volpop.open = true;
+                    cx.notify();
+                } else {
+                    s.close_volpop(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub fn render_vol_btn(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let t = ui::theme(cx);
+        let muted = self.player.volume < 0.01;
         div()
+            .id("vp-box")
             .relative()
             .flex_none()
             .child(ui::anchor("vp"))
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                // Once open, the slider watches the pointer itself.
+                if *over || !this.volpop.open {
+                    this.volpop_over(*over, cx);
+                }
+            }))
             .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                 let dy = f32::from(e.delta.pixel_delta(window.line_height()).y);
                 this.nudge_volume(dy, e.modifiers.shift, cx);
@@ -38,15 +83,11 @@ impl Tarn {
             }))
             .child(
                 IconBtn::new("vp-btn", "VolumeHighIcon", 20.)
-                    .alt("VolumeMute01Icon", self.player.volume < 0.01)
+                    .alt("VolumeMute01Icon", muted)
                     .btn(Btn::Lg)
                     .round()
                     .render(&t)
-                    .tooltip(ui::tooltip(tr("Volume")))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.volpop.open = !this.volpop.open;
-                        cx.notify();
-                    })),
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
             )
             .into_any_element()
     }
@@ -68,8 +109,8 @@ impl Tarn {
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         let (l, top, r, _) = ui::anchor_rect("vp")?;
         let v = self.player.volume.clamp(0., 1.);
-        let muted = v < 0.01;
         let w = 52.;
+        let box_l = ((l + r - w) / 2.).clamp(8., (vw - w - 8.).max(8.));
         let me = cx.entity().downgrade();
         let track = div()
             .id("vp-track")
@@ -86,7 +127,19 @@ impl Tarn {
                         let span = (f32::from(b.top()), f32::from(b.size.height));
                         let _ = me.update(cx, |s, _| s.volpop.span = span);
                         // Followed on the whole window, so a drag may leave
-                        // the track.
+                        // the track. The gap down to the button counts as over.
+                        let m = me.clone();
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Capture {
+                                let (x, y) = (f32::from(e.position.x), f32::from(e.position.y));
+                                let over = ui::over_anchor("vp", e.position)
+                                    || x >= box_l && x <= box_l + w && y >= span.0 - 46. && y <= top + 4.;
+                                let _ = m.update(cx, |s, cx| {
+                                    let over = over || s.volpop.drag;
+                                    s.volpop_over(over, cx)
+                                });
+                            }
+                        });
                         let m = me.clone();
                         window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                             if phase == gpui::DispatchPhase::Bubble {
@@ -126,10 +179,10 @@ impl Tarn {
             .id("volpop")
             .absolute()
             .bottom(px((vh - top + 8.).max(8.)))
-            .left(px(((l + r - w) / 2.).clamp(8., (vw - w - 8.).max(8.))))
+            .left(px(box_l))
             .w(px(w))
             .pt(px(12.))
-            .pb(px(4.))
+            .pb(px(14.))
             .flex()
             .flex_col()
             .items_center()
@@ -149,21 +202,13 @@ impl Tarn {
             }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                // Its own button closes it by itself.
+                // Its own button mutes, and the slider shows it.
                 if !ui::over_anchor("vp", e.position) {
                     this.close_volpop(cx);
                 }
             }))
             .child(ui::txt(12., 16., 600., t.text_2).child(format!("{}", (v * 100.).round())))
             .child(track)
-            .child(
-                IconBtn::new("vp-mute", "VolumeHighIcon", 20.)
-                    .alt("VolumeMute01Icon", muted)
-                    .round()
-                    .render(&t)
-                    .tooltip(ui::tooltip(if muted { tr("Unmute") } else { tr("Mute") }))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
-            )
             .child(ui::overlay_mark("volume"));
         Some(deferred(div().absolute().inset_0().child(pop)).with_priority(40).into_any_element())
     }

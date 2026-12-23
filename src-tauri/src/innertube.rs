@@ -237,65 +237,23 @@ impl InnerTube {
                 }),
             )
             .await?;
-        let mut out: Vec<Track> = Vec::new();
-        walk(&v, &mut |key, val| {
-            if key != "playlistPanelVideoRenderer" {
-                return;
-            }
-            let Some(id) = val["videoId"].as_str().filter(|s| s.len() == 11) else {
-                return;
-            };
-            let title = yt_text(&val["title"]).unwrap_or_default();
-            let mut artists = Vec::new();
-            let mut artist_ids = Vec::new();
-            let mut album = None;
-            let mut album_id = None;
-            if let Some(runs) = val.pointer("/longBylineText/runs").and_then(|r| r.as_array()) {
-                // "Artist[, Artist] • Album • Year" or "Artist • 1.2M views". The
-                // first part is the artists, linked to a channel or not: small
-                // uploaders' names often come as plain text, and dropping
-                // those left songs with no artist at all.
-                let mut part = 0;
-                for r in runs {
-                    let t = r["text"].as_str().unwrap_or("").trim();
-                    let bid = r
-                        .pointer("/navigationEndpoint/browseEndpoint/browseId")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or("");
-                    if t == "•" {
-                        part += 1;
-                        continue;
-                    }
-                    if t.is_empty() || t == "&" || t == "," {
-                        continue;
-                    }
-                    if bid.starts_with("UC") {
-                        artists.push(t.to_string());
-                        artist_ids.push(bid.to_string());
-                    } else if bid.starts_with("MPRE") {
-                        album = Some(t.to_string());
-                        album_id = Some(bid.to_string());
-                    } else if part == 0 && bid.is_empty() && !artists.iter().any(|a| a == t) {
-                        artists.push(t.to_string());
-                    }
-                }
-            }
-            out.push(Track {
-                id: id.to_string(),
-                title,
-                artists,
-                artist_ids,
-                album,
-                album_id,
-                duration: duration_of(&val["lengthText"]).or_else(|| {
-                    yt_text(&val["lengthText"]).and_then(|t| parse_mmss(&t))
+        Ok(dedup_tracks(panel_tracks(&v)))
+    }
+
+    /// What YouTube Music's own queue says about one song: title, artists,
+    /// album, whether it is an episode.
+    pub async fn track_info(&self, video_id: &str) -> Result<Option<Track>> {
+        let v = self
+            .post(
+                "next",
+                json!({
+                    "videoId": video_id,
+                    "enablePersistentPlaylistPanel": true,
+                    "isAudioOnly": true,
                 }),
-                cover: thumb_of(&val["thumbnail"]),
-                is_video: false,
-                is_episode: is_episode_json(val),
-            });
-        });
-        Ok(dedup_tracks(out))
+            )
+            .await?;
+        Ok(panel_tracks(&v).into_iter().find(|t| t.id == video_id))
     }
 
     /// Browse Home. `on_partial` is called as soon as the first browse page
@@ -1270,9 +1228,11 @@ fn parse_responsive(r: &Value) -> Option<ShelfItem> {
     let duration = duration_of(r);
     if let Some(vid) = video_id {
         let is_episode = is_episode_json(r);
-        let artists = if is_episode {
-            // The "artist" of an episode is its show, which is not a channel.
-            episode_show_of(r).map(|(name, _)| vec![name]).unwrap_or_default()
+        // The "artist" of an episode is its show, which is not a channel.
+        let show = is_episode.then(|| episode_show_of(r)).flatten().map(|(name, _)| name);
+        let artist_ids = if is_episode { Vec::new() } else { artist_ids };
+        let artists = if let Some(name) = show {
+            vec![name]
         } else if artists.is_empty() {
             subtitle
                 .as_ref()
@@ -1302,7 +1262,7 @@ fn parse_responsive(r: &Value) -> Option<ShelfItem> {
             browse_id,
             params,
             is_episode,
-            artist_ids: if is_episode { Vec::new() } else { artist_ids },
+            artist_ids,
             ..Default::default()
         });
     }
@@ -1641,6 +1601,69 @@ fn ms_of(v: &Value) -> Option<f64> {
         .or_else(|| v.as_f64())
 }
 
+/// The songs of a watch queue (`next` response).
+fn panel_tracks(v: &Value) -> Vec<Track> {
+    let mut out: Vec<Track> = Vec::new();
+    walk(v, &mut |key, val| {
+        if key != "playlistPanelVideoRenderer" {
+            return;
+        }
+        let Some(id) = val["videoId"].as_str().filter(|s| s.len() == 11) else {
+            return;
+        };
+        let title = yt_text(&val["title"]).unwrap_or_default();
+        let mut artists = Vec::new();
+        let mut artist_ids = Vec::new();
+        let mut album = None;
+        let mut album_id = None;
+        if let Some(runs) = val.pointer("/longBylineText/runs").and_then(|r| r.as_array()) {
+            // "Artist[, Artist] • Album • Year" or "Artist • 1.2M views". The
+            // first part is the artists, linked to a channel or not: small
+            // uploaders' names often come as plain text, and dropping
+            // those left songs with no artist at all.
+            let mut part = 0;
+            for r in runs {
+                let t = r["text"].as_str().unwrap_or("").trim();
+                let bid = r
+                    .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
+                if t == "•" {
+                    part += 1;
+                    continue;
+                }
+                if t.is_empty() || t == "&" || t == "," {
+                    continue;
+                }
+                if bid.starts_with("UC") {
+                    artists.push(t.to_string());
+                    artist_ids.push(bid.to_string());
+                } else if bid.starts_with("MPRE") {
+                    album = Some(t.to_string());
+                    album_id = Some(bid.to_string());
+                } else if part == 0 && !artists.iter().any(|a| a == t) {
+                    artists.push(t.to_string());
+                }
+            }
+        }
+        out.push(Track {
+            id: id.to_string(),
+            title,
+            artists,
+            artist_ids,
+            album,
+            album_id,
+            duration: duration_of(&val["lengthText"]).or_else(|| {
+                yt_text(&val["lengthText"]).and_then(|t| parse_mmss(&t))
+            }),
+            cover: thumb_of(&val["thumbnail"]),
+            is_video: false,
+            is_episode: is_episode_json(val),
+        });
+    });
+    out
+}
+
 /// Counterpart video id + segment map for `video_id` in a `next` response.
 fn parse_counterpart(v: &Value, video_id: &str) -> Option<(String, Vec<crate::bgvideo::VideoSeg>)> {
     let mut found = None;
@@ -1718,21 +1741,37 @@ const PODCAST_SHOW_PAGE: &str = "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE";
 const SEARCH_PODCASTS: &str = "EgWKAQJQAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D";
 const SEARCH_EPISODES: &str = "EgWKAQJIAWoQEAMQBBAJEAoQBRAREBAQFQ%3D%3D";
 
-/// True when a renderer plays a podcast episode: its video type says so, or
-/// it links to an episode page or to the show it belongs to. A song's row
-/// never carries any of these.
+/// True when a renderer plays a podcast episode. The video type decides when
+/// there is one: a song uploaded by a fan can still link a podcast in its
+/// menu, or carry the episode type because its uploader keeps songs in a
+/// "podcast" playlist. Such a row names a channel, an episode names its show.
 pub(crate) fn is_episode_json(r: &Value) -> bool {
+    let mut kind: Option<String> = None;
+    let mut linked = false;
+    walk(r, &mut |key, val| match key {
+        "musicVideoType" if kind.is_none() => kind = val.as_str().map(str::to_string),
+        "pageType" => linked |= matches!(val.as_str(), Some(EPISODE_PAGE) | Some(PODCAST_SHOW_PAGE)),
+        "browseId" => linked |= val.as_str().is_some_and(|s| s.starts_with("MPED") || s.starts_with("MPSP")),
+        _ => {}
+    });
+    match kind.as_deref() {
+        Some(EPISODE_VIDEO_TYPE) => episode_show_of(r).is_some() || !names_a_channel(r),
+        Some(_) => false,
+        None => linked,
+    }
+}
+
+/// Some text of the row links to an artist or a channel.
+fn names_a_channel(r: &Value) -> bool {
     let mut hit = false;
     walk(r, &mut |key, val| {
-        if hit {
-            return;
+        if key == "runs" {
+            hit |= val.as_array().into_iter().flatten().any(|run| {
+                run.pointer("/navigationEndpoint/browseEndpoint/browseId")
+                    .and_then(|x| x.as_str())
+                    .is_some_and(|id| id.starts_with("UC") || id.starts_with("MPLA"))
+            });
         }
-        hit = match key {
-            "musicVideoType" => val.as_str() == Some(EPISODE_VIDEO_TYPE),
-            "pageType" => matches!(val.as_str(), Some(EPISODE_PAGE) | Some(PODCAST_SHOW_PAGE)),
-            "browseId" => val.as_str().is_some_and(|s| s.starts_with("MPED") || s.starts_with("MPSP")),
-            _ => false,
-        };
     });
     hit
 }
@@ -3192,6 +3231,69 @@ mod podcast_tests {
         let song = parse_responsive(&song_row()).unwrap().as_track().unwrap();
         assert!(!song.is_episode);
         assert_eq!(song.artist_ids, vec!["UCartist000000000000000".to_string()]);
+    }
+
+    /// A liked fan upload: links its uploader's channel, but YouTube also
+    /// puts podcast marks on it.
+    fn upload_row(kind: &str) -> Value {
+        json!({
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [ {
+                    "text": "A Song (Radio Edit)",
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "uploadupl12",
+                        "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": kind } } } }
+                } ] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                    { "text": "Some Singer", "navigationEndpoint": { "browseEndpoint": {
+                        "browseId": "UCuploader0000000000000",
+                        "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL" } } } } }
+                ] } } }
+            ],
+            "playlistItemData": { "videoId": "uploadupl12" },
+            "menu": { "menuRenderer": { "items": [ { "menuNavigationItemRenderer": {
+                "text": { "runs": [ run("Go to podcast") ] },
+                "navigationEndpoint": { "browseEndpoint": { "browseId": "MPSPPLuploads1234",
+                    "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" } } } } } } ] } }
+        })
+    }
+
+    #[test]
+    fn uploads_with_podcast_marks_stay_songs_and_keep_their_artist() {
+        for kind in ["MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"] {
+            let t = parse_responsive(&upload_row(kind)).unwrap().as_track().unwrap();
+            assert!(!t.is_episode, "{kind}");
+            assert_eq!(t.artists, vec!["Some Singer".to_string()], "{kind}");
+            assert_eq!(t.artist_ids, vec!["UCuploader0000000000000".to_string()], "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_episode_without_a_show_link_still_has_a_name() {
+        let mut r = episode_row();
+        r["flexColumns"][1]["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"] = json!([run("Some Show")]);
+        let t = parse_responsive(&r).unwrap().as_track().unwrap();
+        assert!(t.is_episode);
+        assert_eq!(t.artists, vec!["Some Show".to_string()]);
+    }
+
+    #[test]
+    fn queue_rows_keep_the_artist() {
+        let v = json!({ "contents": [ { "playlistPanelVideoRenderer": {
+            "videoId": "uploadupl12",
+            "title": { "runs": [ run("A Song (Radio Edit)") ] },
+            "longBylineText": { "runs": [
+                { "text": "Some Singer", "navigationEndpoint": { "browseEndpoint": { "browseId": "UCuploader0000000000000" } } },
+                run(" • "), run("1.2M views")
+            ] },
+            "navigationEndpoint": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": {
+                "musicVideoType": "MUSIC_VIDEO_TYPE_UGC" } } } }
+        } } ] });
+        let t = panel_tracks(&v);
+        assert_eq!(t.len(), 1);
+        assert!(!t[0].is_episode);
+        assert_eq!(t[0].artists, vec!["Some Singer".to_string()]);
     }
 
     #[test]
