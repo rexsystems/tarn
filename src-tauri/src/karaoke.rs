@@ -344,7 +344,7 @@ mod tests {
     fn takes_the_centre_and_leaves_the_rest() {
         let mut k = Karaoke::new(SR, 1.0);
         let y = run(&mut k, 4, song);
-        assert!(!mono());
+        assert!(!k.is_mono);
         assert!(level(&y, 0, 440.0) < 5000.0 * 0.05, "voice {}", level(&y, 0, 440.0));
         assert!(level(&y, 1, 880.0) < 3000.0 * 0.05);
         assert!((level(&y, 0, 70.0) - 6000.0).abs() < 300.0, "bass {}", level(&y, 0, 70.0));
