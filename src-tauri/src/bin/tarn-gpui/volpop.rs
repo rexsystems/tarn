@@ -1,12 +1,12 @@
 //! Volume on a narrow player bar: one button, with the slider standing up
-//! above it while the pointer is over either. A click mutes.
+//! above it, bare, while the pointer is over either. A click mutes.
 
 use gpui::{canvas, deferred, div, prelude::*, px, AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window};
 
 use std::time::Duration;
 
 use crate::app::Tarn;
-use crate::theme::{hex, mix, with_alpha};
+use crate::theme::{hex, mix};
 use crate::ui::{self, Btn, IconBtn};
 
 const TALL: f32 = 128.;
@@ -109,13 +109,13 @@ impl Tarn {
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         let (l, top, r, _) = ui::anchor_rect("vp")?;
         let v = self.player.volume.clamp(0., 1.);
-        let w = 52.;
+        let w = 36.;
         let box_l = ((l + r - w) / 2.).clamp(8., (vw - w - 8.).max(8.));
         let me = cx.entity().downgrade();
         let track = div()
             .id("vp-track")
             .relative()
-            .w(px(36.))
+            .w(px(w))
             .h(px(TALL))
             .flex()
             .justify_center()
@@ -133,7 +133,7 @@ impl Tarn {
                             if phase == gpui::DispatchPhase::Capture {
                                 let (x, y) = (f32::from(e.position.x), f32::from(e.position.y));
                                 let over = ui::over_anchor("vp", e.position)
-                                    || x >= box_l && x <= box_l + w && y >= span.0 - 46. && y <= top + 4.;
+                                    || x >= box_l && x <= box_l + w && y >= span.0 - 12. && y <= top + 4.;
                                 let _ = m.update(cx, |s, cx| {
                                     let over = over || s.volpop.drag;
                                     s.volpop_over(over, cx)
@@ -162,11 +162,11 @@ impl Tarn {
                 .inset_0(),
             )
             .child(
-                div().relative().w(px(6.)).h_full().rounded_full().bg(with_alpha(t.text, 0.16)).child(
+                div().relative().w(px(6.)).h_full().rounded_full().bg(mix(t.bg_elev, t.text, 0.72)).shadow(vec![ui::shadow(0., 1., 6., hex(0x000000).alpha(0.45))]).child(
                     div().absolute().bottom_0().left_0().w_full().h(gpui::relative(v)).rounded_full().bg(t.accent),
                 ),
             )
-            .child(div().absolute().left(px(11.)).bottom(px(v * (TALL - 14.))).size(px(14.)).rounded_full().bg(t.text))
+            .child(div().absolute().left(px(11.)).bottom(px(v * (TALL - 14.))).size(px(14.)).rounded_full().bg(t.text).shadow(vec![ui::shadow(0., 1., 4., hex(0x000000).alpha(0.45))]))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| {
@@ -181,19 +181,8 @@ impl Tarn {
             .bottom(px((vh - top + 8.).max(8.)))
             .left(px(box_l))
             .w(px(w))
-            .pt(px(12.))
-            .pb(px(14.))
             .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(10.))
-            .rounded(px(16.))
-            .border_1()
-            .border_color(t.line_2)
-            .bg(mix(t.bg_elev, hex(0x0c0b0a), 0.96))
-            .shadow(vec![ui::shadow(0., 12., 40., t.shadow_color())])
-            .font_family(ui::FONT)
-            .font_features(ui::features())
+            .justify_center()
             .occlude()
             .on_scroll(cx.listener(|this, e: &gpui::ScrollEvent, window, cx| {
                 let dy = f32::from(e.delta.pixel_delta(window.line_height()).y);
@@ -207,7 +196,6 @@ impl Tarn {
                     this.close_volpop(cx);
                 }
             }))
-            .child(ui::txt(12., 16., 600., t.text_2).child(format!("{}", (v * 100.).round())))
             .child(track)
             .child(ui::overlay_mark("volume"));
         Some(deferred(div().absolute().inset_0().child(pop)).with_priority(40).into_any_element())
