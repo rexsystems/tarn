@@ -56,6 +56,7 @@ pub fn resolve(pref: &str) -> Locale {
 
 pub fn set_locale(l: Locale) {
     *LOCALE.write() = l;
+    tarn_lib::dj::speak_ro(l == Locale::Ro);
 }
 
 pub fn locale() -> Locale {

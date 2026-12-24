@@ -6,6 +6,7 @@
 pub mod lines;
 pub mod voice;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,10 +22,23 @@ use lines::{About, Lang, Talker, When};
 /// What is left of the music under the voice.
 const UNDER: f32 = 0.2;
 
+/// The language of the app's menus, which the DJ speaks too. Not
+/// `Settings::language`: that is what YouTube Music answers in.
+static RO: AtomicBool = AtomicBool::new(false);
+
+pub fn speak_ro(on: bool) {
+    RO.store(on, Ordering::Relaxed);
+}
+
+fn lang() -> Lang {
+    if RO.load(Ordering::Relaxed) { Lang::Ro } else { Lang::En }
+}
+
 struct Ready {
     /// The songs it is about.
     from: String,
     to: String,
+    lang: Lang,
     /// None: it couldn't be made, don't try again for these two.
     pcm: Option<Arc<Vec<f32>>>,
 }
@@ -58,8 +72,8 @@ fn speak(text: &str, lang: Lang, voice: usize) -> Result<Arc<Vec<f32>>, String> 
 }
 
 /// Say something now, to hear the voice in Settings.
-pub fn sample(lang: &str, voice: usize) -> Result<(), String> {
-    let l = Lang::of(lang);
+pub fn sample(voice: usize) -> Result<(), String> {
+    let l = lang();
     let text = match l {
         Lang::Ro => "Salut! Eu o să-ți spun ce ai ascultat și ce urmează. Hai cu muzica!",
         Lang::En => "Hi! I'll be telling you what you just heard, and what's coming up. On with the music!",
@@ -81,9 +95,9 @@ pub fn follow(app: Arc<App>) {
         let mut talking: Option<(u64, String, String)> = None;
         loop {
             std::thread::sleep(Duration::from_millis(200));
-            let (on, every, voice, lang) = {
+            let (on, every, voice) = {
                 let s = app.settings.lock();
-                (s.talking_dj, s.dj_every.max(1), s.dj_voice as usize, s.language.clone())
+                (s.talking_dj, s.dj_every.max(1), s.dj_voice as usize)
             };
             if !on || !voice::have_model() {
                 if let Some((id, ..)) = talking.take() {
@@ -123,13 +137,13 @@ pub fn follow(app: Arc<App>) {
             let end = app.analysis.get(&now.id).map(|a| a.music_end_s as f64).filter(|e| *e > s.duration - 30.0 && *e > 30.0).unwrap_or(s.duration).min(s.duration);
             let blend = if app.player.should_crossfade(Some(&now), &to, false) { app.player.crossfade_secs() as f64 } else { 0.0 };
             let left = end - blend - s.position;
-            if ready.as_ref().is_none_or(|r| r.from != now.id || r.to != to.id) {
+            let l = lang();
+            if ready.as_ref().is_none_or(|r| r.from != now.id || r.to != to.id || r.lang != l) {
                 // Not while someone is skipping through, and not too early: the
                 // queue may still change.
                 if since.elapsed() < Duration::from_secs(4) || !(8.0..75.0).contains(&left) {
                     continue;
                 }
-                let l = Lang::of(&lang);
                 let text = talker.line(&now, &to, queue.get(next + 1), &about(&app, &now, &to), when(), l, &mut rand::thread_rng());
                 let t = Instant::now();
                 let pcm = match speak(&text, l, voice) {
@@ -142,7 +156,7 @@ pub fn follow(app: Arc<App>) {
                         None
                     }
                 };
-                ready = Some(Ready { from: now.id.clone(), to: to.id.clone(), pcm });
+                ready = Some(Ready { from: now.id.clone(), to: to.id.clone(), lang: l, pcm });
                 continue;
             }
             let Some(pcm) = ready.as_ref().and_then(|r| r.pcm.clone()) else { continue };

@@ -3,8 +3,9 @@
 
 use super::*;
 
-/// The DJ's voices, in the order the model has them.
-const DJS: [&str; tarn_lib::dj::voice::VOICES] = ["Mara", "Ioana", "Lia", "Eva", "Daria", "Vlad", "Luca", "Matei", "Radu", "Andrei"];
+/// The DJ's voices, in the order the model has them. Names that read well in
+/// any language: they aren't translated.
+const DJS: [&str; tarn_lib::dj::voice::VOICES] = ["Mara", "Nora", "Lia", "Eva", "Clara", "Max", "Luca", "Leo", "Adam", "Victor"];
 
 impl Tarn {
     pub(super) fn sec_extras(&mut self, tiny: bool, t: &Theme, cx: &mut Context<Self>) -> Vec<It> {
@@ -107,8 +108,8 @@ impl Tarn {
         }
         self.speech.busy = true;
         cx.notify();
-        let (lang, voice) = (self.settings.language.clone(), self.settings.dj_voice as usize);
-        let f = cx.global::<crate::bridge::Bridge>().run(async move { tokio::task::spawn_blocking(move || tarn_lib::dj::sample(&lang, voice)).await.map_err(|e| e.to_string()).and_then(|r| r) });
+        let voice = self.settings.dj_voice as usize;
+        let f = cx.global::<crate::bridge::Bridge>().run(async move { tokio::task::spawn_blocking(move || tarn_lib::dj::sample(voice)).await.map_err(|e| e.to_string()).and_then(|r| r) });
         cx.spawn(async move |this, cx| {
             let r = f.await;
             let _ = this.update(cx, |this, cx| {

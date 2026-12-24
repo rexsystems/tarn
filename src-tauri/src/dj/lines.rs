@@ -13,9 +13,6 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub fn of(app: &str) -> Self {
-        if app.starts_with("ro") { Lang::Ro } else { Lang::En }
-    }
     pub fn tag(self) -> &'static str {
         match self {
             Lang::Ro => "ro",
