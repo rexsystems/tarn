@@ -583,6 +583,10 @@ impl Tarn {
             let t1 = t.clone();
             out.push(MenuEntry::new(tr("Export as MP3"), move |this, _, cx| this.export_mp3(vec![t1.clone()], None, false, cx)).icon("MusicNote01Icon"));
         }
+        if self.can_mash(&t) && (online || local || self.off.playable.contains(&t.id)) {
+            let t1 = t.clone();
+            out.push(MenuEntry::new(tr("Mashup…"), move |this, _, cx| this.open_mash(t1.clone(), cx)).icon("BlendIcon"));
+        }
         if matches!(out.last(), Some(MenuEntry::Sep)) {
             out.pop();
         }

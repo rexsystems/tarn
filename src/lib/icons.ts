@@ -159,3 +159,5 @@ export { Image01Icon } from '@hugeicons/core-free-icons';
 export { ChampionIcon } from '@hugeicons/core-free-icons';
 export { SpotifyIcon } from '@hugeicons/core-free-icons';
 export { AlarmClockIcon } from '@hugeicons/core-free-icons';
+export { BlendIcon } from '@hugeicons/core-free-icons';
+export { ArrowLeftRightIcon } from '@hugeicons/core-free-icons';

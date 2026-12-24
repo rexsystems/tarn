@@ -211,6 +211,27 @@ pub fn rescan() {
     }
 }
 
+/// Take in a file Tarn just made, remembering its folder, and give it back as a
+/// song. Waits for the scan; None when that takes too long.
+#[cfg(feature = "stems")]
+pub(crate) fn adopt(path: &Path) -> Option<Track> {
+    let s = store()?;
+    let p = path.to_str()?;
+    let known = s.state.read().folders.iter().any(|f| under(p, &f.path));
+    if !known {
+        s.add(&[path.parent()?.to_path_buf()]);
+    }
+    s.start_scan();
+    let id = id_for(p);
+    for _ in 0..200 {
+        std::thread::sleep(Duration::from_millis(100));
+        if let Some(t) = s.state.read().list.iter().find(|t| t.id == id) {
+            return Some(t.clone());
+        }
+    }
+    None
+}
+
 /// The file behind a local id, whether or not it is still there.
 fn path_of(id: &str) -> Option<PathBuf> {
     store()?.state.read().files.get(id).map(|e| PathBuf::from(&e.path))

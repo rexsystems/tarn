@@ -556,6 +556,8 @@ pub struct Tarn {
     pub sing: crate::singing::SingUi,
     pub volpop: crate::volpop::VolPop,
     pub tv: crate::tv_ui::TvUi,
+    pub fresh: crate::fresh::FreshUi,
+    pub mash: crate::mash_ui::MashUi,
     pub alarm: crate::alarm::AlarmUi,
     pub votes: crate::votes_ui::VoteUi,
     pub quiz: crate::quiz_ui::QuizUi,
@@ -676,6 +678,8 @@ impl Tarn {
             sing: Tarn::init_sing(cx),
             volpop: Default::default(),
             tv: Default::default(),
+            fresh: crate::fresh::FreshUi::load(),
+            mash: Default::default(),
             alarm: crate::alarm::AlarmUi::load(),
             votes: Default::default(),
             quiz: Default::default(),
@@ -740,6 +744,7 @@ impl Tarn {
         me._events = Some(me.listen_events(cx));
         me.start_popovers(cx);
         me.start_alarm(cx);
+        me.start_fresh(cx);
         me.boot(cx);
         me.watch_party_code(cx);
         me.start_update_check(cx);
@@ -1145,6 +1150,11 @@ impl Tarn {
             "tv" => {
                 if let Ok(n) = serde_json::from_value(payload) {
                     self.on_tv(n, cx);
+                }
+            }
+            "mashup" => {
+                if let Ok(s) = serde_json::from_value(payload) {
+                    self.on_mash(s, cx);
                 }
             }
             "voices" => {

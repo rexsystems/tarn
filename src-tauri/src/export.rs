@@ -211,7 +211,7 @@ impl Exporter {
     }
 }
 
-async fn audio_bytes(ytm: &crate::ytm::Ytm, id: &str) -> Result<Vec<u8>> {
+pub(crate) async fn audio_bytes(ytm: &crate::ytm::Ytm, id: &str) -> Result<Vec<u8>> {
     if let Some(b) = ytm.cache.read_complete(id) {
         return Ok(b);
     }
@@ -228,7 +228,7 @@ async fn audio_bytes(ytm: &crate::ytm::Ytm, id: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-async fn cover_bytes(
+pub(crate) async fn cover_bytes(
     http: &reqwest::Client,
     offline: &crate::offline::Offline,
     url: &str,
@@ -269,17 +269,46 @@ async fn export_one(
     };
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || -> Result<()> {
-        let mp3 = transcode(audio)?;
-        let tmp = path.with_extension("mp3.part");
-        std::fs::write(&tmp, &mp3).with_context(|| format!("write {}", tmp.display()))?;
-        if let Err(e) = write_tags(&tmp, &track, cover) {
-            eprintln!("[export] tags for {}: {e}", track.id);
-        }
-        std::fs::rename(&tmp, &path).context("rename")?;
-        Ok(())
+        write_song(&path, &transcode(audio)?, &track, cover)
     })
     .await
     .map_err(|e| anyhow!("encoder task: {e}"))?
+}
+
+/// Save an MP3 with its tags, whole or not at all.
+pub(crate) fn write_song(path: &Path, mp3: &[u8], track: &Track, cover: Option<Vec<u8>>) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("mkdir {}", dir.display()))?;
+    }
+    let tmp = path.with_extension("mp3.part");
+    std::fs::write(&tmp, mp3).with_context(|| format!("write {}", tmp.display()))?;
+    if let Err(e) = write_tags(&tmp, track, cover) {
+        eprintln!("[export] tags for {}: {e}", track.id);
+    }
+    std::fs::rename(&tmp, path).context("rename")
+}
+
+fn encoder(channels: usize, rate: u32) -> Result<mp3lame_encoder::Encoder> {
+    let mut b = Builder::new().ok_or_else(|| anyhow!("lame init"))?;
+    b.set_num_channels(channels as u8).map_err(|e| anyhow!("lame channels: {e}"))?;
+    b.set_sample_rate(rate).map_err(|e| anyhow!("lame rate: {e}"))?;
+    b.set_brate(mp3lame_encoder::Bitrate::Kbps256).map_err(|e| anyhow!("lame bitrate: {e}"))?;
+    b.set_quality(Quality::NearBest).map_err(|e| anyhow!("lame quality: {e}"))?;
+    b.build().map_err(|e| anyhow!("lame build: {e}"))
+}
+
+/// Samples (-1..1) as a 256 kbps MP3.
+#[cfg(feature = "stems")]
+pub(crate) fn encode(left: &[f32], right: &[f32], rate: u32) -> Result<Vec<u8>> {
+    let mut e = encoder(2, rate)?;
+    let mut out = Vec::new();
+    for (left, right) in left.chunks(1 << 16).zip(right.chunks(1 << 16)) {
+        out.reserve(mp3lame_encoder::max_required_buffer_size(left.len()));
+        e.encode_to_vec(DualPcm { left, right }, &mut out).map_err(|e| anyhow!("encode: {e}"))?;
+    }
+    out.reserve(8192);
+    e.flush_to_vec::<FlushNoGap>(&mut out).map_err(|e| anyhow!("flush: {e}"))?;
+    Ok(out)
 }
 
 /// Decode an AAC/MP4 (or MP3) body and encode it as a 256 kbps MP3.
@@ -328,12 +357,7 @@ pub fn transcode(audio: Vec<u8>) -> Result<Vec<u8>> {
         let spec = *decoded.spec();
         if enc.is_none() {
             channels = spec.channels.count().clamp(1, 2);
-            let mut b = Builder::new().ok_or_else(|| anyhow!("lame init"))?;
-            b.set_num_channels(channels as u8).map_err(|e| anyhow!("lame channels: {e}"))?;
-            b.set_sample_rate(spec.rate).map_err(|e| anyhow!("lame rate: {e}"))?;
-            b.set_brate(mp3lame_encoder::Bitrate::Kbps256).map_err(|e| anyhow!("lame bitrate: {e}"))?;
-            b.set_quality(Quality::NearBest).map_err(|e| anyhow!("lame quality: {e}"))?;
-            enc = Some(b.build().map_err(|e| anyhow!("lame build: {e}"))?);
+            enc = Some(encoder(channels, spec.rate)?);
         }
         let cap = decoded.capacity() as u64;
         if buf.is_none() || buf_frames < cap {
@@ -384,11 +408,13 @@ fn write_tags(path: &Path, t: &Track, cover: Option<Vec<u8>>) -> Result<()> {
             tag.set_album_artist(first.clone());
         }
     }
-    tag.add_frame(frame::Comment {
-        lang: "eng".into(),
-        description: String::new(),
-        text: format!("https://music.youtube.com/watch?v={}", t.id),
-    });
+    if !t.id.is_empty() {
+        tag.add_frame(frame::Comment {
+            lang: "eng".into(),
+            description: String::new(),
+            text: format!("https://music.youtube.com/watch?v={}", t.id),
+        });
+    }
     if let Some(data) = cover {
         tag.add_frame(frame::Picture {
             mime_type: crate::offline::sniff_image(&data).into(),

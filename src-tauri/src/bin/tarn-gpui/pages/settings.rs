@@ -1403,7 +1403,8 @@ impl Tarn {
         let cw = (f32::from(vb.size.width) - 64.).max(320.);
         let narrow = cw <= 820.;
         let tiny = cw <= 600.;
-        let q = self.set.query.trim().to_lowercase();
+        // "noutati" finds "Noutăți" too.
+        let q = crate::filter::norm(&self.set.query);
 
         // ---- .set-head
         let tx_hover = t.text;
@@ -1478,13 +1479,13 @@ impl Tarn {
         let mut body = div().flex().flex_col().min_w_0();
         let mut any = false;
         for (id, title, sub, items) in secs {
-            let title_hit = !q.is_empty() && format!("{title}{sub}").to_lowercase().contains(&q);
+            let title_hit = !q.is_empty() && crate::filter::norm(&format!("{title} {sub}")).contains(&q);
             let last_row = items.last().is_some_and(|i| i.row);
             let n = items.len();
             let mut card = div().flex().flex_col().bg(t.glass_surface(t.bg_elev, false)).border_1().border_color(t.line_2).rounded(px(16.)).px(px(18.)).py(px(4.)).overflow_hidden();
             let mut shown = 0;
             for (k, it) in items.into_iter().enumerate() {
-                let hit = q.is_empty() || title_hit || it.text.to_lowercase().contains(&q);
+                let hit = q.is_empty() || title_hit || crate::filter::norm(&it.text).contains(&q);
                 if !hit {
                     continue;
                 }
@@ -1525,7 +1526,7 @@ impl Tarn {
         }
         if !q.is_empty() && !any {
             head = head.child(
-                div().px(px(4.)).py(px(24.)).text_size(px(14.)).line_height(px(20.)).text_color(t.text_3).child(format!("No settings match “{}”.", self.set.query)),
+                div().px(px(4.)).py(px(24.)).text_size(px(14.)).line_height(px(20.)).text_color(t.text_3).child(trf("No settings match “{q}”.", &[("q", &self.set.query)])),
             );
         }
 
@@ -2623,6 +2624,19 @@ impl Tarn {
             t,
             cx,
         ));
+        if !self.on_spotify() {
+            v.push(self.tog_row(
+                "fresh",
+                None,
+                tr("New from your artists"),
+                Some(tr("A notification and a shelf on Home when an artist you follow or play a lot puts something out")),
+                s.new_from_artists,
+                false,
+                |this, v, cx| this.set_s(cx, |s| s.new_from_artists = v),
+                t,
+                cx,
+            ));
+        }
         if self.auth.signed_in && !self.on_spotify() {
             v.push(self.tog_row(
                 "yt_history",

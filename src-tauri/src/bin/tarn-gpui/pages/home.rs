@@ -56,6 +56,7 @@ impl Tarn {
         }
         if home.is_some() {
             feed = feed.children(self.render_mix_shelf(cx));
+            feed = feed.children(self.render_fresh(cx));
         }
         if let Some(h) = &home {
             for (i, s) in h.shelves.iter().enumerate() {

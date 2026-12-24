@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Local, Months, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use tarn_lib::models::Track;
 
@@ -13,7 +13,7 @@ use crate::pages::stats::Listen;
 /// Playlist id of a mix inside the app ("mix:morning").
 pub const PREFIX: &str = "mix:";
 /// How far back the log is read.
-pub const DAYS: i64 = 365;
+pub const DAYS: i64 = 371;
 const DAY: i64 = 86400;
 const SIZE: usize = 30;
 /// Fewer songs than this isn't a mix.
@@ -26,7 +26,7 @@ pub fn is_mix(id: &str) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mix {
-    /// "daily" | "morning" | "night" | "rediscover"
+    /// "daily" | "morning" | "night" | "rediscover" | "year" | "month"
     pub id: String,
     pub tracks: Vec<Track>,
 }
@@ -41,6 +41,8 @@ impl Mix {
             "morning" => ("Morning", "What you usually play in the morning", 0xe8b04a),
             "night" => ("Late night", "What you usually play late at night", 0x5b6ee1),
             "rediscover" => ("Rediscover", "Favourites you haven't heard in a while", 0x3f9d8a),
+            "year" => ("A year ago", "What you were playing around this day last year", 0xb5566f),
+            "month" => ("A month ago", "What you were playing around this day last month", 0xb5566f),
             _ => ("Daily mix", "What you love lately, a new pick every day", 0xd3913d),
         }
     }
@@ -244,8 +246,36 @@ pub fn daily(input: &Input, now: DateTime<Local>) -> Vec<Mix> {
         }
     }
     add("rediscover", back);
+    mixes.extend(back_then(input.listens, now, usable));
     order(&mut mixes, now.hour());
     mixes
+}
+
+/// What was playing on this date a year ago, or a month ago when the log has
+/// nothing from then: the same songs in the same order. A day with too little
+/// takes in its neighbours, up to three on each side.
+fn back_then(listens: &[Listen], now: DateTime<Local>, usable: impl Fn(&Track) -> bool) -> Option<Mix> {
+    // Until four in the morning it is still the day before.
+    let day = |at: i64| Local.timestamp_opt(at - 4 * 3600, 0).earliest().map(|d| d.date_naive());
+    let today = day(now.timestamp())?;
+    for (id, months) in [("year", 12), ("month", 1)] {
+        let then = today.checked_sub_months(Months::new(months))?;
+        for around in 0..=3 {
+            let mut songs = HashSet::new();
+            let mut then: Vec<&Listen> = listens.iter().filter(|l| day(l.at).is_some_and(|d| (d - then).num_days().abs() <= around)).collect();
+            then.sort_by_key(|l| l.at);
+            let tracks: Vec<Track> = then
+                .iter()
+                .filter(|l| usable(&l.track) && songs.insert(song_of(&l.track)))
+                .map(|l| l.track.clone())
+                .take(100)
+                .collect();
+            if tracks.len() >= MIN {
+                return Some(Mix { id: id.into(), tracks });
+            }
+        }
+    }
+    None
 }
 
 /// The mix for this time of day goes first; the rest keep their order.
@@ -254,9 +284,10 @@ pub fn order(mixes: &mut [Mix], hour: u32) {
         "morning" if in_morning(hour) => 0,
         "night" if in_night(hour) => 0,
         "daily" => 1,
-        "morning" => 2,
-        "night" => 3,
-        _ => 4,
+        "year" | "month" => 2,
+        "morning" => 3,
+        "night" => 4,
+        _ => 5,
     };
     mixes.sort_by_key(rank);
 }
@@ -293,8 +324,8 @@ mod tests {
         let input = Input { listens: &listens, skips: &skips, liked: &liked, disliked: &disliked };
         let mixes = daily(&input, now);
         let ids: Vec<&str> = mixes.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["morning", "daily", "night", "rediscover"]);
-        for m in &mixes {
+        assert_eq!(ids, ["morning", "daily", "month", "night", "rediscover"]);
+        for m in mixes.iter().filter(|m| m.id != "month") {
             let set: HashSet<&str> = m.tracks.iter().map(|t| t.id.as_str()).collect();
             assert_eq!(set.len(), m.tracks.len());
             assert!(!set.contains("m2") && !set.contains("m3"));
@@ -303,9 +334,36 @@ mod tests {
             assert!(n.values().all(|c| *c <= PER_ARTIST));
         }
         let only = |i: usize, a: &str| mixes[i].tracks.iter().all(|t| t.id.starts_with(|c| a.contains(c)));
-        assert!(only(0, "ml") && only(2, "nl") && only(3, "ol"));
+        assert!(only(0, "ml") && only(3, "nl") && only(4, "ol"));
         assert_eq!(daily(&input, now), mixes);
         assert_ne!(daily(&input, now + chrono::Duration::days(1))[0], mixes[0]);
         assert!(daily(&Input { listens: &[], ..input }, now).is_empty());
+    }
+
+    #[test]
+    fn the_same_day_back_then() {
+        let now = Local.with_ymd_and_hms(2026, 12, 24, 20, 0, 0).unwrap();
+        let play = |y: i32, m: u32, d: u32, h: u32, i: usize| Listen {
+            at: Local.with_ymd_and_hms(y, m, d, h, i as u32 % 60, 0).unwrap().timestamp(),
+            secs: 190.,
+            track: track(format!("{y}-{m}-{d}-{i}"), "A".into()),
+        };
+        let ids = |l: &[Listen]| back_then(l, now, |_| true).map(|m| (m.id, m.tracks.into_iter().map(|t| t.id).collect::<Vec<_>>()));
+        // Enough on the day itself: that day alone, in order, each song once.
+        let mut l: Vec<Listen> = (0..5).map(|i| play(2026, 11, 23, 12, i)).collect();
+        l.extend((0..12).map(|i| play(2026, 11, 24, 12, i)));
+        l.extend((0..12).map(|i| play(2026, 11, 24, 22, i)));
+        l.push(play(2026, 11, 25, 2, 40));
+        l.push(play(2026, 11, 25, 9, 41));
+        let (id, songs) = ids(&l).unwrap();
+        assert_eq!((id.as_str(), songs.len()), ("month", 13));
+        assert_eq!((songs[0].as_str(), songs[12].as_str()), ("2026-11-24-0", "2026-11-25-40"));
+        // Too little on the day takes in the ones around it; a year goes first.
+        let mut y: Vec<Listen> = (0..6).map(|i| play(2025, 12, 22, 12, i)).collect();
+        y.extend((0..6).map(|i| play(2025, 12, 25, 12, i)));
+        assert!(ids(&y[..6]).is_none());
+        y.extend(l);
+        let (id, songs) = ids(&y).unwrap();
+        assert_eq!((id.as_str(), songs.len()), ("year", 12));
     }
 }

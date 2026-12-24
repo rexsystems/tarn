@@ -90,13 +90,17 @@ impl Backend {
         }
         #[cfg(feature = "stems")]
         {
-            let (host, host2) = (host.clone(), host.clone());
+            let (host, host2, host3) = (host.clone(), host.clone(), host.clone());
             crate::separate::set_emit(Arc::new(move |s| {
                 let _ = host.emit("voices", s.clone());
             }));
             crate::separate::follow(crate::VoiceDeck(app.clone()));
             crate::sing::follow(crate::VoiceDeck(app.clone()), move |f| {
                 let _ = host2.emit("sang", f);
+            });
+            let host = host3;
+            crate::mashup::set_emit(move |s| {
+                let _ = host.emit("mashup", s);
             });
         }
         if app.settings.lock().phone_remote {
@@ -209,6 +213,41 @@ impl Backend {
             let _ = host.emit("toast", why);
         };
         tauri::async_runtime::spawn_blocking(move || crate::tv::start(player, target, end)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    }
+
+    /// The latest of each artist (channel ids), one after another so as not to
+    /// be a burden, and with `page` YouTube's own page of new releases.
+    #[cfg(feature = "native")]
+    pub async fn latest_of(&self, artists: Vec<String>, page: bool) -> (Option<Vec<crate::models::ShelfItem>>, Vec<(String, Vec<crate::models::ShelfItem>)>) {
+        let ytm = &self.app.ytm;
+        let all = if page { ytm.new_releases().await.ok() } else { None };
+        let all = all.map(|h| h.shelves.into_iter().flat_map(|s| s.items).filter(|i| i.kind == "album").collect());
+        let mut out = vec![];
+        for id in artists {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            if let Ok(v) = ytm.artist_latest(&id).await {
+                out.push((id, v));
+            }
+        }
+        (all, out)
+    }
+
+    /// A notification of the system.
+    #[cfg(feature = "native")]
+    pub fn notify(&self, title: String, body: String) {
+        std::thread::spawn(move || crate::mpris::notify(&title, &body, 8000));
+    }
+
+    /// Put the voice of one song over the music of another ("mashup" events).
+    #[cfg(feature = "stems")]
+    pub fn mash_start(&self, voice: crate::models::Track, music: crate::models::Track, nth: usize) {
+        tauri::async_runtime::spawn(crate::mashup::start(self.app.inner().clone(), voice, music, nth));
+    }
+
+    /// Which songs of `pool` would go with `song` as the voice or the music.
+    #[cfg(feature = "stems")]
+    pub async fn mash_pairs(&self, song: crate::models::Track, sings: bool, pool: Vec<crate::models::Track>) -> Vec<(f32, crate::models::Track)> {
+        crate::mashup::pairs(&self.app, &song, sings, pool).await
     }
 
     #[cfg(feature = "native")]

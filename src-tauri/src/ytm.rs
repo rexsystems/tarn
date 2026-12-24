@@ -861,6 +861,14 @@ impl Ytm {
         })
     }
 
+    /// The latest albums and singles of an artist, as its page shows them:
+    /// newest first in each kind.
+    #[cfg(feature = "native")]
+    pub async fn artist_latest(&self, id: &str) -> Result<Vec<ShelfItem>> {
+        let a = self.rp.query().music_artist(id, false).await.map_err(|e| anyhow!("{e}"))?;
+        Ok(a.albums.iter().map(album_item).collect())
+    }
+
     /// Artist portrait only - skips albums-more / videos / duration enrichment.
     /// Used by Stats so top-artist circles aren't album or video thumbs.
     pub async fn artist_cover(&self, id: &str) -> Result<Option<String>> {

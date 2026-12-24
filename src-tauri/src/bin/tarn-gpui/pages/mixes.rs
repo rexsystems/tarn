@@ -15,7 +15,7 @@ use crate::store;
 use crate::theme::{hex, mix, with_alpha};
 use crate::ui;
 
-const KEY: &str = "tarn.mixes.v1";
+const KEY: &str = "tarn.mixes.v2";
 
 #[derive(Default)]
 pub struct MixState {

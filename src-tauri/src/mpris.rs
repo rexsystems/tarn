@@ -321,12 +321,15 @@ fn maybe_notify(app: &crate::App, t: &Track) {
     if !app.notifications_enabled() {
         return;
     }
-    let artists = t.artists.join(", ");
+    notify(&t.title, &t.artists.join(", "), 4000);
+}
+
+pub(crate) fn notify(title: &str, body: &str, ms: u32) {
     let mut n = notify_rust::Notification::new();
     n.appname(crate::win::APP_NAME)
-        .summary(&t.title)
-        .body(&artists)
-        .timeout(notify_rust::Timeout::Milliseconds(4000));
+        .summary(title)
+        .body(body)
+        .timeout(notify_rust::Timeout::Milliseconds(ms));
     #[cfg(windows)]
     {
         n.app_id(crate::win::APP_USER_MODEL_ID);

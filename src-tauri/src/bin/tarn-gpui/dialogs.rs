@@ -24,6 +24,8 @@ pub enum Dialog {
     Prompt(PromptDlg),
     /// The alarm: set it, or it is ringing.
     Alarm,
+    /// The voice of a song over the music of another.
+    Mash,
 }
 
 pub type PromptCb = Rc<dyn Fn(&mut Tarn, String, &mut Context<Tarn>)>;
@@ -84,6 +86,7 @@ pub struct DialogUi {
     pub imp_name: Entity<TextInput>,
     pub imp_text: Entity<TextInput>,
     pub prompt: Entity<TextInput>,
+    pub mash: Entity<TextInput>,
     /// The dialog box itself (keys when no field has focus).
     pub fh: FocusHandle,
     /// Field to focus on the next frame (`autofocus`).
@@ -228,7 +231,7 @@ pub fn parse_import(text: &str) -> Vec<ImportRow> {
 /// `.np-in` / `.ep-in` / `.in` around a [`TextInput`]. `ring`: WebKit's
 /// focus outline (2px rgb(47,110,186) outside the border).
 #[allow(clippy::too_many_arguments)]
-fn field(input: &Entity<TextInput>, focused: bool, py: f32, px_: f32, bg: gpui::Hsla, border: gpui::Hsla, focus_border: Option<gpui::Hsla>, grip: bool) -> gpui::Div {
+pub(crate) fn field(input: &Entity<TextInput>, focused: bool, py: f32, px_: f32, bg: gpui::Hsla, border: gpui::Hsla, focus_border: Option<gpui::Hsla>, grip: bool) -> gpui::Div {
     let ring = focused && focus_border.is_none();
     let bc = match focus_border {
         Some(f) if focused => f,
@@ -332,6 +335,7 @@ impl Tarn {
             imp_name: mk(tr("Playlist name"), false, 1, 13., cx),
             imp_text: mk("Imran Khan - Imaginary\nTussin - Uber".into(), true, 9, 13., cx),
             prompt: mk(String::new(), false, 1, 14., cx),
+            mash: mk(tr("Search a song"), false, 1, 13., cx),
             fh: cx.focus_handle(),
             focus: None,
             focus_box: false,
@@ -355,6 +359,7 @@ impl Tarn {
                     self.ep_save(cx);
                 }
             }
+            InputEvent::Changed(q) if *src == self.dlg.mash => self.mash_typed(q.trim().to_string(), cx),
             _ => cx.notify(),
         }
     }
@@ -960,12 +965,13 @@ impl Tarn {
             Dialog::ImportPlaylist(_) => self.render_imp(&t, window, cx),
             Dialog::Prompt(_) => self.render_prompt(&t, window, cx),
             Dialog::Alarm => self.render_alarm(&t, cx),
+            Dialog::Mash => self.render_mash(&t, window, cx),
         };
         let (a, close_on_down) = match self.dialog.as_ref()? {
             Dialog::NewPlaylist(_) => (0.5, false),
             Dialog::EditPlaylist(_) => (0.55, false),
             Dialog::ImportPlaylist(i) => (0.55, i.phase != ImpPhase::Running),
-            Dialog::Prompt(_) | Dialog::Alarm => (0.5, false),
+            Dialog::Prompt(_) | Dialog::Alarm | Dialog::Mash => (0.5, false),
         };
         let is_imp = matches!(self.dialog, Some(Dialog::ImportPlaylist(_)));
         let scrim = div()
@@ -1019,7 +1025,7 @@ impl Tarn {
                 cx.listener(|this, _, w, cx| {
                     cx.stop_propagation();
                     // A click on the box (not a field) moves focus to the box.
-                    let fields = [&this.dlg.np_name, &this.dlg.np_desc, &this.dlg.ep_title, &this.dlg.ep_desc, &this.dlg.imp_name, &this.dlg.imp_text, &this.dlg.prompt];
+                    let fields = [&this.dlg.np_name, &this.dlg.np_desc, &this.dlg.ep_title, &this.dlg.ep_desc, &this.dlg.imp_name, &this.dlg.imp_text, &this.dlg.prompt, &this.dlg.mash];
                     if !fields.iter().any(|f| f.read(cx).is_focused(w)) {
                         w.focus(&this.dlg.fh, cx);
                     }

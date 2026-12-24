@@ -293,6 +293,9 @@ impl Tarn {
             let singing = self.settings.karaoke;
             add("karaoke", tr("Karaoke"), on_off(singing), "Mic01Icon", "karaoke sing voice vocals voce canta", false, act!(|s, cx| s.set_karaoke(!singing, cx)));
         }
+        if let Some(t) = self.player.track.clone().filter(|t| self.can_mash(t)) {
+            add("mashup", tr("Mashup"), t.title.clone(), "BlendIcon", "mashup mash up mix voice combina voce remix", true, act!(|s, cx| s.open_mash(t.clone(), cx)));
+        }
         if self.player.track.is_some() && self.lyrics_ok {
             if sings {
                 add("sing", tr("Sing in fullscreen"), tr("Karaoke"), "Mic01Icon", "karaoke sing canta ecran", true, act!(|s, cx| s.sing_fullscreen(cx)));
@@ -355,7 +358,7 @@ impl Tarn {
             }));
         }
         type Flag = fn(&mut Settings) -> &mut bool;
-        let flags: [(&str, &str, &str, Flag); 8] = [
+        let flags: [(&str, &str, &str, Flag); 9] = [
             ("crossfade", "Crossfade", "fade tranzitie", |s| &mut s.crossfade),
             ("normalize", "Normalize volume", "loudness volum", |s| &mut s.normalize),
             ("autoplay", "Autoplay", "similar redare automata", |s| &mut s.autoplay),
@@ -363,6 +366,7 @@ impl Tarn {
             ("translate", "Translate lyrics", "lyrics versuri traducere", |s| &mut s.lyrics_translate),
             ("romanize", "Show how it reads", "lyrics versuri romanize pronunie", |s| &mut s.lyrics_romanize),
             ("mixes", "Daily mixes", "mix zilnic home", |s| &mut s.daily_mixes),
+            ("fresh", "New from your artists", "noutati lansari album artisti notificare release", |s| &mut s.new_from_artists),
             ("analytics", "Anonymous statistics", "analytics privacy statistici anonime", |s| &mut s.analytics),
         ];
         let mut now = self.settings.clone();

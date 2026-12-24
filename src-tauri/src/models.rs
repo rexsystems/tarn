@@ -469,6 +469,9 @@ pub struct Settings {
     /// Home: mixes made on this device from the listening history.
     #[serde(default = "default_true")]
     pub daily_mixes: bool,
+    /// Home: what your artists put out lately, and a notification about it.
+    #[serde(default = "default_true")]
+    pub new_from_artists: bool,
     /// Show a translation under each line (sends the lyrics to Google
     /// Translate, so off by default).
     #[serde(default)]
@@ -604,6 +607,7 @@ impl Default for Settings {
             lyrics_karaoke: true,
             lyrics_lrclib: true,
             daily_mixes: true,
+            new_from_artists: true,
             lyrics_translate: false,
             lyrics_romanize: false,
             lyrics_translate_to: String::new(),

@@ -332,6 +332,24 @@ pub fn decode_all(body: Arc<GrowingBody>) -> Result<(u32, Vec<i16>), String> {
     Ok((rate, out))
 }
 
+/// How many songs are being worked on, here or for a mashup.
+static SPLITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct Splitting;
+
+impl Splitting {
+    fn begin() -> Self {
+        SPLITS.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Splitting {
+    fn drop(&mut self) {
+        SPLITS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// Make the voice of a song, or finish one already begun. `at` says where the
 /// listener is (None: from the start). Blocks; `stop` ends it early.
 pub fn split(id: &str, body: Arc<GrowingBody>, at: &dyn Fn() -> Option<f64>, stop: &dyn Fn() -> bool, progress: &dyn Fn(f32)) -> Result<Arc<Stem>, String> {
@@ -339,6 +357,7 @@ pub fn split(id: &str, body: Arc<GrowingBody>, at: &dyn Fn() -> Option<f64>, sto
     if let Some(st) = load(id).filter(|x| x.complete()) {
         return Ok(st);
     }
+    let _busy = Splitting::begin();
     let clean = GrowingBody::from_complete(body.snapshot());
     let (rate, pcm) = decode_all(clean)?;
     // The model learned 44.1 kHz; 48 is close enough to go in as it is.
@@ -410,7 +429,7 @@ pub fn follow(deck: impl Deck) {
             if !deck.wanted() || !have_model() {
                 idle += 1;
                 // Half a minute unused: give the memory back.
-                if idle == 75 {
+                if idle % 75 == 0 && SPLITS.load(Ordering::SeqCst) == 0 {
                     engine::unload();
                 }
                 continue;

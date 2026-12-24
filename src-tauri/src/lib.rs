@@ -11,6 +11,8 @@ mod fx;
 pub mod ears;
 pub mod karaoke;
 pub mod separate;
+#[cfg(feature = "stems")]
+pub mod mashup;
 #[cfg(desktop)]
 pub mod sing;
 pub mod stem;

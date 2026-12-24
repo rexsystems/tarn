@@ -50,6 +50,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Synced lyrics from YouTube Music and [LRCLIB](https://lrclib.net), filled in letter by letter as they are sung
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, on the graphics card when there is one, and you can read along while it works. Words fill as they are sung. Needs a one-time model download of 82 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
 - Karaoke (switch it on in Settings, Sound): turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
+- Mashups: right-click a song, pick another, and Tarn puts the voice of one over the music of the other, on its beat and in its key. It suggests songs that fit from what you've played, and saves the result as an MP3 (desktop app)
 - Karaoke score: sing into the microphone, see your voice on the tune, and get points and stars at the end. Nothing is recorded (desktop app)
 - Lyrics on the desktop: the line being sung floats over your other windows (desktop app)
 - Share a few lines as a picture, with the cover and its colours, sized for a story or a post (desktop app)
@@ -60,7 +61,8 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 
 - Your liked songs, playlists, albums and artists once you sign in. Create, edit and reorder playlists, change who can see them and remove duplicates
 - Smart playlists that fill themselves from your likes, downloads and history, with rules for tempo, length, artist and play count
-- Daily mixes on Home, made on your computer from what you play: today's favourites, mornings, late nights, and songs you haven't heard in a while
+- Daily mixes on Home, made on your computer from what you play: today's favourites, mornings, late nights, songs you haven't heard in a while, and what you were playing on this day a month or a year ago
+- New from your artists: a shelf on Home and a notification when an artist you follow or play a lot puts something out (desktop app)
 - Spotify as a second music source (desktop app, needs Spotify Premium): your library, search and playlists, played through Spotify's own Soloist player. Set it up in Settings, Spotify
 - Import a playlist from a public Spotify or Apple Music link, a file exported from Apple Music or iTunes, or a pasted list of songs, and export one as CSV
 - Local files: add folders from your computer and play MP3, M4A, FLAC, OGG and WAV next to everything else, crossfades included. The files are not changed or uploaded
