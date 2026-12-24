@@ -103,6 +103,18 @@ impl Backend {
                 let _ = host.emit("mashup", s);
             });
         }
+        #[cfg(feature = "native")]
+        {
+            let (host, host2) = (host.clone(), host.clone());
+            crate::hum::set_emit(move |s| {
+                let _ = host.emit("hum", s);
+            });
+            crate::dj::voice::set_emit(move |s| {
+                let _ = host2.emit("speech", s);
+            });
+            crate::hum::follow(app.clone());
+            crate::dj::follow(app.clone());
+        }
         if app.settings.lock().phone_remote {
             let (app2, host2) = (app.clone(), host.clone());
             tauri::async_runtime::spawn(async move {
@@ -236,6 +248,44 @@ impl Backend {
     #[cfg(feature = "native")]
     pub fn notify(&self, title: String, body: String) {
         std::thread::spawn(move || crate::mpris::notify(&title, &body, 8000));
+    }
+
+    /// A whole song decoded, to cut a piece out of.
+    #[cfg(feature = "native")]
+    pub async fn snip_open(&self, t: crate::models::Track) -> Result<Arc<crate::snip::Song>, String> {
+        crate::snip::open(&self.app, t).await
+    }
+
+    #[cfg(feature = "native")]
+    pub async fn snip_bytes(&self, id: String) -> Result<Vec<u8>, String> {
+        crate::snip::bytes(&self.app, &id).await
+    }
+
+    /// Saves the piece, and offers it to the phone when there is a network.
+    #[cfg(feature = "native")]
+    pub async fn save_ringtone(&self, s: Arc<crate::snip::Song>, from: f64, to: f64, fades: bool, page: crate::send::Page) -> Result<(std::path::PathBuf, Option<crate::send::Offer>), String> {
+        let cover = crate::mashup::cover(&self.app, &s.track).await;
+        let path = tokio::task::spawn_blocking(move || s.save_ringtone(from, to, fades, cover)).await.map_err(|e| e.to_string())??;
+        let offer = crate::send::offer(path.clone(), page).await.ok();
+        Ok((path, offer))
+    }
+
+    /// Beats a minute of the songs that were measured.
+    #[cfg(feature = "native")]
+    pub fn tempos(&self, ids: &[String]) -> std::collections::HashMap<String, f64> {
+        self.app.analysis.step_bpms(ids)
+    }
+
+    /// Measure a song that is already here.
+    #[cfg(feature = "native")]
+    pub fn measure(&self, id: &str) {
+        crate::analyze_prefetched(&self.app.ytm, &self.app.player, id);
+    }
+
+    /// Play at this speed, in the song's own key; None: as the settings say.
+    #[cfg(feature = "native")]
+    pub fn set_pace(&self, speed: Option<f64>) {
+        self.app.player.set_pace(speed);
     }
 
     /// Put the voice of one song over the music of another ("mashup" events).

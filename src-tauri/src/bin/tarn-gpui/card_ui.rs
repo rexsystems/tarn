@@ -1,15 +1,20 @@
-//! "Share as picture": pick lines of the lyrics, see the picture, save or copy
-//! it. The drawing is in `card.rs`.
+//! "Share the lyrics": pick lines, see them as a picture or as a short video
+//! with the song's sound, save or copy it. The drawing is in `card.rs` and
+//! `clip.rs`.
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use gpui::{deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, Image, ImageFormat, MouseButton, Window};
+use gpui::{deferred, div, prelude::*, px, relative, AnyElement, ClipboardItem, Context, Image, ImageFormat, MouseButton, Window};
 
 use crate::app::Tarn;
+use crate::bridge::Bridge;
 use crate::card;
+use crate::clip;
 use crate::covers::{CoverState, Covers};
 use crate::i18n::{tr, trf};
-use crate::theme::rgba8;
+use crate::theme::{hex, rgba8};
 use crate::ui::{self, icon, BtnStyle};
 
 #[derive(Default)]
@@ -26,7 +31,18 @@ pub struct CardUi {
     from: usize,
     to: usize,
     square: bool,
+    /// A video instead of a picture; `timed` are the same lines with their
+    /// times, empty when those aren't known.
+    film: bool,
+    timed: Vec<clip::Line>,
+    secs: f64,
+    /// 0..=1 while the video is made.
+    making: Option<f32>,
+    stop: Arc<AtomicBool>,
+    made: Option<(PathBuf, Option<tarn_lib::send::Offer>)>,
+    error: Option<String>,
     image: Option<Arc<Image>>,
+    cover_file: Option<PathBuf>,
     busy: bool,
     gen: u64,
 }
@@ -42,6 +58,7 @@ impl Tarn {
         // Blank lines are pauses; the choice is made among the sung ones.
         let mut at = 0;
         let mut lines = vec![];
+        let mut timed = vec![];
         for (i, x) in l.lines.iter().enumerate() {
             let s = x.text.trim();
             if s.is_empty() || s == "♪" {
@@ -51,11 +68,19 @@ impl Tarn {
                 at = lines.len();
             }
             lines.push(s.to_string());
+            if let Some(at) = x.start_ms.filter(|_| l.synced) {
+                timed.push(clip::Line { text: s.to_string(), at: at as f64 / 1000., words: x.words.iter().map(|(ms, n)| (*ms as f64 / 1000., *n)).collect() });
+            }
+        }
+        // Spotify's sound can't be taken along.
+        if timed.len() != lines.len() || !self.settings.lyric_clips || tarn_lib::spotify::is_spotify(&t.id) {
+            timed.clear();
         }
         if lines.is_empty() {
             return;
         }
-        let to = (at + 1).min(lines.len() - 1);
+        let film = self.card.film && !timed.is_empty();
+        let to = (at + if film { 4 } else { 1 }).min(lines.len() - 1);
         self.close_menu(cx);
         self.card = CardUi {
             open: true,
@@ -67,10 +92,18 @@ impl Tarn {
             from: at,
             to,
             square: self.card.square,
+            film,
+            timed,
+            secs: self.player.duration,
             gen: self.card.gen + 1,
             ..Default::default()
         };
         self.card_draw(cx);
+    }
+
+    pub fn open_lyric_film(&mut self, cx: &mut Context<Self>) {
+        self.card.film = true;
+        self.open_lyric_card(None, cx);
     }
 
     pub fn open_recap_card(&mut self, recap: card::Recap, cover: Option<String>, cx: &mut Context<Self>) {
@@ -80,19 +113,60 @@ impl Tarn {
 
     pub fn close_card(&mut self, cx: &mut Context<Self>) {
         if self.card.open {
-            self.card = CardUi { square: self.card.square, gen: self.card.gen + 1, ..Default::default() };
+            self.card_stop();
+            self.card = CardUi { square: self.card.square, film: self.card.film, gen: self.card.gen + 1, ..Default::default() };
             cx.notify();
         }
     }
 
     /// Shift the run of chosen lines so it includes `i`, or shrink it.
     fn card_pick(&mut self, i: usize, cx: &mut Context<Self>) {
-        let (a, b) = pick_run(self.card.from, self.card.to, i);
+        let (a, b) = pick_run(self.card.from, self.card.to, i, self.card_most());
         (self.card.from, self.card.to) = (a, b);
         self.card_draw(cx);
     }
 
+    /// How many lines can be chosen.
+    fn card_most(&self) -> usize {
+        if self.card.film { clip::LINES } else { card::MAX_LINES }
+    }
+
+    /// Whatever was being made or offered is of no use any more.
+    fn card_stop(&mut self) {
+        self.card.stop.store(true, Ordering::Relaxed);
+        self.card.stop = Arc::default();
+        self.card.making = None;
+        self.card.error = None;
+        if self.card.made.take().is_some() {
+            tarn_lib::send::stop();
+        }
+    }
+
+    fn card_film(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.card.film = on;
+        self.card.to = self.card.to.min(self.card.from + self.card_most() - 1);
+        if on && self.card.to < self.card.from + 2 {
+            self.card.to = (self.card.from + 4).min(self.card.lines.len() - 1);
+        }
+        self.card_draw(cx);
+    }
+
+    /// The seconds of the song the video takes.
+    fn card_span(&self) -> (f64, f64) {
+        let c = &self.card;
+        let at = |i: usize| c.timed.get(i).map(|l| l.at);
+        let (a, b) = (at(c.from).unwrap_or(0.), at(c.to).unwrap_or(0.));
+        clip::span(a, b, at(c.to + 1), c.secs)
+    }
+
+    /// What the video needs: the chosen lines, and the next ones to be seen coming.
+    fn card_lines(&self) -> Vec<clip::Line> {
+        let c = &self.card;
+        c.timed[c.from.min(c.timed.len())..(c.to + 4).min(c.timed.len())].to_vec()
+    }
+
     fn card_draw(&mut self, cx: &mut Context<Self>) {
+        self.card_stop();
         self.card.gen += 1;
         self.card.busy = true;
         cx.notify();
@@ -132,8 +206,14 @@ impl Tarn {
             persona: r.persona.clone(),
             cover: None,
         });
+        self.card.cover_file = file.clone();
+        let film = (self.card.film && recap.is_none()).then(|| (self.card_lines(), self.card_span()));
         let task = cx.background_executor().spawn(async move {
             let cover = file.and_then(|f| std::fs::read(f).ok());
+            if let Some((lines, (from, to))) = film {
+                let s = clip::Stage::new(&card::Song { title, artists, cover }, &lines, size, to)?;
+                return s.still((lines.first()?.at + 0.9).min(to), from);
+            }
             match recap {
                 Some(r) => card::recap(&card::Recap { cover, ..r }),
                 None => card::lyrics(&card::Song { title, artists, cover }, &lines, size),
@@ -148,6 +228,81 @@ impl Tarn {
                     cx.notify();
                 }
             });
+        })
+        .detach();
+    }
+
+    fn card_make_film(&mut self, cx: &mut Context<Self>) {
+        if self.card.making.is_some() || self.card.timed.is_empty() {
+            return;
+        }
+        self.card_stop();
+        self.card.making = Some(0.);
+        cx.notify();
+        let c = &self.card;
+        let (gen, stop, file, id) = (c.gen, c.stop.clone(), c.cover_file.clone(), c.video_id.clone());
+        let (title, artists, lines, (from, to)) = (c.title.clone(), c.artists.clone(), self.card_lines(), self.card_span());
+        let size = if c.square { card::SQUARE } else { card::STORY };
+        let page = tarn_lib::send::Page {
+            title: c.title.clone(),
+            save: tr("Save the video"),
+            hint: tr("On an iPhone it lands in Files: open it there, tap Share, then Save Video. From there it goes in a story."),
+        };
+        let name = tarn_lib::snip::file_stem(&tarn_lib::models::Track { title: c.title.clone(), artists: vec![c.artists.clone()], ..Default::default() });
+        let share = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let bridge = cx.global::<Bridge>();
+        let Some(be) = bridge.be.clone() else { return };
+        let go = share.clone();
+        let made = bridge.run(async move {
+            let bytes = be.snip_bytes(id).await?;
+            let path = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
+                let sound = tarn_lib::snip::sound(bytes, from, to)?;
+                let cover = file.and_then(|f| std::fs::read(f).ok());
+                let stage = clip::Stage::new(&card::Song { title, artists, cover }, &lines, size, to).ok_or("Couldn't make the video")?;
+                let dir = dirs::video_dir().or_else(dirs::home_dir).unwrap_or_default().join("Tarn");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let path = tarn_lib::snip::free_name(&dir, &name, "mp4");
+                clip::film(&stage, &sound, from, to, &path, &|p| {
+                    go.store((p * 1000.) as u32, Ordering::Relaxed);
+                    !stop.load(Ordering::Relaxed)
+                })?;
+                Ok(path)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            let offer = tarn_lib::send::offer(path.clone(), page).await.ok();
+            Ok::<_, String>((path, offer))
+        });
+        cx.spawn(async move |this, cx| {
+            let r = made.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.card.gen != gen {
+                    return;
+                }
+                this.card.making = None;
+                match r {
+                    Some(Ok(m)) => this.card.made = Some(m),
+                    Some(Err(e)) if e == "cancelled" => {}
+                    Some(Err(e)) => this.card.error = Some(e),
+                    None => this.card.error = Some("Couldn't make the video".into()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(std::time::Duration::from_millis(120)).await;
+            let go = this.update(cx, |this, cx| {
+                if this.card.gen != gen || this.card.making.is_none() {
+                    return false;
+                }
+                this.card.making = Some(share.load(Ordering::Relaxed) as f32 / 1000.);
+                cx.notify();
+                true
+            });
+            if !go.unwrap_or(false) {
+                return;
+            }
         })
         .detach();
     }
@@ -213,7 +368,7 @@ impl Tarn {
             .flex()
             .items_center()
             .justify_between()
-            .child(ui::txt(18., 24., 700., t.text).child(tr("Share as picture")))
+            .child(ui::txt(18., 24., 700., t.text).child(tr(if self.card.timed.is_empty() { "Share as picture" } else { "Share the lyrics" })))
             .child(
                 div()
                     .id("card-x")
@@ -229,8 +384,16 @@ impl Tarn {
                     .child(icon("Cancel01Icon", 18.)),
             );
         let mut side = div().flex_1().min_w_0().h_full().flex().flex_col().gap(px(12.)).child(head);
+        let film = self.card.film && !self.card.timed.is_empty();
         if choose {
-            let mut shapes = div().flex_none().flex().gap(px(8.));
+            let mut shapes = div().flex_none().flex().flex_wrap().gap(px(8.));
+            if !self.card.timed.is_empty() {
+                for (id, label, on) in [("card-pic", "Picture", false), ("card-film", "Video", true)] {
+                    let style = if on == film { BtnStyle::GhostOn } else { BtnStyle::Ghost };
+                    shapes = shapes.child(ui::text_btn(id, tr(label), style, true, &t).on_click(cx.listener(move |this, _, _, cx| this.card_film(on, cx))));
+                }
+                shapes = shapes.child(div().w(px(1.)).h(px(20.)).my_auto().bg(t.line_2));
+            }
             for (id, label, sq) in [("card-story", "Story", false), ("card-square", "Square", true)] {
                 let style = if sq == square { BtnStyle::GhostOn } else { BtnStyle::Ghost };
                 shapes = shapes.child(ui::text_btn(id, tr(label), style, true, &t).on_click(cx.listener(move |this, _, _, cx| {
@@ -239,7 +402,7 @@ impl Tarn {
                 })));
             }
             side = side.child(shapes).child(
-                ui::txt(12., 16., 400., t.text_3).flex_none().child(trf("Click the lines you want, up to {n} in a row", &[("n", &card::MAX_LINES.to_string())])),
+                ui::txt(12., 16., 400., t.text_3).flex_none().child(trf("Click the lines you want, up to {n} in a row", &[("n", &self.card_most().to_string())])),
             );
             let mut list = div().id("card-lines").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap(px(2.));
             for (i, l) in self.card.lines.iter().enumerate() {
@@ -266,7 +429,10 @@ impl Tarn {
         } else {
             side = side.child(ui::txt(13., 19., 400., t.text_2).child(tr("Sized for a story, with your top songs and artists on it"))).child(div().flex_1());
         }
-        side = side.child(
+        if film {
+            side = side.child(self.card_film_foot(ready, &t, cx));
+        }
+        side = side.children((!film).then(|| {
             div()
                 .flex_none()
                 .flex()
@@ -282,8 +448,8 @@ impl Tarn {
                     if ready {
                         this.card_copy(cx)
                     }
-                }))),
-        );
+                })))
+        }));
         let boxed = div()
             .id("card-box")
             .w(px(if choose { (pw + 20. * 3. + 340.).min(vw - 32.) } else { (pw + 20. * 3. + 230.).min(vw - 32.) }))
@@ -324,10 +490,54 @@ impl Tarn {
     }
 }
 
+impl Tarn {
+    fn card_film_foot(&mut self, ready: bool, t: &crate::theme::Theme, cx: &mut Context<Self>) -> AnyElement {
+        if let Some((path, offer)) = self.card.made.clone() {
+            let b = self.send_box(offer.as_ref(), &path, t, cx);
+            return div().flex_none().p(px(12.)).rounded(px(14.)).bg(t.bg_active).child(b).into_any_element();
+        }
+        if let Some(p) = self.card.making {
+            return div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(ui::txt(12.5, 17., 550., t.text_2).child(trf("Making the video… {n}%", &[("n", &((p * 100.) as u32).to_string())])))
+                        .child(div().mt(px(6.)).h(px(4.)).rounded_full().bg(t.bg_active).child(div().h_full().rounded_full().bg(t.accent).w(relative(p.max(0.02))))),
+                )
+                .child(ui::text_btn("card-stop", tr("Stop"), BtnStyle::Ghost, true, t).on_click(cx.listener(|this, _, _, cx| {
+                    this.card_stop();
+                    cx.notify();
+                })))
+                .into_any_element();
+        }
+        let (from, to) = self.card_span();
+        let note = match &self.card.error {
+            Some(e) => ui::txt(12.5, 17., 500., hex(0xe5716a)).child(tr(e)),
+            None => ui::txt(12.5, 17., 500., t.text_3).child(trf("{n} seconds, with sound", &[("n", &((to - from).round() as u32).to_string())])),
+        };
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(ui::text_btn_ex("card-go", Some("FilmRoll01Icon"), tr("Make the video"), BtnStyle::Primary, false, t).when(!ready, |d| d.opacity(0.5)).on_click(cx.listener(move |this, _, _, cx| {
+                if ready {
+                    this.card_make_film(cx)
+                }
+            })))
+            .child(note.flex_1().min_w_0())
+            .into_any_element()
+    }
+}
+
 /// The new run after a click on line `i`: next to it grows, an end drops off,
-/// anywhere else starts over. Never longer than fits.
-fn pick_run(from: usize, to: usize, i: usize) -> (usize, usize) {
-    let full = to - from + 1 >= card::MAX_LINES;
+/// anywhere else starts over. Never longer than `most`.
+fn pick_run(from: usize, to: usize, i: usize, most: usize) -> (usize, usize) {
+    let full = to - from + 1 >= most;
     match i {
         _ if from == to && i == from => (from, to),
         _ if i == from => (from + 1, to),
@@ -341,7 +551,9 @@ fn pick_run(from: usize, to: usize, i: usize) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::pick_run;
+    fn pick_run(from: usize, to: usize, i: usize) -> (usize, usize) {
+        super::pick_run(from, to, i, 6)
+    }
 
     #[test]
     fn choosing_lines() {

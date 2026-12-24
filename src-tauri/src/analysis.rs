@@ -82,6 +82,18 @@ impl TrackAnalysis {
             .map(|g| g.bpm)
     }
 
+    /// The tempo one would walk or run to. Where the intro and the outro don't
+    /// agree, one of them was usually heard a third or a half off: the one
+    /// that people step to is taken.
+    #[cfg(feature = "native")]
+    pub fn step_bpm(&self) -> Option<f64> {
+        let usual = |b: f64| (84.0..=186.0).contains(&b);
+        match (self.head, self.tail) {
+            (Some(a), Some(b)) if a.confidence > 0.0 && b.confidence > 0.0 && (a.bpm / b.bpm - 1.0).abs() > 0.04 && usual(a.bpm) != usual(b.bpm) => Some(if usual(a.bpm) { a.bpm } else { b.bpm }),
+            _ => self.bpm(),
+        }
+    }
+
     /// Linear gain that brings this track to `target_lufs`, limited so the
     /// peak stays under -1 dBFS and the change within -12..+6 dB.
     pub fn gain_for(&self, target_lufs: f32) -> f32 {
@@ -160,6 +172,13 @@ impl Analyzer {
         ids.iter()
             .filter_map(|id| db.get(id).and_then(|a| a.bpm()).map(|b| (id.clone(), b)))
             .collect()
+    }
+
+    /// The same, as steps would count it.
+    #[cfg(feature = "native")]
+    pub fn step_bpms(&self, ids: &[String]) -> HashMap<String, f64> {
+        let db = self.db.lock();
+        ids.iter().filter_map(|id| db.get(id).and_then(|a| a.step_bpm()).map(|b| (id.clone(), b))).collect()
     }
 
     pub fn has(&self, id: &str) -> bool {

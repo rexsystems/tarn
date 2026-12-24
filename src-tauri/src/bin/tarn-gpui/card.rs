@@ -161,12 +161,12 @@ fn square_png(bytes: &[u8], px: u32) -> Option<Vec<u8>> {
     Some(out.into_inner())
 }
 
-/// The cover's colours, stretched out and darkened enough for white text.
-fn backdrop(cover: Option<&[u8]>, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+/// The cover shrunk to a few points, bright ones pulled down.
+fn small(cover: Option<&[u8]>, w: u32, h: u32) -> image::RgbImage {
     use image::imageops::{resize, FilterType};
     let mut small = match cover.and_then(|b| image::load_from_memory(b).ok()) {
-        Some(i) => resize(&i.to_rgb8(), 5, 7, FilterType::Triangle),
-        None => image::RgbImage::from_fn(5, 7, |_, y| image::Rgb([210 - y as u8 * 18, 130 - y as u8 * 12, 60])),
+        Some(i) => resize(&i.to_rgb8(), w, h, FilterType::Triangle),
+        None => image::RgbImage::from_fn(w, h, |_, y| image::Rgb([210 - y as u8 * 18, 130 - y as u8 * 12, 60])),
     };
     for p in small.pixels_mut() {
         let l = (0.3 * p[0] as f32 + 0.59 * p[1] as f32 + 0.11 * p[2] as f32).max(1.);
@@ -177,6 +177,13 @@ fn backdrop(cover: Option<&[u8]>, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
             *c = (v * to / l).clamp(0., 255.) as u8;
         }
     }
+    small
+}
+
+/// The cover's colours, stretched out and darkened enough for white text.
+fn backdrop(cover: Option<&[u8]>, w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+    use image::imageops::{resize, FilterType};
+    let small = small(cover, 5, 7);
     let big = resize(&small, w / 8, h / 8, FilterType::CatmullRom);
     let big = resize(&big, w, h, FilterType::Triangle);
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
@@ -248,6 +255,62 @@ pub fn lyrics(song: &Song, lines: &[String], size: (u32, u32)) -> Option<Vec<u8>
         }
     }
     finish(&svg, song.cover.as_deref(), size)
+}
+
+/// The top of a clip: cover, title and artists, and the name at the bottom, on
+/// nothing.
+pub fn header(song: &Song, size: (u32, u32), y: f32, art: f32) -> Option<tiny_skia::Pixmap> {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"##);
+    let tx = match song.cover.as_deref().and_then(|c| square_png(c, art as u32 * 2)) {
+        Some(c) => {
+            picture(&mut svg, "art", &c, 84., y, art, 22.);
+            84. + art + 36.
+        }
+        None => 84.,
+    };
+    let mid = y + art / 2.;
+    text(&mut svg, tx, mid - 6., 50., 700, 1., "", &fit(&song.title, 50., w - 84. - tx, 700));
+    text(&mut svg, tx, mid + 48., 38., 500, 0.75, "", &fit(&song.artists, 38., w - 84. - tx, 500));
+    let low = h - if size == STORY { 250. } else { 60. };
+    picture(&mut svg, "logo", LOGO, 84., low - 34., 46., 11.);
+    text(&mut svg, 146., low, 32., 700, 0.8, "", "Tarn");
+    svg.push_str("</svg>");
+    let tree = usvg::Tree::from_str(&svg, &options()).ok()?;
+    let mut map = tiny_skia::Pixmap::new(size.0, size.1)?;
+    resvg::render(&tree, tiny_skia::Transform::default(), &mut map.as_mut());
+    Some(map)
+}
+
+/// A line of lyrics broken into rows, each drawn in white on nothing (1080
+/// wide, the text at 84), with where each of its letters ends.
+pub fn text_rows(line: &str, size: f32, max: f32) -> Option<Vec<(tiny_skia::Pixmap, Vec<f32>)>> {
+    let h = (size * 1.45).ceil() as u32;
+    let mut out = vec![];
+    for r in wrap(line, size, max, 800) {
+        let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="{h}" viewBox="0 0 1080 {h}">"##);
+        text(&mut svg, 84., size * 1.02, size, 800, 1., &format!(r#"letter-spacing="{:.2}""#, -0.015 * size), &r);
+        svg.push_str("</svg>");
+        let tree = usvg::Tree::from_str(&svg, &options()).ok()?;
+        let mut map = tiny_skia::Pixmap::new(1080, h)?;
+        resvg::render(&tree, tiny_skia::Transform::default(), &mut map.as_mut());
+        // Whole beginnings are measured, so that pairs of letters count.
+        let mut starts: Vec<&str> = vec![];
+        for (i, c) in r.char_indices() {
+            if !c.is_whitespace() {
+                starts.push(&r[..i + c.len_utf8()]);
+            }
+        }
+        let k = size / 100.;
+        let ends = widths(&starts, 800).iter().zip(&starts).map(|(w, s)| (w - 1.5 * s.chars().count() as f32) * k).collect();
+        out.push((map, ends));
+    }
+    Some(out)
+}
+
+/// The cover's colours as a few points, dark enough for white text.
+pub fn colours(cover: Option<&[u8]>, w: u32, h: u32) -> Vec<[u8; 3]> {
+    small(cover, w, h).pixels().map(|p| p.0).collect()
 }
 
 /// What the Wrapped picture says, already translated.

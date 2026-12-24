@@ -176,6 +176,13 @@ fn lyrics_path(g: &Gen, id: &str) -> PathBuf {
     g.dir.join("lyrics").join(format!("{safe}.json"))
 }
 
+/// The best model that is already here, for a few seconds of singing.
+#[cfg(feature = "native")]
+pub(crate) fn installed() -> Option<(PathBuf, String)> {
+    let g = gen().filter(|_| available())?;
+    MODELS.iter().rev().map(|m| (model_path(g, m), m.id.to_string())).find(|(p, _)| p.is_file())
+}
+
 pub fn any_model() -> bool {
     gen().is_some_and(|g| MODELS.iter().any(|m| model_path(g, m).is_file()))
 }

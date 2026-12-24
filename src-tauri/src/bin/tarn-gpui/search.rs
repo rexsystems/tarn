@@ -541,6 +541,32 @@ impl Render for GlobalSearch {
                 }))
                 .child(icon("Cancel01Icon", 14.))
                 .into_any_element()
+        } else if focused && self.tarn.upgrade().is_some_and(|x| x.read(cx).settings.hum_search) {
+            let (h, tx) = (t.bg_hover, t.text);
+            div()
+                .id("gs-hum")
+                .absolute()
+                .right(px(6.))
+                .size(px(22.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(t.text_2)
+                .cursor_pointer()
+                .hover(move |s| s.bg(h).text_color(tx))
+                .tooltip(ui::tooltip(tr("Hum a song to find it")))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open = false;
+                    window.blur(cx);
+                    if let Some(x) = this.tarn.upgrade() {
+                        x.update(cx, |x, cx| x.open_hum(cx));
+                    }
+                    cx.notify();
+                }))
+                .child(icon("Mic01Icon", 14.))
+                .into_any_element()
         } else {
             div()
                 .absolute()

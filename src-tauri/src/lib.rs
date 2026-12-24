@@ -13,6 +13,19 @@ pub mod karaoke;
 pub mod separate;
 #[cfg(feature = "stems")]
 pub mod mashup;
+/// Laid over the music: the DJ's voice, a preview.
+#[cfg(feature = "native")]
+pub mod over;
+/// Finds the song somebody hums.
+#[cfg(feature = "native")]
+pub mod hum;
+/// Talks between songs, like on the radio.
+#[cfg(feature = "native")]
+pub mod dj;
+#[cfg(feature = "native")]
+pub mod send;
+#[cfg(feature = "native")]
+pub mod snip;
 #[cfg(desktop)]
 pub mod sing;
 pub mod stem;
@@ -203,6 +216,10 @@ impl App {
         // On from before it had a switch of its own.
         settings.karaoke_show |= settings.karaoke;
         separate::init(store.data_dir());
+        #[cfg(feature = "native")]
+        dj::voice::init(store.data_dir());
+        #[cfg(feature = "native")]
+        hum::init(store.data_dir());
         #[cfg(desktop)]
         sing::init(store.data_dir());
         stem::set_cut(settings.karaoke_ai_cut());
@@ -251,6 +268,7 @@ impl App {
         );
         player.set_eq(settings.eq_bands, settings.eq_enabled);
         player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb, settings.karaoke_cut());
+        player.set_measure(cfg!(feature = "native") && (settings.mashups || settings.run_mode));
         output::set_prefs(settings.output_device.clone(), settings.output_auto_switch);
         if settings.output_device.is_some() {
             player.set_output_device(settings.output_device.clone());
@@ -3328,6 +3346,7 @@ fn set_settings(app: AppS, handle: Host, settings: Settings) {
     settings.eq_bands = bands;
     app.player.set_eq(settings.eq_bands, settings.eq_enabled);
     app.player.set_fx(settings.speed, settings.speed_keep_pitch, settings.reverb, settings.karaoke_cut());
+    app.player.set_measure(cfg!(feature = "native") && (settings.mashups || settings.run_mode));
     stem::set_cut(settings.karaoke_ai_cut());
     {
         let before = output::prefs().0;

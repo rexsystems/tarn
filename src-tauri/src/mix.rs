@@ -832,6 +832,8 @@ impl MixerSource {
         } else {
             self.render_fx(g);
         }
+        #[cfg(feature = "native")]
+        crate::over::mix(&mut g.frame, g.sr, g.paused);
         g.frame_i = 1;
         g.frame.first().copied()
     }

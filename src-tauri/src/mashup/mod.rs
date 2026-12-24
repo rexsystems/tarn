@@ -272,7 +272,7 @@ fn short(t: &str) -> &str {
     }
 }
 
-async fn cover(app: &App, t: &Track) -> Option<Vec<u8>> {
+pub(crate) async fn cover(app: &App, t: &Track) -> Option<Vec<u8>> {
     let mut t = t.clone();
     t.ensure_cover();
     let c = t.cover?;

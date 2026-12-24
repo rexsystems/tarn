@@ -5,6 +5,8 @@
 
 mod integrations;
 
+pub mod extras;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -30,11 +32,12 @@ use crate::{bridge::Bridge, scrobble, store, widgets};
 #[path = "settings/spotify.rs"]
 mod spotify;
 
-pub const SET_SECS: [(&str, &str); 11] = [
+pub const SET_SECS: [(&str, &str); 12] = [
     ("general", "General"),
     ("playback", "Playback"),
     ("transitions", "Transitions"),
     ("sound", "Sound"),
+    ("extras", "Extras"),
     ("lyrics", "Lyrics & visuals"),
     ("storage", "Storage"),
     ("data", "Data & stats"),
@@ -1468,6 +1471,7 @@ impl Tarn {
             ("playback", tr("Playback"), tr("What happens when songs start and end"), self.sec_playback(&t, cx)),
             ("transitions", tr("Transitions"), tr("Crossfade, tempo matching and Auto-DJ"), self.sec_transitions(tiny, cw, &t, cx)),
             ("sound", tr("Sound"), tr("Loudness and equalizer"), self.sec_sound(tiny, cw, &t, cx)),
+            ("extras", tr("Extras"), tr("Not for everyone. What is off disappears from the menus"), self.sec_extras(tiny, &t, cx)),
             ("lyrics", tr("Lyrics & visuals"), tr("Synced lyrics and the fullscreen player"), self.sec_lyrics(tiny, cw, &t, cx)),
             ("storage", tr("Offline & storage"), tr("Downloads and cache on this device"), self.sec_storage(tiny, &t, cx)),
             ("data", tr("Data & stats"), tr("What Tarn has downloaded and how much you've listened"), self.sec_data(tiny, &t, cx)),

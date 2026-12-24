@@ -290,6 +290,7 @@ impl Tarn {
 
     /// End-of-track mode: called on every player update.
     pub fn sleep_check(&mut self, cx: &mut Context<Self>) {
+        self.run_tick(cx);
         if let Some(SleepMode::Track { id }) = &self.pui.sleep {
             let cur = self.player.track.as_ref().map(|t| t.id.as_str()).unwrap_or("");
             if cur != id || (self.player.duration > 0. && self.player.position >= self.player.duration - 0.6) {
@@ -309,9 +310,9 @@ impl Tarn {
         let mut entries = vec![];
         for m in [15u32, 30, 45, 60, 90] {
             let label = if m >= 60 && m % 60 == 0 {
-                format!("{} hour{}", m / 60, if m > 60 { "s" } else { "" })
+                tr(if m > 60 { "2 hours" } else { "1 hour" })
             } else {
-                format!("{m} minutes")
+                trf("{n} minutes", &[("n", &m.to_string())])
             };
             entries.push(MenuEntry::new(label, move |this, _, cx| {
                 this.set_sleep(Some(SleepMode::Time { at: Instant::now() + Duration::from_secs(m as u64 * 60) }), cx)
@@ -335,7 +336,11 @@ impl Tarn {
         let a = &self.alarm.set;
         let label = if a.on { trf("Alarm: {time}", &[("time", &a.time())]) } else { tr("Alarm…") };
         entries.push(MenuEntry::new(label, |this, _, cx| this.open_alarm(cx)).icon("AlarmClockIcon"));
-        self.open_menu(x, y - 50., entries, cx);
+        if self.settings.run_mode {
+            let label = if self.run.on { trf("Running: {n} steps a minute", &[("n", &self.run.steps().to_string())]) } else { tr("Running…") };
+            entries.push(MenuEntry::new(label, |this, _, cx| this.open_run(cx)).icon("RunningShoesIcon"));
+        }
+        self.open_menu(x, y - if self.settings.run_mode { 90. } else { 50. }, entries, cx);
         self.menu_kind = Some("sleep");
     }
 
@@ -541,7 +546,9 @@ impl Tarn {
                     .child(SharedString::from(label)),
             );
         }
-        if fx_on {
+        if self.run.on {
+            chips = chips.child(self.run_chip("run-chip", &t, cx));
+        } else if fx_on {
             let fx = self.fx_preset();
             let label: SharedString = match fx {
                 "slowed" => "slowed".into(),

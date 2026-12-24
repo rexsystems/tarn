@@ -51,7 +51,7 @@ stems = ["dep:rten", "dep:rten-tensor", "dep:realfft"]
 spotify = ["dep:futures", "dep:tokio-tungstenite", "dep:flate2", "dep:tar", "dep:base64"]
 # Playing on a Chromecast or a DLNA device of the network (desktop app).
 tv = ["dep:rustls"]
-native = ["whisper", "stems", "spotify", "tv", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite", "dep:resvg"]
+native = ["whisper", "stems", "spotify", "tv", "dep:openh264", "dep:gpui", "dep:gpui_platform", "dep:futures", "dep:env_logger", "dep:unicode-segmentation", "dep:unicode-normalization", "dep:chrono", "dep:semver", "dep:minisign-verify", "dep:base64", "dep:flate2", "dep:tar", "dep:bzip2", "dep:tray-icon", "dep:raw-window-handle", "dep:gtk", "dep:tokio-tungstenite", "dep:resvg"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -65,6 +65,8 @@ minisign-verify = { version = "0.3", optional = true }
 base64 = { version = "0.22", optional = true }
 flate2 = { version = "1", optional = true }
 tar = { version = "0.4", optional = true }
+# The DJ's voice comes as a .tar.bz2 (this unpacks it in plain Rust).
+bzip2 = { version = "0.6", optional = true }
 gpui_platform = { version = "0.3", optional = true, features = ["font-kit", "x11", "wayland"] }
 futures = { version = "0.3", optional = true }
 rten = { version = "0.28", optional = true }

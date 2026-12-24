@@ -31,7 +31,7 @@ const LAG: f64 = 0.03;
 
 /// The note (MIDI number, with fractions) in `WIN` samples at 16 kHz, if
 /// there is one: McLeod's normalized difference.
-fn note(x: &[f32]) -> Option<f32> {
+pub(crate) fn note(x: &[f32]) -> Option<f32> {
     const LO: usize = SR / 1000;
     const HI: usize = SR / 75;
     let x = x.get(..WIN)?;
@@ -245,14 +245,14 @@ pub fn microphones() -> Vec<String> {
 }
 
 /// The microphone, turned into 16 kHz mono in `buf`.
-struct Mic {
+pub(crate) struct Mic {
     _stream: rodio::cpal::Stream,
-    buf: Arc<Mutex<VecDeque<f32>>>,
-    rate: u32,
-    broken: Arc<AtomicBool>,
+    pub buf: Arc<Mutex<VecDeque<f32>>>,
+    pub rate: u32,
+    pub broken: Arc<AtomicBool>,
 }
 
-fn open(name: Option<&str>) -> Result<Mic, String> {
+pub(crate) fn open(name: Option<&str>) -> Result<Mic, String> {
     use rodio::cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use rodio::cpal::{FromSample, Sample, SampleFormat, SizedSample};
     crate::output::quiet_alsa();

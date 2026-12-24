@@ -26,6 +26,12 @@ pub enum Dialog {
     Alarm,
     /// The voice of a song over the music of another.
     Mash,
+    /// A piece of a song for the phone.
+    Ring,
+    /// Songs on the beat of one's steps.
+    Run,
+    /// Listening for a hummed song.
+    Hum,
 }
 
 pub type PromptCb = Rc<dyn Fn(&mut Tarn, String, &mut Context<Tarn>)>;
@@ -371,8 +377,11 @@ impl Tarn {
     }
 
     pub fn close_dialog(&mut self, cx: &mut Context<Self>) {
-        if matches!(self.dialog, Some(Dialog::Alarm)) {
-            self.alarm_quiet(cx);
+        match self.dialog {
+            Some(Dialog::Alarm) => self.alarm_quiet(cx),
+            Some(Dialog::Ring) => self.ring_closed(cx),
+            Some(Dialog::Hum) => self.hum_closed(cx),
+            _ => {}
         }
         if self.dialog.take().is_some() {
             cx.notify();
@@ -966,12 +975,15 @@ impl Tarn {
             Dialog::Prompt(_) => self.render_prompt(&t, window, cx),
             Dialog::Alarm => self.render_alarm(&t, cx),
             Dialog::Mash => self.render_mash(&t, window, cx),
+            Dialog::Ring => self.render_ring(&t, cx),
+            Dialog::Run => self.render_run(&t, cx),
+            Dialog::Hum => self.render_hum(&t, cx),
         };
         let (a, close_on_down) = match self.dialog.as_ref()? {
             Dialog::NewPlaylist(_) => (0.5, false),
             Dialog::EditPlaylist(_) => (0.55, false),
             Dialog::ImportPlaylist(i) => (0.55, i.phase != ImpPhase::Running),
-            Dialog::Prompt(_) | Dialog::Alarm | Dialog::Mash => (0.5, false),
+            Dialog::Prompt(_) | Dialog::Alarm | Dialog::Mash | Dialog::Ring | Dialog::Run | Dialog::Hum => (0.5, false),
         };
         let is_imp = matches!(self.dialog, Some(Dialog::ImportPlaylist(_)));
         let scrim = div()

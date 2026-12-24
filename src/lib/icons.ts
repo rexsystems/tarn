@@ -161,3 +161,7 @@ export { SpotifyIcon } from '@hugeicons/core-free-icons';
 export { AlarmClockIcon } from '@hugeicons/core-free-icons';
 export { BlendIcon } from '@hugeicons/core-free-icons';
 export { ArrowLeftRightIcon } from '@hugeicons/core-free-icons';
+export { MinusSignIcon } from '@hugeicons/core-free-icons';
+export { PlusSignIcon } from '@hugeicons/core-free-icons';
+export { RunningShoesIcon } from '@hugeicons/core-free-icons';
+export { FilmRoll01Icon } from '@hugeicons/core-free-icons';

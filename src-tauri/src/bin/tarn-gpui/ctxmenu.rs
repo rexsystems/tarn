@@ -583,9 +583,25 @@ impl Tarn {
             let t1 = t.clone();
             out.push(MenuEntry::new(tr("Export as MP3"), move |this, _, cx| this.export_mp3(vec![t1.clone()], None, false, cx)).icon("MusicNote01Icon"));
         }
-        if self.can_mash(&t) && (online || local || self.off.playable.contains(&t.id)) {
-            let t1 = t.clone();
-            out.push(MenuEntry::new(tr("Mashup…"), move |this, _, cx| this.open_mash(t1.clone(), cx)).icon("BlendIcon"));
+        if online || local || self.off.playable.contains(&t.id) {
+            let mut make = vec![];
+            if self.can_mash(&t) {
+                let t1 = t.clone();
+                make.push(MenuEntry::new(tr("Mashup…"), move |this, _, cx| this.open_mash(t1.clone(), cx)).icon("BlendIcon"));
+            }
+            if self.can_ring(&t) {
+                let t1 = t.clone();
+                make.push(MenuEntry::new(tr("Ringtone…"), move |this, _, cx| this.open_ring(t1.clone(), cx)).icon("SmartPhone01Icon"));
+            }
+            // The lyrics at hand are those of the song playing.
+            if self.settings.lyric_clips && self.lyrics_ok && self.player.track.as_ref().is_some_and(|p| p.id == t.id) && self.lyrics.as_ref().is_some_and(|l| l.synced) && !tarn_lib::spotify::is_spotify(&t.id) {
+                make.push(MenuEntry::new(tr("Video of the lyrics…"), |this, _, cx| this.open_lyric_film(cx)).icon("FilmRoll01Icon"));
+            }
+            match make.len() {
+                0 => {}
+                1 => out.extend(make),
+                _ => out.push(MenuEntry::parent(tr("Make something of it"), "MagicWand01Icon", make)),
+            }
         }
         if matches!(out.last(), Some(MenuEntry::Sep)) {
             out.pop();

@@ -472,6 +472,27 @@ pub struct Settings {
     /// Home: what your artists put out lately, and a notification about it.
     #[serde(default = "default_true")]
     pub new_from_artists: bool,
+    /// Extras of the desktop app, each of which can be left out.
+    #[serde(default = "default_true")]
+    pub mashups: bool,
+    #[serde(default = "default_true")]
+    pub ringtones: bool,
+    /// Videos of the lyrics, to share.
+    #[serde(default = "default_true")]
+    pub lyric_clips: bool,
+    /// Find a song by humming it; songs played are learned for it.
+    #[serde(default = "default_true")]
+    pub hum_search: bool,
+    /// Songs on the beat of one's steps.
+    #[serde(default = "default_true")]
+    pub run_mode: bool,
+    /// A voice between songs, after every how many, and whose.
+    #[serde(default)]
+    pub talking_dj: bool,
+    #[serde(default = "default_dj_every")]
+    pub dj_every: u32,
+    #[serde(default = "default_dj_voice")]
+    pub dj_voice: u32,
     /// Show a translation under each line (sends the lyrics to Google
     /// Translate, so off by default).
     #[serde(default)]
@@ -608,6 +629,14 @@ impl Default for Settings {
             lyrics_lrclib: true,
             daily_mixes: true,
             new_from_artists: true,
+            mashups: true,
+            ringtones: true,
+            lyric_clips: true,
+            hum_search: true,
+            run_mode: true,
+            talking_dj: false,
+            dj_every: default_dj_every(),
+            dj_voice: default_dj_voice(),
             lyrics_translate: false,
             lyrics_romanize: false,
             lyrics_translate_to: String::new(),
@@ -715,6 +744,14 @@ fn default_automix_mode() -> String {
 fn default_cache_mb() -> u64 {
     1024
 }
+fn default_dj_every() -> u32 {
+    2
+}
+
+fn default_dj_voice() -> u32 {
+    8
+}
+
 fn default_true() -> bool {
     true
 }

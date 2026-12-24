@@ -35,7 +35,7 @@ pub struct MashUi {
 
 impl Tarn {
     pub fn can_mash(&self, t: &Track) -> bool {
-        self.voices.available && !t.is_episode && !tarn_lib::spotify::is_spotify(&t.id)
+        self.settings.mashups && self.voices.available && !t.is_episode && !tarn_lib::spotify::is_spotify(&t.id)
     }
 
     pub fn open_mash(&mut self, song: Track, cx: &mut Context<Self>) {
@@ -70,19 +70,7 @@ impl Tarn {
         m.looking = true;
         let since = chrono::Local::now().timestamp() - 365 * 86400;
         self.call::<Vec<Listen>>("get_listens", json!({ "since": since }), cx, move |this, r, cx| {
-            let mut seen = std::collections::HashSet::new();
-            let listens = r.unwrap_or_default();
-            let liked = this.library.as_ref().map(|l| l.liked.as_slice()).unwrap_or_default();
-            let pool: Vec<Track> = listens
-                .iter()
-                .rev()
-                .map(|l| &l.track)
-                .chain(&this.player.queue)
-                .chain(liked)
-                .chain(&this.likes)
-                .filter(|t| this.can_mash(t) && seen.insert(t.id.clone()))
-                .cloned()
-                .collect();
+            let pool: Vec<Track> = this.own_songs(&r.unwrap_or_default());
             let bridge = cx.global::<Bridge>();
             let Some(be) = bridge.be.clone() else { return };
             let found = bridge.run(async move { be.mash_pairs(song, slot == 1, pool).await });

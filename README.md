@@ -51,6 +51,12 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, on the graphics card when there is one, and you can read along while it works. Words fill as they are sung. Needs a one-time model download of 82 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
 - Karaoke (switch it on in Settings, Sound): turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
 - Mashups: right-click a song, pick another, and Tarn puts the voice of one over the music of the other, on its beat and in its key. It suggests songs that fit from what you've played, and saves the result as an MP3 (desktop app)
+- Ringtones: cut a piece of a song on its waveform, with fades, and scan a code to have it on your phone (desktop app)
+- Videos of the lyrics: a few lines with the song's sound, sung word by word over the cover's colours, sized for a story or square, ready to scan onto your phone (desktop app)
+- Find a song by humming it: Tarn learns the tunes of the songs you play, on your computer, and recognizes them when you hum, whistle or sing (desktop app)
+- Running: pick your steps per minute, or tap them, and every song plays on that beat without changing its key (desktop app)
+- A DJ between songs, like on the radio: what that was, what comes next, and now and then how often you've played it. The voice is made on your computer, in English or Romanian (desktop app, off by default)
+- Each of these can be switched off in Settings, Extras
 - Karaoke score: sing into the microphone, see your voice on the tune, and get points and stars at the end. Nothing is recorded (desktop app)
 - Lyrics on the desktop: the line being sung floats over your other windows (desktop app)
 - Share a few lines as a picture, with the cover and its colours, sized for a story or a post (desktop app)
@@ -196,4 +202,4 @@ Tarn is an unofficial client. It is not affiliated with or endorsed by YouTube o
 
 [GPL-3.0](LICENSE)
 
-Karaoke with AI uses a vocal removal model from [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT), made by UVR and its developers. Lyrics are made with [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+Karaoke with AI uses a vocal removal model from [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (MIT), made by UVR and its developers. Lyrics are made with [whisper.cpp](https://github.com/ggml-org/whisper.cpp). The DJ's voice is Supertonic 3 by Supertone Inc. (code MIT, [weights OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3)), in the packaging of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), downloaded when the DJ is first turned on.

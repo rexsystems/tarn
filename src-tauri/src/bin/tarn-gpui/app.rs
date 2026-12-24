@@ -557,6 +557,10 @@ pub struct Tarn {
     pub volpop: crate::volpop::VolPop,
     pub tv: crate::tv_ui::TvUi,
     pub fresh: crate::fresh::FreshUi,
+    pub ring: crate::ring_ui::RingUi,
+    pub run: crate::run::RunUi,
+    pub hum: crate::hum_ui::HumUi,
+    pub speech: crate::pages::settings::extras::SpeechUi,
     pub mash: crate::mash_ui::MashUi,
     pub alarm: crate::alarm::AlarmUi,
     pub votes: crate::votes_ui::VoteUi,
@@ -679,6 +683,10 @@ impl Tarn {
             volpop: Default::default(),
             tv: Default::default(),
             fresh: crate::fresh::FreshUi::load(),
+            ring: Default::default(),
+            run: crate::run::RunUi::load(),
+            hum: Default::default(),
+            speech: crate::pages::settings::extras::SpeechUi::load(),
             mash: Default::default(),
             alarm: crate::alarm::AlarmUi::load(),
             votes: Default::default(),
@@ -745,6 +753,14 @@ impl Tarn {
         me.start_popovers(cx);
         me.start_alarm(cx);
         me.start_fresh(cx);
+        // Tunes to learn: what is known half a minute in, and again later.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(30)).await;
+            while this.update(cx, |this, cx| this.hum_learn(cx)).is_ok() {
+                cx.background_executor().timer(Duration::from_secs(3 * 3600)).await;
+            }
+        })
+        .detach();
         me.boot(cx);
         me.watch_party_code(cx);
         me.start_update_check(cx);
@@ -1150,6 +1166,17 @@ impl Tarn {
             "tv" => {
                 if let Ok(n) = serde_json::from_value(payload) {
                     self.on_tv(n, cx);
+                }
+            }
+            "hum" => {
+                if let Ok(s) = serde_json::from_value(payload) {
+                    self.on_hum(s, cx);
+                }
+            }
+            "speech" => {
+                if let Ok(s) = serde_json::from_value(payload) {
+                    self.speech.now = s;
+                    cx.notify();
                 }
             }
             "mashup" => {

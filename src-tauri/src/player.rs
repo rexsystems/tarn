@@ -139,6 +139,11 @@ pub struct Player {
     /// Last DJ move played, so the set stays varied.
     last_dj: Arc<Mutex<Option<crate::transition::DjStyle>>>,
     waveform: Arc<AtomicBool>,
+    /// Mashups and running look songs up by tempo and key.
+    measure: Arc<AtomicBool>,
+    /// The speed asked for (speed, keep pitch, reverb, karaoke), and the one
+    /// that goes before it while songs follow one's steps.
+    fx: Arc<Mutex<((f64, bool, f64, f64), Option<f64>)>>,
     /// Live crossfade progress‰ from the mixer (0 = idle).
     xf_milli: Arc<AtomicU32>,
     /// Outgoing track while a shaped crossfade is audible (for the UI morph).
@@ -277,6 +282,8 @@ impl Player {
             dj_plan: Arc::new(Mutex::new(None)),
             last_dj: Arc::new(Mutex::new(None)),
             waveform: Arc::new(AtomicBool::new(false)),
+            measure: Arc::new(AtomicBool::new(false)),
+            fx: Arc::new(Mutex::new(((1.0, false, 0.0, 0.0), None))),
             xf_milli,
             xfade_from,
             last_manual,
@@ -785,6 +792,11 @@ impl Player {
             || self.auto_dj.load(Ordering::Relaxed)
             || self.automix.load(Ordering::Relaxed)
             || self.waveform.load(Ordering::Relaxed)
+            || self.measure.load(Ordering::Relaxed)
+    }
+
+    pub fn set_measure(&self, on: bool) {
+        self.measure.store(on, Ordering::Relaxed);
     }
 
     /// Analyse tracks so the seek bar can show their waveform.
@@ -1217,7 +1229,23 @@ impl Player {
     /// Playback speed (0.5..=2), keep pitch, reverb wet (0..=1),
     /// karaoke (0 = off, 1 = the singer is gone).
     pub fn set_fx(&self, speed: f64, keep_pitch: bool, reverb: f64, karaoke: f64) {
-        let speed = if speed.is_finite() { (speed.clamp(0.5, 2.0) * 100.0).round() / 100.0 } else { 1.0 };
+        self.fx.lock().0 = (speed, keep_pitch, reverb, karaoke);
+        self.send_fx();
+    }
+
+    /// Play at this speed whatever the settings say, in the song's own key
+    /// (None: as set again). Changes glide.
+    pub fn set_pace(&self, speed: Option<f64>) {
+        let before = std::mem::replace(&mut self.fx.lock().1, speed);
+        if before != speed {
+            self.send_fx();
+        }
+    }
+
+    fn send_fx(&self) {
+        let ((speed, keep_pitch, reverb, karaoke), pace) = *self.fx.lock();
+        let (speed, keep_pitch) = pace.map_or((speed, keep_pitch), |p| (p, true));
+        let speed = if speed.is_finite() { (speed.clamp(0.5, 2.0) * 1000.0).round() / 1000.0 } else { 1.0 };
         let reverb = if reverb.is_finite() { reverb.clamp(0.0, 1.0) as f32 } else { 0.0 };
         let karaoke = if karaoke.is_finite() { karaoke.clamp(0.0, 1.0) as f32 } else { 0.0 };
         let _ = self.tx.send(Cmd::Fx(crate::mix::Fx { speed, keep_pitch, reverb, karaoke }));

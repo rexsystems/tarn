@@ -296,6 +296,20 @@ impl Tarn {
         if let Some(t) = self.player.track.clone().filter(|t| self.can_mash(t)) {
             add("mashup", tr("Mashup"), t.title.clone(), "BlendIcon", "mashup mash up mix voice combina voce remix", true, act!(|s, cx| s.open_mash(t.clone(), cx)));
         }
+        if self.settings.hum_search {
+            add("hum", tr("Hum a song to find it"), none(), "Mic01Icon", "hum whistle shazam what song fredoneaza canta fluiera ce piesa microfon", true, act!(|s, cx| s.open_hum(cx)));
+        }
+        if self.settings.run_mode {
+            add("run", tr("Running mode"), none(), "RunningShoesIcon", "run steps bpm cadence jog alergat alergare pasi ritm fuga sport", true, act!(|s, cx| s.open_run(cx)));
+        }
+        if let Some(t) = self.player.track.clone().filter(|t| self.can_ring(t)) {
+            add("ring", tr("Ringtone"), t.title.clone(), "SmartPhone01Icon", "ringtone ton de apel sonerie telefon taie", true, act!(|s, cx| s.open_ring(t.clone(), cx)));
+        }
+        if self.settings.lyric_clips && self.lyrics_ok && self.lyrics.as_ref().is_some_and(|l| l.synced) {
+            add("film", tr("Video of the lyrics"), none(), "FilmRoll01Icon", "clip video story lyrics share versuri instagram tiktok", true, act!(|s, cx| s.open_lyric_film(cx)));
+        }
+        let dj = self.settings.talking_dj;
+        add("dj", tr("DJ between songs"), tr(if dj { "On" } else { "Off" }), "Mic01Icon", "dj radio voice talk voce vorbeste intre piese", true, act!(|s, cx| s.set_dj(!dj, cx)));
         if self.player.track.is_some() && self.lyrics_ok {
             if sings {
                 add("sing", tr("Sing in fullscreen"), tr("Karaoke"), "Mic01Icon", "karaoke sing canta ecran", true, act!(|s, cx| s.sing_fullscreen(cx)));

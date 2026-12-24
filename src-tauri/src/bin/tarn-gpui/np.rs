@@ -1357,7 +1357,9 @@ impl Tarn {
             .child(div().flex_1().min_w_0().flex().items_center().child(self.np.seek.clone()))
             .child(time(dur.max(0.)));
         let speed = self.settings.speed;
-        if (speed - 1.).abs() > 1e-9 || self.settings.reverb > 0. {
+        if self.run.on {
+            seek = seek.child(div().absolute().right(px(52.)).top(px(-18.)).child(self.run_chip("np-run", &t, cx)));
+        } else if (speed - 1.).abs() > 1e-9 || self.settings.reverb > 0. {
             let fx = self.fx_preset();
             let label: SharedString = match fx {
                 "slowed" => "slowed".into(),
