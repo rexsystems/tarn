@@ -78,7 +78,7 @@ impl Backend {
                 }
                 let _ = host2.emit("spotify", serde_json::json!({}));
             }));
-            tauri::async_runtime::spawn(crate::spotify::soloist::follow(app.player.clone()));
+            tauri::async_runtime::spawn(crate::spotify::soloist::follow(app.clone()));
         }
         crate::discord::start(app.clone());
         #[cfg(feature = "tv")]

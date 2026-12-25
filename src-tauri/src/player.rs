@@ -99,6 +99,8 @@ pub struct Player {
     /// If the user hits play while a session is still arming.
     want_play: Arc<AtomicBool>,
     buffering: Arc<AtomicBool>,
+    /// Spotify's player isn't making sound yet (see spotify::soloist).
+    waiting: Arc<AtomicBool>,
     recover: Arc<AtomicBool>,
     has_src: Arc<AtomicBool>,
     recovering: Arc<AtomicBool>,
@@ -273,6 +275,7 @@ impl Player {
             pending_rating,
             linear_queue,
             recover_at: Arc::new(Mutex::new(None)),
+            waiting: Default::default(),
             analyzer: Arc::new(Mutex::new(None)),
             normalize: Arc::new(Mutex::new(None)),
             audible: Arc::new(Mutex::new(String::new())),
@@ -358,7 +361,7 @@ impl Player {
         // Only the mixer/phase own the UI buffering bit. OR-ing the body's
         // transient wait flag left the play button spinning while audio was
         // already flowing (e.g. after a seek wait_len that never cleared it).
-        s.buffering = ph == 4 || self.buffering.load(Ordering::Relaxed);
+        s.buffering = ph == 4 || self.buffering.load(Ordering::Relaxed) || s.playing && self.waiting.load(Ordering::Relaxed);
         s.buffered = match body {
             Some(b) => b.buffered_secs(s.duration),
             None => if s.duration > 0.0 && !s.loading { s.duration } else { 0.0 },
@@ -1202,6 +1205,11 @@ impl Player {
         self.samples.store(0, Ordering::Relaxed);
         self.state.lock().position = secs;
         let _ = self.tx.send(Cmd::Seek(secs));
+    }
+    /// Show that the song is waiting for Spotify's player.
+    #[cfg(feature = "spotify")]
+    pub(crate) fn set_waiting(&self, on: bool) {
+        self.waiting.store(on, Ordering::Relaxed);
     }
     #[cfg(feature = "spotify")]
     pub(crate) fn seeks(&self) -> u64 {

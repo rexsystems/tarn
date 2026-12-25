@@ -978,7 +978,8 @@ impl Tarn {
         let (err, loading, playing, volume) =
             (self.player.error.clone(), self.player.loading, self.player.playing, self.player.volume);
         let mut row = div().flex().items_center().justify_end().gap(px(2.)).min_w_0().overflow_hidden();
-        if let Some(e) = &err {
+        // Where there is no room for a word of it, it would only say "..".
+        if let Some(e) = err.as_ref().filter(|_| w >= 420.) {
             row = row.child(
                 ui::one_line(div().flex_shrink(1.).max_w(px(160.)).text_size(px(12.)).text_color(t.danger))
                     .child(crate::app::friendly_error(e, "Can't play this track")),

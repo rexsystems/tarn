@@ -31,7 +31,6 @@ use tokio::sync::mpsc;
 
 use super::auth;
 use crate::models::Track;
-use crate::player::Player;
 
 /// The name in Spotify's list of devices.
 pub const DEVICE: &str = "Tarn";
@@ -67,6 +66,10 @@ struct Remote {
     position_ms: f64,
     at_ms: f64,
     speed: f64,
+    /// Its clock is this much behind this computer's (when that is a lot).
+    skew: f64,
+    /// When it last logged that a song broke off.
+    broke: f64,
     quality: String,
     /// What it is playing and what comes next, as it tells them.
     item: Option<Track>,
@@ -74,6 +77,11 @@ struct Remote {
 }
 
 impl Remote {
+    /// Nothing known yet, but for how its clock runs.
+    fn blank(&self) -> Self {
+        Self { skew: self.skew, ..Default::default() }
+    }
+
     fn playing(&self) -> bool {
         matches!(self.status.as_str(), "playing" | "buffering")
     }
@@ -215,6 +223,15 @@ pub fn has_key() -> bool {
 /// Which run is the current one; a new number ends the others.
 static RUN: AtomicU64 = AtomicU64::new(0);
 static ON: AtomicBool = AtomicBool::new(false);
+/// It was stopped only to be started afresh.
+static AGAIN: AtomicBool = AtomicBool::new(false);
+
+/// Start Soloist afresh, when it is stuck.
+fn restart() {
+    let Some(pid) = shared().pid else { return };
+    AGAIN.store(true, Ordering::SeqCst);
+    std::thread::spawn(move || kill(pid));
+}
 
 pub(super) fn init() {
     if !supported() {
@@ -337,7 +354,7 @@ pub fn stop() {
     let pid = {
         let mut g = shared();
         g.tx = None;
-        g.remote = Remote::default();
+        g.remote = g.remote.blank();
         g.pid.take()
     };
     if let Some(pid) = pid {
@@ -379,7 +396,7 @@ fn stop_stale() {
 }
 
 async fn supervise(run: u64) {
-    let mut wait = 3;
+    let mut wait = 1;
     let mut renewed = false;
     while current(run) {
         let started = Instant::now();
@@ -389,9 +406,14 @@ async fn supervise(run: u64) {
         }
         {
             let mut g = shared();
-            g.remote = Remote::default();
+            g.remote = g.remote.blank();
             g.tx = None;
             g.pid = None;
+        }
+        if AGAIN.swap(false, Ordering::SeqCst) {
+            // Spoiled files in there stop a song too. The sign-in is elsewhere.
+            let _ = tokio::task::spawn_blocking(|| wipe(&base().join("cache"))).await;
+            continue;
         }
         match r {
             Ok(10) if !renewed => {
@@ -407,7 +429,7 @@ async fn supervise(run: u64) {
             Err(e) => set_status(Status::Failed(e.to_string())),
         }
         if started.elapsed() > Duration::from_secs(600) {
-            (wait, renewed) = (3, false);
+            (wait, renewed) = (1, false);
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
         wait = (wait * 2).min(120);
@@ -586,7 +608,13 @@ fn listen(out: impl tokio::io::AsyncRead + Unpin + Send + 'static) {
             }
             match news {
                 Some(n) => heard(n),
-                None if l.to_lowercase().contains("error") => shared().said = l.chars().take(160).collect(),
+                None if l.to_lowercase().contains("error") => {
+                    let mut g = shared();
+                    if l.to_lowercase().contains("player error") {
+                        g.remote.broke = now_ms();
+                    }
+                    g.said = l.chars().take(160).collect();
+                }
                 None => {}
             }
         }
@@ -678,7 +706,7 @@ async fn connect(port: u16, run: u64) -> Result<()> {
     {
         let mut g = shared();
         g.tx = Some(tx);
-        g.remote = Remote { connected: true, ..Default::default() };
+        g.remote = Remote { connected: true, ..g.remote.blank() };
     }
     send("get_auth_state", json!({}));
     // A whole state now and then, in case an event went missing.
@@ -721,7 +749,12 @@ fn on_event(v: &Value) {
     let mut g = shared();
     let was = g.remote.logged_in;
     let known = g.status == Status::Ready || g.status == Status::NeedsPairing;
-    apply(&mut g.remote, v);
+    let before = (g.remote.status.clone(), g.remote.active);
+    apply(&mut g.remote, v, now_ms());
+    if before != (g.remote.status.clone(), g.remote.active) && !g.remote.status.is_empty() {
+        let r = &g.remote;
+        crate::diag::log(format!("soloist: {} at {:.1} s{}", r.status, r.position(now_ms()), if r.active { "" } else { ", another device has it" }));
+    }
     if v["type"] == "error" {
         let m = v["message"].as_str().unwrap_or_default().to_string();
         crate::diag::log(format!("soloist: error: {m}"));
@@ -770,7 +803,7 @@ fn entity(v: &Value) -> Option<Track> {
     })
 }
 
-fn apply(r: &mut Remote, v: &Value) {
+fn apply(r: &mut Remote, v: &Value, now: f64) {
     match v["type"].as_str().unwrap_or_default() {
         "auth_state" => r.logged_in = v["logged_in"].as_bool().unwrap_or(false),
         // Only sent to someone signed in.
@@ -795,7 +828,13 @@ fn apply(r: &mut Remote, v: &Value) {
     }
     if let Some(ms) = v.pointer("/position/position_ms").and_then(Value::as_f64) {
         r.position_ms = ms;
-        r.at_ms = v.pointer("/position/timestamp_ms").and_then(Value::as_f64).unwrap_or_else(now_ms);
+        let at = v.pointer("/position/timestamp_ms").and_then(Value::as_f64);
+        if let Some(at) = at.filter(|_| v["type"] == "position_sync") {
+            // Sent the moment it happens. A clock that is off by more than a
+            // message takes would put the song somewhere else.
+            r.skew = Some(now - at).filter(|d| d.abs() > 1500.0).unwrap_or(0.0);
+        }
+        r.at_ms = at.map_or(now, |at| (at + r.skew).min(now));
         r.speed = v.pointer("/position/speed").and_then(Value::as_f64).unwrap_or(1.0);
     }
 }
@@ -829,6 +868,9 @@ struct Local {
     follow: bool,
     /// The song after this one in Tarn's queue.
     next: Option<String>,
+    title: String,
+    /// Soloist wasn't started afresh a moment ago.
+    may_restart: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -840,8 +882,10 @@ enum Act {
     End,
     Pause,
     Resume,
-    /// Soloist doesn't play it.
-    GiveUp,
+    /// Soloist is stuck: start it afresh.
+    Restart,
+    /// Soloist doesn't play it, or stopped in the middle (true).
+    GiveUp(bool),
 }
 
 #[derive(Default)]
@@ -861,7 +905,24 @@ struct Link {
     alias: String,
     /// What it was playing when last asked for something.
     before: String,
+    /// How far the song was really heard: where it goes on after a stop.
+    good: f64,
+    /// Told to go there; it may not have listened while it was loading.
+    aim: Option<f64>,
+    /// Standing still, or playing something else, since then.
+    still: Option<f64>,
+    /// Times it was put right, and where in the song that was last.
+    fixes: u8,
+    fixed_at: f64,
+    /// Soloist went away and is back.
+    back: bool,
 }
+
+/// No sound for this long is a stop: before the song is first heard, in the
+/// middle of it, and when Soloist itself says it plays nothing.
+const SLOW_START: f64 = 12_000.0;
+const STUCK: f64 = 8_000.0;
+const STOPPED: f64 = 2_500.0;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 enum Stage {
@@ -873,6 +934,13 @@ enum Stage {
     Playing,
     /// It ended; Tarn's player is moving on.
     Over,
+}
+
+/// What Soloist plays is another copy of the song, not some other one.
+fn same_song(r: &Remote, p: &Local) -> bool {
+    let Some(t) = &r.item else { return true };
+    let len = t.duration.map_or(0.0, f64::from);
+    len == 0.0 || p.duration == 0.0 || (len - p.duration).abs() < 5.0 || t.title.eq_ignore_ascii_case(&p.title)
 }
 
 /// What to do next. `now` in milliseconds.
@@ -915,7 +983,33 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
         l.stage = Stage::Asked(now, at, times);
         l.ours = true;
         l.playing = true;
+        (l.good, l.aim, l.still) = (at, None, None);
     };
+    // It doesn't go on by itself: ask again, then with a fresh Soloist.
+    let fix = |l: &mut Link, out: &mut Vec<Act>| {
+        let at = l.good;
+        if at > l.fixed_at + 20.0 {
+            l.fixes = 0;
+        }
+        (l.fixes, l.fixed_at) = (l.fixes + 1, at);
+        match l.fixes {
+            1 => ask(l, at, 1, out),
+            2 if p.may_restart => {
+                out.push(Act::Restart);
+                l.stage = Stage::Asked(now, at, 1);
+                l.still = None;
+            }
+            _ => {
+                out.push(Act::GiveUp(at > 1.0));
+                (l.stage, l.fixes, l.still) = (Stage::Idle, 0, None);
+            }
+        }
+    };
+    if std::mem::take(&mut l.back) && p.playing && !matches!(l.stage, Stage::Idle | Stage::Over) {
+        let at = l.good;
+        ask(l, at, 1, &mut out);
+        return out;
+    }
     match l.stage {
         Stage::Idle => {
             if p.playing {
@@ -930,10 +1024,20 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
             if p.seeks != l.seeks {
                 l.seeks = p.seeks;
                 at = p.position;
+                l.good = at;
                 l.stage = Stage::Asked(since, at, times);
             }
             // The song before may still be reported for a moment.
-            let new = is_it || !r.uri.is_empty() && (r.uri != l.before || r.position(now) < 3.0);
+            let other = !is_it && !r.uri.is_empty() && (r.uri != l.before || r.position(now) < 3.0);
+            if other && r.playing() && r.at_ms >= since - 500.0 && !same_song(r, p) {
+                // It can't play this one and went on to one of its own choice.
+                if now - *l.still.get_or_insert(now) > 1000.0 {
+                    out.push(Act::GiveUp(false));
+                    (l.stage, l.still) = (Stage::Idle, None);
+                }
+                return out;
+            }
+            let new = is_it || other;
             if new && r.playing() && r.at_ms >= since - 500.0 {
                 if !is_it {
                     l.alias = r.uri.clone();
@@ -941,7 +1045,9 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
                 l.stage = Stage::Playing;
                 l.settle = now + 600.0;
                 l.playing = true;
+                l.still = None;
                 if at > 1.5 {
+                    l.aim = Some(at);
                     out.push(Act::Tell("seek", json!({ "position_ms": (at * 1000.0) as u64 })));
                     l.settle = now + 1500.0;
                 }
@@ -952,11 +1058,11 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
                 out.push(Act::Clock(at));
             }
             if now - since > 9000.0 {
-                if times >= 2 || !p.playing {
+                if !p.playing {
                     l.stage = Stage::Idle;
-                    if p.playing {
-                        out.push(Act::GiveUp);
-                    }
+                } else if times >= 2 {
+                    l.fixes = l.fixes.max(1);
+                    fix(l, &mut out);
                 } else {
                     ask(l, at, times + 1, &mut out);
                 }
@@ -984,12 +1090,14 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
                 } else {
                     out.push(Act::Tell("seek", json!({ "position_ms": (p.position * 1000.0) as u64 })));
                     l.settle = now + 1500.0;
+                    (l.good, l.aim, l.still) = (p.position, None, None);
                 }
                 return out;
             }
             if p.playing != l.playing {
                 // Paused or resumed in Tarn.
                 l.playing = p.playing;
+                l.still = None;
                 if p.playing && !is_it {
                     ask(l, p.position, 1, &mut out);
                 } else {
@@ -1001,31 +1109,75 @@ fn decide(l: &mut Link, r: &Remote, p: &Local, now: f64) -> Vec<Act> {
             if now < l.settle {
                 return out;
             }
+            let sounding = is_it && r.status == "playing";
+            let broke = r.broke > 0.0 && now - r.broke < 10_000.0;
             if !is_it || r.status == "idle" || near_end && (!r.playing() || there < 3.0) {
                 let went_on = p.follow && r.playing() && p.next.as_deref() == Some(r.uri.as_str());
                 if near_end || went_on {
                     out.push(Act::End);
                     l.stage = Stage::Over;
                     l.settle = now + 1500.0;
-                } else if p.playing {
+                    return out;
+                }
+                if !p.playing {
+                    if r.playing() && l.ours {
+                        out.push(Act::Tell("pause", json!({})));
+                        l.settle = now + 1500.0;
+                    }
+                    return out;
+                }
+            }
+            if p.playing && !sounding && (r.status != "paused" || broke) {
+                // It says "idle" for a moment between other things too.
+                let for_ms = now - *l.still.get_or_insert(now);
+                let elsewhere = !is_it && r.playing() || !r.active;
+                if elsewhere && for_ms > 1000.0 && !broke {
                     // Something else was picked in a Spotify app: that one
                     // has it now. Tarn's song starts over when resumed.
                     l.stage = Stage::Idle;
                     l.playing = false;
                     l.ours = false;
+                    l.still = None;
                     out.push(Act::Pause);
-                } else if r.playing() && l.ours {
-                    out.push(Act::Tell("pause", json!({})));
+                    return out;
+                }
+                if near_end && for_ms > STOPPED {
+                    // It often stops a second or two early.
+                    out.push(Act::End);
+                    l.stage = Stage::Over;
                     l.settle = now + 1500.0;
+                    return out;
+                }
+                let limit = if r.status != "buffering" || !is_it {
+                    STOPPED
+                } else if l.good < 1.0 && l.fixes == 0 {
+                    SLOW_START
+                } else {
+                    STUCK
+                };
+                if for_ms > limit {
+                    fix(l, &mut out);
+                } else if (p.position - l.good).abs() > 0.3 {
+                    // Time stands still with it.
+                    out.push(Act::Clock(l.good));
                 }
                 return out;
             }
+            l.still = None;
             if r.playing() != p.playing {
                 // Paused or resumed in a Spotify app.
                 l.playing = r.playing();
                 out.push(if r.playing() { Act::Resume } else { Act::Pause });
                 l.settle = now + 700.0;
                 return out;
+            }
+            if sounding {
+                if let Some(at) = l.aim.take().filter(|at| there + 2.5 < *at) {
+                    out.push(Act::Tell("seek", json!({ "position_ms": (at * 1000.0) as u64 })));
+                    l.settle = now + 1500.0;
+                    return out;
+                }
+                l.good = there;
             }
             if r.status == "playing" && (there - p.position).abs() > 0.4 {
                 out.push(Act::Clock(there));
@@ -1084,13 +1236,25 @@ pub async fn play_context(uri: &str, shuffle: bool) -> Result<Vec<Track>> {
 }
 
 /// Keeps Soloist and Tarn's player together for as long as Tarn runs.
-pub(crate) async fn follow(player: Player) {
+pub(crate) async fn follow(app: std::sync::Arc<crate::App>) {
+    let player = app.player.clone();
+    // The player bar has little room for words.
+    let fail = |why: &str| {
+        player.pause();
+        player.set_error(why.into());
+        *app.pending_toast.lock() = Some(why.into());
+    };
     let mut link = Link::default();
+    // Soloist is away since then, in the middle of a song.
+    let mut gone: Option<Instant> = None;
+    let mut restarted: Option<Instant> = None;
     loop {
         let s = player.snapshot();
         let song = s.track.as_ref().map(|t| t.id.clone()).filter(|id| super::is_spotify(id));
         let on = song.is_some() || link.ours;
+        let mut waiting = false;
         if on && ready() {
+            link.back |= gone.take().is_some();
             let next = s.queue.get(s.index + 1).map(|t| t.id.clone());
             let local = Local {
                 follow: FOLLOW.load(Ordering::SeqCst),
@@ -1103,6 +1267,8 @@ pub(crate) async fn follow(player: Player) {
                 position: s.position,
                 duration: s.duration,
                 volume: (s.volume.clamp(0.0, 1.0) * 100.0).round() as u32,
+                title: s.track.as_ref().map(|t| t.title.clone()).unwrap_or_default(),
+                may_restart: restarted.is_none_or(|t| t.elapsed() > Duration::from_secs(120)),
             };
             let remote = shared().remote.clone();
             if local.follow && !remote.upcoming.is_empty() && next.is_none() && local.playing {
@@ -1110,7 +1276,9 @@ pub(crate) async fn follow(player: Player) {
                 super::web::remember(&remote.upcoming);
                 player.append_unique(remote.upcoming.clone());
             }
-            for act in decide(&mut link, &remote, &local, now_ms()) {
+            let now = now_ms();
+            let fixes = link.fixes;
+            for act in decide(&mut link, &remote, &local, now) {
                 match act {
                     Act::Tell(c, v) => {
                         if c == "play" && v["uri"].is_string() {
@@ -1123,22 +1291,48 @@ pub(crate) async fn follow(player: Player) {
                     Act::End => player.clock(s.duration + SPARE - 0.15),
                     Act::Pause => player.pause(),
                     Act::Resume => player.resume(),
-                    Act::GiveUp => {
+                    Act::Restart => {
+                        crate::diag::log("soloist: stuck, starting it afresh");
+                        restarted = Some(Instant::now());
+                        restart();
+                    }
+                    Act::GiveUp(midway) => {
                         let said = shared().said.clone();
-                        crate::diag::log(format!("soloist: didn't play {:?} ({said})", local.song));
-                        player.pause();
-                        player.set_error("Spotify didn't start this song".into());
+                        crate::diag::log(format!("soloist: didn't play {:?}, stopped midway: {midway} ({said})", local.song));
+                        fail(if midway { STOPS } else { "Spotify didn't start this song" });
                     }
                 }
             }
+            if link.fixes > fixes {
+                crate::diag::log(format!("soloist: no sound at {:.1} s ({:?}), try {}", link.good, remote.status, link.fixes));
+            }
+            waiting = link.still.is_some_and(|t| now - t > 700.0) || matches!(link.stage, Stage::Asked(t, ..) if now - t > 700.0);
         } else if on && s.playing && !s.loading && link.key.is_some() {
-            // Soloist went away mid-song: wait for it where the song was.
-            link = Link::default();
-            player.pause();
+            // Soloist went away mid-song. Mostly it is back in a few seconds:
+            // the song stands still until then.
+            let since = *gone.get_or_insert_with(Instant::now);
+            if player.seeks() != link.seeks {
+                (link.seeks, link.good) = (player.seeks(), s.position);
+            }
+            if since.elapsed() > Duration::from_secs(20) || matches!(status(), Status::Off | Status::Unsupported) {
+                (link, gone) = (Link::default(), None);
+                fail(why_not());
+            } else {
+                waiting = true;
+                if (s.position - link.good).abs() > 0.3 {
+                    player.clock(link.good);
+                }
+            }
+        } else {
+            gone = None;
         }
+        player.set_waiting(waiting && s.playing);
         tokio::time::sleep(Duration::from_millis(if on { 100 } else { 400 })).await;
     }
 }
+
+/// Said when a song stopped in the middle and nothing got it going again.
+const STOPS: &str = "Spotify stopped sending the sound. It may be having problems: try again in a few minutes";
 
 /// A silent WAV file for a song of `secs`: what Tarn's player plays while
 /// Soloist plays the song.
@@ -1279,12 +1473,92 @@ mod tests {
     #[test]
     fn something_picked_on_the_phone_takes_over() {
         let mut l = playing();
+        // Not at the first word of it: some of that is only passing.
+        assert!(!decide(&mut l, &remote("spotify:track:other", "playing", 1.8, 7800.0), &local(50.0), 7800.0).contains(&Act::Pause));
         assert_eq!(decide(&mut l, &remote("spotify:track:other", "playing", 3.0, 9000.0), &local(50.0), 9000.0), [Act::Pause]);
         let paused = Local { playing: false, ..local(50.0) };
         assert!(decide(&mut l, &remote("spotify:track:other", "playing", 9.0, 15000.0), &paused, 15000.0).is_empty());
         // Resuming in Tarn takes it back, from where it was.
         assert_eq!(told(&decide(&mut l, &remote("spotify:track:other", "playing", 12.0, 18000.0), &local(50.0), 18000.0)), ["play"]);
         assert!(matches!(l.stage, Stage::Asked(_, at, 1) if at == 50.0));
+    }
+
+    /// Plays until 9 s, then Soloist only says `status`. What it does about
+    /// it, second by second.
+    fn stops(status: &str, uri: &str, may_restart: bool) -> (Link, Vec<(u32, Act)>) {
+        let mut l = playing();
+        assert!(decide(&mut l, &remote("spotify:track:a", "playing", 9.0, 11000.0), &local(9.0), 11000.0).is_empty());
+        assert_eq!(l.good, 9.0);
+        let mut acts = vec![];
+        for t in 1..60 {
+            let now = 11000.0 + t as f64 * 1000.0;
+            let p = Local { may_restart, playing: !acts.iter().any(|(_, a)| matches!(a, Act::GiveUp(_))), ..local(9.4) };
+            for a in decide(&mut l, &remote(uri, status, 9.0, now), &p, now) {
+                if a != Act::Clock(9.0) {
+                    acts.push((t, a));
+                }
+            }
+        }
+        (l, acts)
+    }
+
+    #[test]
+    fn a_song_that_stops_midway_is_put_right_or_given_up() {
+        let play = || Act::Tell("play", json!({ "uri": "spotify:track:a" }));
+        let seek = || Act::Tell("seek", json!({ "position_ms": 9000 }));
+        for (status, uri) in [("buffering", "spotify:track:a"), ("idle", ""), ("idle", "spotify:track:a")] {
+            let (l, acts) = stops(status, uri, true);
+            let only: Vec<_> = acts.iter().map(|a| a.1.clone()).filter(|a| !matches!(a, Act::Tell("pause", _))).collect();
+            // Asked again, from where it was, then a fresh Soloist, then the truth.
+            assert_eq!(only.iter().find(|a| **a != seek()), Some(&play()), "{status}: {acts:?}");
+            assert!(only.contains(&Act::Restart), "{status}: {acts:?}");
+            assert_eq!(only.last(), Some(&Act::GiveUp(true)), "{status}: {acts:?}");
+            assert_eq!(l.stage, Stage::Idle);
+            let (_, acts) = stops(status, uri, false);
+            assert!(!acts.iter().any(|a| a.1 == Act::Restart) && acts.iter().any(|a| a.1 == Act::GiveUp(true)), "{acts:?}");
+        }
+    }
+
+    #[test]
+    fn goes_on_after_a_stop_and_after_soloist_was_away() {
+        let mut l = playing();
+        decide(&mut l, &remote("spotify:track:a", "playing", 9.0, 11000.0), &local(9.0), 11000.0);
+        // A short wait for the network is no reason to do anything but wait.
+        assert_eq!(decide(&mut l, &remote("spotify:track:a", "buffering", 9.0, 12000.0), &local(10.0), 12000.0), [Act::Clock(9.0)]);
+        assert!(decide(&mut l, &remote("spotify:track:a", "playing", 9.1, 16000.0), &local(9.0), 16000.0).is_empty());
+        assert_eq!((l.still, l.fixes), (None, 0));
+        // It crashed and is back, knowing nothing.
+        l.back = true;
+        let fresh = Remote { active: false, ..remote("", "idle", 0.0, 0.0) };
+        assert_eq!(told(&decide(&mut l, &fresh, &local(9.2), 20000.0)), ["activate", "play"]);
+        assert_eq!(told(&decide(&mut l, &remote("spotify:track:a", "playing", 0.0, 21000.0), &local(9.1), 21000.0)), ["seek"]);
+        // It didn't listen: told once more.
+        assert_eq!(told(&decide(&mut l, &remote("spotify:track:a", "playing", 0.0, 21000.0), &local(9.1), 23000.0)), ["seek"]);
+        assert_eq!(decide(&mut l, &remote("spotify:track:a", "playing", 9.1, 23500.0), &local(12.0), 25000.0).len(), 1);
+    }
+
+    #[test]
+    fn a_song_it_cant_play_isnt_mistaken_for_the_next_one() {
+        let mut l = Link::default();
+        decide(&mut l, &remote("spotify:track:z", "playing", 50.0, 900.0), &local(0.0), 1000.0);
+        let own = |at| Remote { item: Some(Track { title: "Not this".into(), duration: Some(140), ..Default::default() }), ..remote("spotify:track:own", "playing", 0.2, at) };
+        assert!(decide(&mut l, &own(2000.0), &local(0.0), 2000.0).is_empty());
+        assert_eq!(decide(&mut l, &own(2000.0), &local(0.0), 3100.0), [Act::GiveUp(false)]);
+        assert_eq!(told(&decide(&mut l, &own(2000.0), &Local { playing: false, ..local(0.0) }, 3200.0)), ["pause"]);
+    }
+
+    #[test]
+    fn a_computer_whose_clock_is_wrong_still_follows() {
+        let mut r = Remote::default();
+        let at = |kind: &str, ts: f64, pos: u32| json!({ "type": kind, "status": "playing", "item": { "uri": "spotify:track:a" }, "position": { "position_ms": pos, "timestamp_ms": ts, "speed": 1.0 } });
+        // Soloist's clock is a minute behind.
+        apply(&mut r, &at("position_sync", 40_000.0, 0), 100_000.0);
+        assert_eq!((r.at_ms, r.position(103_000.0)), (100_000.0, 3.0));
+        apply(&mut r, &at("playback_state", 40_000.0, 0), 104_000.0);
+        assert_eq!(r.position(105_000.0), 5.0);
+        // A right one is left alone, late messages too.
+        apply(&mut r, &at("position_sync", 200_000.0, 0), 200_300.0);
+        assert_eq!(r.position(201_000.0), 1.0);
     }
 
     #[test]
@@ -1331,13 +1605,13 @@ mod tests {
         let r = remote("", "idle", 0.0, 0.0);
         decide(&mut l, &r, &local(0.0), 1000.0);
         assert_eq!(told(&decide(&mut l, &r, &local(0.0), 10100.0)), ["play"]);
-        assert_eq!(decide(&mut l, &r, &local(0.0), 19200.0), [Act::GiveUp]);
+        assert_eq!(decide(&mut l, &r, &local(0.0), 19200.0), [Act::GiveUp(false)]);
     }
 
     #[test]
     fn reads_the_documented_messages() {
         let mut r = Remote::default();
-        apply(&mut r, &json!({ "type": "auth_state", "logged_in": true, "is_active": false, "device_name": "Tarn" }));
+        apply(&mut r, &json!({ "type": "auth_state", "logged_in": true, "is_active": false, "device_name": "Tarn" }), 0.0);
         assert!(r.logged_in && !r.active);
         apply(
             &mut r,
@@ -1345,13 +1619,12 @@ mod tests {
                 "type": "playback_state", "status": "playing", "audio_quality": { "tier": "lossless", "source_bit_depth": 24 },
                 "item": { "uri": "spotify:track:x", "entity_type": "track" }, "is_active": true, "volume": 65,
                 "position": { "position_ms": 45000, "timestamp_ms": 1_000_000.0, "speed": 1.0 }
-            }),
-        );
+            }), 1_000_100.0);
         assert_eq!((r.uri.as_str(), r.active, r.quality.as_str()), ("spotify:track:x", true, "lossless"));
         assert!((r.position(1_002_000.0) - 47.0).abs() < 1e-6);
-        apply(&mut r, &json!({ "type": "playback_changed", "status": "paused" }));
+        apply(&mut r, &json!({ "type": "playback_changed", "status": "paused" }), 0.0);
         assert!((r.position(1_009_000.0) - 45.0).abs() < 1e-6);
-        apply(&mut r, &json!({ "type": "track_changed", "item": { "uri": "spotify:track:y" } }));
+        apply(&mut r, &json!({ "type": "track_changed", "item": { "uri": "spotify:track:y" } }), 0.0);
         assert_eq!(r.uri, "spotify:track:y");
         apply(&mut r, &json!({ "type": "queue_changed", "previous": [], "upcoming": [ { "uid": "1", "source": "context", "item": {
             "uri": "spotify:track:n", "entity_type": "track", "decorations": {
@@ -1360,7 +1633,7 @@ mod tests {
                 "parent": { "entity": { "uri": "spotify:album:r", "decorations": { "identity": { "name": "Record" } } } },
                 "creators": [ { "entity": { "uri": "spotify:artist:p", "decorations": { "identity": { "name": "Person" } } } } ],
                 "playback": { "duration_ms": 210000, "content_ratings": [] }
-            } } } ] }));
+            } } } ] }), 0.0);
         let t = &r.upcoming[0];
         assert_eq!((t.title.as_str(), t.artists[0].as_str(), t.album.as_deref()), ("Next Song", "Person", Some("Record")));
         assert_eq!((t.duration, t.cover.as_deref()), (Some(210), Some("mid")));
