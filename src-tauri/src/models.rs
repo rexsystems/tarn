@@ -472,6 +472,9 @@ pub struct Settings {
     /// Home: what your artists put out lately, and a notification about it.
     #[serde(default = "default_true")]
     pub new_from_artists: bool,
+    /// A notification when something that took a while is ready.
+    #[serde(default = "default_true")]
+    pub tell_ready: bool,
     /// Extras of the desktop app, each of which can be left out.
     #[serde(default = "default_true")]
     pub mashups: bool,
@@ -629,6 +632,7 @@ impl Default for Settings {
             lyrics_lrclib: true,
             daily_mixes: true,
             new_from_artists: true,
+            tell_ready: true,
             mashups: true,
             ringtones: true,
             lyric_clips: true,

@@ -325,6 +325,49 @@ fn maybe_notify(app: &crate::App, t: &Track) {
 }
 
 pub(crate) fn notify(title: &str, body: &str, ms: u32) {
+    if let Err(e) = note(title, body, ms).show() {
+        eprintln!("notify: {e}");
+    }
+}
+
+/// A notification with buttons (what a click gives, and what it says). Waits
+/// for it to be answered or gone; `on` gets the button, or "open" for a click
+/// anywhere else.
+#[cfg(feature = "native")]
+pub(crate) fn ask(title: &str, body: &str, buttons: &[(String, String)], on: impl FnOnce(&str)) {
+    let mut n = note(title, body, 30_000);
+    for (id, label) in buttons {
+        n.action(id, label);
+    }
+    #[cfg(target_os = "linux")]
+    n.action("default", title);
+    let done = match n.show() {
+        #[cfg(target_os = "linux")]
+        Ok(h) => {
+            h.wait_for_action(|a| match a {
+                "__closed" => {}
+                "default" => on("open"),
+                a => on(a),
+            });
+            Ok(())
+        }
+        #[cfg(not(target_os = "linux"))]
+        Ok(h) => h.wait_for_response(|r: &notify_rust::NotificationResponse| match r {
+            notify_rust::NotificationResponse::Default => on("open"),
+            // macOS tells what the button said.
+            notify_rust::NotificationResponse::Action(a) => {
+                on(buttons.iter().find(|b| b.1 == *a).map_or(a.as_str(), |b| b.0.as_str()))
+            }
+            _ => {}
+        }),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = done {
+        crate::diag::log(format!("notify: {e}"));
+    }
+}
+
+fn note(title: &str, body: &str, ms: u32) -> notify_rust::Notification {
     let mut n = notify_rust::Notification::new();
     n.appname(crate::win::APP_NAME)
         .summary(title)
@@ -338,9 +381,7 @@ pub(crate) fn notify(title: &str, body: &str, ms: u32) {
         n.icon(&icon);
         n.image_path(&icon);
     }
-    if let Err(e) = n.show() {
-        eprintln!("notify: {e}");
-    }
+    n
 }
 
 /// User-assigned global hotkeys: action name → accelerator (for example

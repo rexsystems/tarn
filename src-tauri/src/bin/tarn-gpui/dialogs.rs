@@ -912,7 +912,9 @@ impl Tarn {
         if imp.cancelled || i >= rows.len() {
             imp.phase = ImpPhase::Done;
             let (a, t) = (imp.added, rows.len());
-            self.info(trf("Imported {a} of {t} songs into {name}", &[("a", &a.to_string()), ("t", &t.to_string()), ("name", &title)]), 3200, cx);
+            let text = trf("Imported {a} of {t} songs into {name}", &[("a", &a.to_string()), ("t", &t.to_string()), ("name", &title)]);
+            self.info(text.clone(), 3200, cx);
+            self.ready(tr("The playlist is imported"), text, None, true, cx);
             self.load_library(None, None, cx);
             cx.notify();
             return;
@@ -1406,26 +1408,36 @@ impl Tarn {
             let err = toast.kind == crate::app::ToastKind::Error;
             let hov = t.bg_hover;
             let text_c = t.text;
-            let mut row = div()
+            let song = self.render_ready(&toast, &t, cx);
+            let mut row = div().flex().items_center().gap(px(12.));
+            let (text, btns) = match song {
+                Some((name, btns)) => (name, Some(div().pt(px(10.)).pr(px(8.)).child(btns))),
+                None => {
+                    let d = div().flex_1().min_w_0().text_size(px(14.)).line_height(px(18.)).font_weight(ui::fw(550.)).font_family(ui::fam(14.));
+                    (d.child(toast.text.clone()).into_any_element(), None)
+                }
+            };
+            row = row.child(text);
+            let shell = div()
                 .id(SharedString::from(format!("toast-{id}")))
                 .occlude()
                 .relative()
                 .child(crate::ui::overlay_mark("toast"))
+                .on_hover(cx.listener(move |this, on: &bool, _, _| this.toast_over = on.then_some(id)))
                 .flex()
-                .items_center()
-                .gap(px(12.))
+                .flex_col()
+                .justify_center()
                 .min_h(px(52.))
                 .pt(px(10.))
                 .pb(px(10.))
                 .pr(px(8.))
-                .pl(px(16.))
+                .pl(px(if btns.is_some() { 12. } else { 16. }))
                 .bg(hex(0x1c1b19))
                 .border_1()
                 .border_color(if err { rgba8(220, 80, 80, 0.4) } else { t.line_2 })
                 .rounded(px(14.))
                 .shadow(vec![ui::shadow(0., 12., 40., rgba8(0, 0, 0, t.shadow_a))])
-                .text_color(t.text)
-                .child(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(18.)).font_weight(ui::fw(550.)).font_family(ui::fam(14.)).child(toast.text.clone()));
+                .text_color(t.text);
             if auth {
                 row = row.child(
                     ui::text_btn_ex(SharedString::from(format!("toast-in-{id}")), Some("Login03Icon"), tr("Sign in"), BtnStyle::Primary, false, &t)
@@ -1460,7 +1472,7 @@ impl Tarn {
                         cx.notify();
                     })),
             );
-            col = col.child(row);
+            col = col.child(shell.child(row).children(btns));
         }
         Some(div().absolute().left_0().right_0().bottom(px(104. + 18.)).flex().justify_center().child(col).into_any_element())
     }

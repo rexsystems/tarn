@@ -50,7 +50,7 @@ A fast, self-contained player for Linux, Windows and macOS. Sign in with Google,
 - Synced lyrics from YouTube Music and [LRCLIB](https://lrclib.net), filled in letter by letter as they are sung
 - No synced lyrics for a song? Tarn can make them on your computer with Whisper, on the graphics card when there is one, and you can read along while it works. Words fill as they are sung. Needs a one-time model download of 82 to 547 MB. Not available on Windows ARM64 or on processors without AVX2
 - Karaoke (switch it on in Settings, Sound): turn the singer down, or off, and sing along. It works live on what is playing, or cleaner with a neural network that runs on your computer (desktop app, one 67 MB download)
-- Mashups: right-click a song, pick another, and Tarn puts the voice of one over the music of the other, on its beat and in its key. It suggests songs that fit from what you've played, and saves the result as an MP3 (desktop app)
+- Mashups: right-click a song, pick another, and Tarn puts the voice of one over the music of the other, on its beat and in its key. It suggests songs that fit from what you've played, and saves the result as an MP3. A notification tells you when it's ready, with buttons to play it next or queue it (desktop app)
 - Ringtones: cut a piece of a song on its waveform, with fades, and scan a code to have it on your phone (desktop app)
 - Videos of the lyrics: a few lines with the song's sound, sung word by word over the cover's colours, sized for a story or square, ready to scan onto your phone (desktop app)
 - Find a song by humming it: Tarn learns the tunes of the songs you play, on your computer, and recognizes them when you hum, whistle or sing (desktop app)

@@ -98,6 +98,7 @@ impl Tarn {
         if id.is_empty() || !self.ly_can_gen() {
             return;
         }
+        self.whisper_asked = self.player.track.clone().filter(|t| t.id == id);
         // Show the first step at once; events take over from here.
         let model = self.settings.lyrics_whisper_model.clone();
         if let Some(s) = self.whisper.as_mut() {
@@ -142,6 +143,9 @@ impl Tarn {
             let changed = was.as_ref().is_none_or(|w| w.phase != j.phase || w.id != j.id);
             if changed {
                 let here = j.id == self.lyrics_for;
+                if let Some(song) = self.whisper_asked.take_if(|t| t.id == j.id).filter(|_| j.phase == "done") {
+                    self.ready(tr("The lyrics are ready"), song.title.clone(), (!here).then_some(song), here, cx);
+                }
                 match j.phase.as_str() {
                     "done" if here => {
                         // Load what Whisper made in place of the old lyrics.
@@ -177,6 +181,8 @@ impl Tarn {
         let tried = self.ly_job().is_some();
         if have && !running && !tried {
             self.whisper_generate(cx);
+            // Nobody waits for these.
+            self.whisper_asked = None;
         }
     }
 

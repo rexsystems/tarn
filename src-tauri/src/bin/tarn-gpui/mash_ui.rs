@@ -163,21 +163,36 @@ impl Tarn {
         let ended = self.mash.now.running() && !s.running();
         self.mash.now = s;
         cx.notify();
-        if !ended || matches!(self.dialog, Some(Dialog::Mash)) {
+        if !ended {
             return;
         }
-        // Closed in the meantime: say how it went.
-        self.mash.unseen = true;
-        if let Some(t) = self.mash.now.made.as_ref().and_then(|m| m.track.as_ref()) {
-            let text = trf("The mashup is ready: {name}, in Local files", &[("name", &t.title)]);
-            self.info(text, 6000, cx);
-        } else if self.mash.now.error.is_some() {
-            self.toast(tr("The mashup didn't work out"), ToastKind::Error, 4000, cx);
+        let shown = matches!(self.dialog, Some(Dialog::Mash));
+        if let Some(m) = self.mash.now.made.clone() {
+            self.mash.unseen = !shown;
+            let name = m.track.as_ref().map(|t| t.title.clone()).unwrap_or_default();
+            self.ready(tr("The mashup is ready"), name, m.track, shown, cx);
+        } else if let Some(e) = self.mash.now.error.clone() {
+            self.mash.unseen = !shown;
+            self.ready(tr("The mashup didn't work out"), tr(&e), None, true, cx);
+            if !shown {
+                self.toast(tr("The mashup didn't work out"), ToastKind::Error, 4000, cx);
+            }
+        }
+    }
+
+    /// Something was done with the mashup `id`: no need to show it again.
+    pub fn mash_seen(&mut self, id: &str) {
+        if self.mash.now.made.as_ref().and_then(|m| m.track.as_ref()).is_some_and(|t| t.id == id) {
+            self.mash.unseen = false;
         }
     }
 
     pub fn render_mash(&mut self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let running = self.mash.now.running();
+        if (running || self.mash.now.made.is_some()) && self.dlg.mash.read(cx).is_focused(window) {
+            // The search box is gone: the keys go to the dialog.
+            window.focus(&self.dlg.fh.clone(), cx);
+        }
         let slots = div()
             .flex()
             .items_center()
@@ -404,6 +419,13 @@ impl Tarn {
             btns = btns.child(ui::text_btn_ex("mash-play", Some("PlayIcon"), tr("Play"), BtnStyle::Primary, false, t).on_click(cx.listener(move |this, _, _, cx| {
                 this.play_tracks(&[song.clone()], 0, None, cx);
                 this.close_dialog(cx);
+            })));
+        }
+        for (key, icon, label, next) in [("mash-next", "PlayListAddIcon", "Play next", true), ("mash-queue", "Queue02Icon", "Add to queue", false)] {
+            let Some(song) = m.track.clone() else { break };
+            btns = btns.child(ui::text_btn_ex(key, Some(icon), tr(label), BtnStyle::Ghost, false, t).on_click(cx.listener(move |this, _, _, cx| {
+                this.close_dialog(cx);
+                this.ready_queue(song.clone(), next, cx);
             })));
         }
         if m.ways > 1 {

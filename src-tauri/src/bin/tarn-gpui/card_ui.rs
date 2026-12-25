@@ -281,7 +281,10 @@ impl Tarn {
                 }
                 this.card.making = None;
                 match r {
-                    Some(Ok(m)) => this.card.made = Some(m),
+                    Some(Ok(m)) => {
+                        this.card.made = Some(m);
+                        this.ready(tr("The lyric video is ready"), this.card.title.clone(), None, true, cx);
+                    }
                     Some(Err(e)) if e == "cancelled" => {}
                     Some(Err(e)) => this.card.error = Some(e),
                     None => this.card.error = Some("Couldn't make the video".into()),

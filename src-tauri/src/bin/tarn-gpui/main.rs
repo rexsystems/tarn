@@ -47,6 +47,7 @@ mod player;
 mod popovers;
 mod quiz_ui;
 mod scrollbar;
+mod ready;
 mod ring_ui;
 mod run;
 mod scrobble;

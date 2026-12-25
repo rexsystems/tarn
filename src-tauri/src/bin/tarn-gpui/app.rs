@@ -238,6 +238,8 @@ pub struct Toast {
     pub id: u64,
     pub kind: ToastKind,
     pub text: String,
+    /// A song that is ready: shown with it, and with buttons to queue it.
+    pub song: Option<Track>,
 }
 
 // ---- errors.ts ----------------------------------------------------------------
@@ -577,6 +579,10 @@ pub struct Tarn {
     pub side_filter: Option<Entity<crate::widgets::FilterBar>>,
     pub off: Off,
     pub toasts: Vec<Toast>,
+    /// The one under the mouse stays.
+    pub toast_over: Option<u64>,
+    /// The song Whisper was asked by hand to write the lyrics of.
+    pub whisper_asked: Option<Track>,
     toast_seq: u64,
     pub pending_rating: Option<(String, bool, bool)>,
     pub like_seq: u64,
@@ -702,6 +708,8 @@ impl Tarn {
             side_filter: None,
             off: Off::default(),
             toasts: vec![],
+            toast_over: None,
+            whisper_asked: None,
             toast_seq: 1,
             pending_rating: None,
             like_seq: 0,
@@ -820,7 +828,7 @@ impl Tarn {
         if kind == ToastKind::Auth {
             self.toasts.retain(|t| t.kind != ToastKind::Auth);
         }
-        self.toasts.push(Toast { id, kind, text: text.into() });
+        self.toasts.push(Toast { id, kind, text: text.into(), song: None });
         if self.toasts.len() > 4 {
             let n = self.toasts.len() - 4;
             self.toasts.drain(0..n);
@@ -1149,7 +1157,8 @@ impl Tarn {
                                 "Exported {n} songs as MP3 to {dir}",
                                 &[("n", &n.to_string()), ("dir", s.dir.as_deref().unwrap_or(""))],
                             );
-                            self.info(m, 6000, cx);
+                            self.info(m.clone(), 6000, cx);
+                            self.ready(tr("The export is ready"), m, None, true, cx);
                         }
                     }
                     self.exp = Some(s);
@@ -1179,6 +1188,7 @@ impl Tarn {
                     cx.notify();
                 }
             }
+            "notice" => self.on_notice(payload, cx),
             "mashup" => {
                 if let Ok(s) = serde_json::from_value(payload) {
                     self.on_mash(s, cx);

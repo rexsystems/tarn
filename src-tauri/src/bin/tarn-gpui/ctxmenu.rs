@@ -154,7 +154,10 @@ impl Tarn {
     }
 
     pub fn queue_add_msg(&mut self, tracks: Vec<Track>, next: bool, msg: String, cx: &mut Context<Self>) {
+        // Spotify's songs and the others don't go in one queue. Tarn says so itself.
+        let refused = self.player.track.as_ref().is_some_and(|c| tracks.iter().all(|t| tarn_lib::spotify::mixes(&c.id, &t.id)));
         self.call::<serde_json::Value>("queue_add", json!({ "tracks": tracks, "next": next }), cx, move |this, r, cx| match r {
+            Ok(_) if refused => {}
             Ok(_) => this.info(msg, 2200, cx),
             Err(e) => this.fail(&e, "Couldn't add this to the queue", cx),
         });

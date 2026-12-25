@@ -1812,6 +1812,17 @@ impl Tarn {
             cx,
         ));
         v.push(self.tog_row("notif", Some("Notification01Icon"), tr("Notifications"), None, s.notifications, false, |this, v, cx| this.set_s(cx, |s| s.notifications = v), t, cx));
+        v.push(self.tog_row(
+            "tell-ready",
+            Some("CheckmarkCircle02Icon"),
+            tr("When something is ready"),
+            Some(tr("A notification for mashups, videos, exports and lyrics that are done while you're in another window")),
+            s.tell_ready,
+            false,
+            |this, v, cx| this.set_s(cx, |s| s.tell_ready = v),
+            t,
+            cx,
+        ));
         v
     }
 

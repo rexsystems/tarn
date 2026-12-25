@@ -250,6 +250,18 @@ impl Backend {
         std::thread::spawn(move || crate::mpris::notify(&title, &body, 8000));
     }
 
+    /// The same with buttons. What is clicked comes back as a "notice" event,
+    /// together with the song it is about.
+    #[cfg(feature = "native")]
+    pub fn notify_ready(&self, title: String, body: String, buttons: Vec<(String, String)>, track: Option<crate::models::Track>) {
+        let host = self.host.clone();
+        std::thread::spawn(move || {
+            crate::mpris::ask(&title, &body, &buttons, |action| {
+                let _ = host.emit("notice", serde_json::json!({ "action": action, "track": track }));
+            })
+        });
+    }
+
     /// A whole song decoded, to cut a piece out of.
     #[cfg(feature = "native")]
     pub async fn snip_open(&self, t: crate::models::Track) -> Result<Arc<crate::snip::Song>, String> {

@@ -379,6 +379,13 @@ fn toggle_main(cx: &mut App) {
     }
 }
 
+/// Whether the main window is the one being used right now.
+pub fn in_front(cx: &mut App) -> bool {
+    let Some(h) = cx.global::<Desktop>().main else { return false };
+    // It can't be asked while it handles a click or a key, which says it all.
+    h.update(cx, |_, window, _| window.is_window_active()).unwrap_or(true) && main_window_visible(cx)
+}
+
 /// The "show window" global hotkey: minimize when in front, else bring back.
 pub fn hotkey_show(cx: &mut App) {
     if let Some(h) = cx.global::<Desktop>().main {
