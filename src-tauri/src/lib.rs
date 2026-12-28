@@ -54,6 +54,7 @@ pub mod local_files;
 pub mod netstats;
 mod smart;
 mod analytics;
+mod usage_count;
 mod apple_music;
 mod translate;
 pub mod host;
@@ -4051,6 +4052,7 @@ fn init_android_dirs() {
 /// offline workers. Shared by the desktop app and `tarn-server`.
 pub(crate) fn start_core(app: Arc<App>, handle: Host, cold_play: Option<String>) {
     analytics::app_opened(&app);
+    usage_count::start(&app);
     let app_restore = app.clone();
     let handle_restore = handle.clone();
     // Keep the session alive the way a browser does, or YouTube

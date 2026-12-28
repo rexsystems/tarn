@@ -5031,7 +5031,7 @@
           </div>
           <div class="set-row">
             <span class="lb">{tr('Anonymous statistics')}
-              <span class="set-meta">{tr('Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.')}</span>
+              <span class="set-meta">{tr('Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve. A daily anonymous count of how many people use Tarn stays on.')}</span>
             </span>
             <Toggle bind:checked={settings.analytics} label={tr('Anonymous statistics')} onchange={() => api.setSettings(settings)} />
           </div>

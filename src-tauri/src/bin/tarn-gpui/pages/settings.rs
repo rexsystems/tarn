@@ -2669,7 +2669,7 @@ impl Tarn {
             "analytics",
             None,
             tr("Anonymous statistics"),
-            Some(tr("Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve.")),
+            Some(tr("Which screens are used, on which system and version. No songs, searches or account. Helps decide what to improve. A daily anonymous count of how many people use Tarn stays on.")),
             s.analytics,
             false,
             |this, v, cx| this.set_s(cx, |s| s.analytics = v),

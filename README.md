@@ -190,6 +190,12 @@ Tarn downloads an official [yt-dlp](https://github.com/yt-dlp/yt-dlp) the first 
 | `packaging/` | Packaging assets, including macOS. |
 | `.github/workflows/` | CI, releases, test builds for phones, the Tarn Server image and a daily YouTube playback check. |
 
+## Privacy
+
+Tarn sends one anonymous ping a day to `stats.rexsystems.me` so we know how many people use it: a random ID made on your device (not tied to any account), the app version, OS, CPU type and whether it's the desktop, mobile or server build. No songs, searches, accounts or IP addresses are stored. This count is always on; release builds only.
+
+The optional **Anonymous statistics** setting (Settings → Connections & privacy) also shares which screens are used. Turn it off and only the daily count is sent.
+
 ## Contributing
 
 Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the checks to run.
