@@ -1183,5 +1183,11 @@
   "Command palette": "Comenzi rapide",
   "Search songs, playlists, settings…": "Caută melodii, playlisturi, setări…",
   "Search “{q}” on YouTube Music": "Caută „{q}” pe YouTube Music",
-  "Nothing found": "Nu am găsit nimic"
+  "Nothing found": "Nu am găsit nimic",
+  "Update cancelled.": "Actualizarea a fost anulată.",
+  "Couldn't get permission to install the update. Check your password and try again.": "Nu am primit permisiunea să instalez actualizarea. Verifică parola și încearcă din nou.",
+  "Couldn't install the update: {reason}. Try again, or download it from the releases page.": "Nu am putut instala actualizarea: {reason}. Încearcă din nou sau descarc-o de pe pagina de versiuni.",
+  "Releases page": "Pagina de versiuni",
+  "Tarn is running from the disk image or a read-only folder. Move Tarn to your Applications folder, open it from there and try again.": "Tarn rulează din imaginea de disc sau dintr-un folder doar pentru citire. Mută Tarn în folderul Aplicații, deschide-l de acolo și încearcă din nou.",
+  "Tarn was installed by your package manager. Update it there.": "Tarn a fost instalat prin managerul de pachete. Actualizează-l de acolo."
 }

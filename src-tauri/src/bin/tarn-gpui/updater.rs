@@ -18,6 +18,7 @@ use crate::theme::{mix, rgba8};
 use crate::ui;
 
 pub const ENDPOINT: &str = "https://github.com/rexsystems/tarn/releases/latest/download/latest.json";
+pub const RELEASES: &str = "https://github.com/rexsystems/tarn/releases/latest";
 pub const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUxQjk2QjZDRjE3M0U0MTQKUldRVTVIUHhiR3U1NFZRditOcUoyWHlob3F0cWwycmg4eGZPODlyOEtVSDk5UmRDRkl3M0x1bksK";
 
 /// The version this build reports to the updater, or `None` for a development
@@ -197,7 +198,7 @@ fn private_dir(base: &Path, tag: &str) -> Result<PathBuf, String> {
         use std::os::unix::fs::DirBuilderExt;
         b.mode(0o700);
     }
-    b.create(&dir).map_err(|e| format!("Couldn't create a temporary folder: {e}"))?;
+    b.create(&dir).map_err(|e| format!("couldn't create a temporary folder ({e})"))?;
     Ok(dir)
 }
 
@@ -213,15 +214,48 @@ fn current_exe() -> PathBuf {
 }
 
 #[cfg(target_os = "linux")]
+const NO_PKEXEC: &str = "Tarn needs pkexec to install updates, and it isn't installed. Install it (on Debian and Ubuntu: sudo apt install pkexec) and try again, or download the update from the releases page.";
+
+/// Runs `args` as root through pkexec, keeping what the installer printed so
+/// a failure can say why.
+#[cfg(target_os = "linux")]
 fn pkexec(args: &[&std::ffi::OsStr]) -> Result<(), String> {
-    let st = std::process::Command::new("pkexec").args(args).status().map_err(|e| format!("Couldn't start pkexec: {e}"))?;
-    match st.code() {
+    let Some(bin) = ["/usr/bin/pkexec", "/bin/pkexec", "/usr/local/bin/pkexec"].into_iter().find(|p| Path::new(p).exists()) else {
+        return Err(NO_PKEXEC.into());
+    };
+    let out = std::process::Command::new(bin)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("couldn't start pkexec ({e})"))?;
+    let err = String::from_utf8_lossy(&out.stderr);
+    for l in err.lines().filter(|l| !l.trim().is_empty()) {
+        eprintln!("installer: {l}");
+    }
+    // The last error line says most; apt's "W:" notices don't.
+    let last = err
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("W:") && !l.starts_with("N:"))
+        .next_back()
+        .unwrap_or("")
+        .chars()
+        .take(240)
+        .collect::<String>();
+    match out.status.code() {
         Some(0) => Ok(()),
-        // pkexec: 126 = dialog dismissed, 127 = not authorized / wrong password
+        // pkexec: 126 = dialog dismissed, 127 = not authorized / wrong password / no agent
         Some(126) => Err("cancelled".into()),
+        Some(127) if err.contains("authentication agent") => {
+            Err("there's no password prompt running on this desktop (polkit authentication agent), so Tarn couldn't ask for permission".into())
+        }
         Some(127) => Err("not-authorized".into()),
-        Some(c) => Err(format!("installer exited with code {c}")),
-        None => Err("installer was interrupted".into()),
+        Some(_) if err.contains("lock") && (err.contains("dpkg") || err.contains("apt")) => {
+            Err("another program is installing software right now. Wait for it to finish".into())
+        }
+        Some(c) if last.is_empty() => Err(format!("the installer exited with code {c}")),
+        Some(_) => Err(format!("the installer said: {last}")),
+        None => Err("the installer was interrupted".into()),
     }
 }
 
@@ -245,22 +279,22 @@ fn install_bytes(u: &Update, bytes: &[u8]) -> Result<Relaunch, String> {
                     break;
                 }
             }
-            found.ok_or("The update has no AppImage in it")?
+            found.ok_or("the update has no AppImage in it")?
         } else if bytes.starts_with(b"\x7fELF") {
             bytes.to_vec()
         } else {
-            return Err("The update is not an AppImage".into());
+            return Err("the update is not an AppImage".into());
         };
         let perms = std::fs::metadata(&img).map_err(|e| e.to_string())?.permissions();
         let tmp = img.with_extension("AppImage.update");
-        std::fs::write(&tmp, &data).map_err(|e| format!("Couldn't save the update: {e}"))?;
+        std::fs::write(&tmp, &data).map_err(|e| format!("couldn't save the update ({e})"))?;
         let mut p = perms.clone();
         p.set_mode(perms.mode() | 0o111);
         std::fs::set_permissions(&tmp, p).map_err(|e| e.to_string())?;
         // rename over the running image: the old inode lives on until we exit
         std::fs::rename(&tmp, &img).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("Couldn't replace the AppImage: {e}")
+            format!("couldn't replace the AppImage ({e})")
         })?;
         return Ok(Relaunch::Exe(img));
     }
@@ -272,14 +306,19 @@ fn install_bytes(u: &Update, bytes: &[u8]) -> Result<Relaunch, String> {
         if !Path::new("/usr/bin/dpkg").exists() {
             return Err("Tarn was installed by your package manager. Update it there.".into());
         }
-        ("deb", &["dpkg", "-i"])
+        // apt waits for a package manager that's busy (Discover,
+        // unattended-upgrades) instead of failing on dpkg's lock, and pulls
+        // in a new dependency if a release adds one.
+        let apt: &[&str] = &["/usr/bin/apt-get", "install", "-y", "--no-remove", "--allow-downgrades", "-o", "DPkg::Lock::Timeout=120"];
+        let dpkg: &[&str] = &["dpkg", "-i"];
+        ("deb", if Path::new("/usr/bin/apt-get").exists() { apt } else { dpkg })
     } else {
-        return Err(format!("Unknown update package for {}", u.target));
+        return Err(format!("unknown update package for {}", u.target));
     };
     let dir = private_dir(&std::env::temp_dir(), "update")?;
     let r = (|| {
         let pkg = dir.join(format!("tarn-update.{ext}"));
-        std::fs::write(&pkg, bytes).map_err(|e| format!("Couldn't save the update: {e}"))?;
+        std::fs::write(&pkg, bytes).map_err(|e| format!("couldn't save the update ({e})"))?;
         let mut a: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
         a.push(pkg.as_os_str());
         pkexec(&a)
@@ -293,52 +332,144 @@ fn install_bytes(u: &Update, bytes: &[u8]) -> Result<Relaunch, String> {
     let dir = private_dir(&std::env::temp_dir(), "updater")?;
     if bytes.starts_with(b"MZ") {
         let exe = dir.join(format!("Tarn-{}-installer.exe", u.version));
-        std::fs::write(&exe, bytes).map_err(|e| format!("Couldn't save the update: {e}"))?;
+        std::fs::write(&exe, bytes).map_err(|e| format!("couldn't save the update ({e})"))?;
         // NSIS, passive, as an update, restarting Tarn when done.
-        std::process::Command::new(&exe).args(["/P", "/UPDATE", "/R"]).spawn().map_err(|e| e.to_string())?;
+        if let Err(e) = std::process::Command::new(&exe).args(["/P", "/UPDATE", "/R"]).spawn() {
+            // 740: the installer asks for administrator rights, which
+            // CreateProcess can't give; Start-Process -Verb RunAs shows the UAC prompt.
+            if e.raw_os_error() != Some(740) {
+                return Err(format!("couldn't start the installer ({e})"));
+            }
+            let path = exe.to_string_lossy().replace('\'', "''");
+            let cmd = format!("Start-Process -FilePath '{path}' -ArgumentList '/P','/UPDATE','/R' -Verb RunAs");
+            let st = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &cmd])
+                .status()
+                .map_err(|e| format!("couldn't start the installer ({e})"))?;
+            if !st.success() {
+                return Err("cancelled".into());
+            }
+        }
     } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         let msi = dir.join(format!("Tarn-{}-installer.msi", u.version));
-        std::fs::write(&msi, bytes).map_err(|e| format!("Couldn't save the update: {e}"))?;
-        std::process::Command::new("msiexec").arg("/i").arg(&msi).args(["/passive", "/promptrestart"]).spawn().map_err(|e| e.to_string())?;
+        std::fs::write(&msi, bytes).map_err(|e| format!("couldn't save the update ({e})"))?;
+        std::process::Command::new("msiexec").arg("/i").arg(&msi).args(["/passive", "/promptrestart"]).spawn().map_err(|e| format!("couldn't start the installer ({e})"))?;
     } else {
-        return Err("The update is not an installer".into());
+        return Err("the download is not an installer".into());
     }
     Ok(Relaunch::None)
 }
 
+/// Said when Tarn runs from the disk image or from a quarantined copy that
+/// macOS moved to a hidden read-only folder ("App Translocation").
+#[cfg(target_os = "macos")]
+const MOVE_TO_APPS: &str = "Tarn is running from the disk image or a read-only folder. Move Tarn to your Applications folder, open it from there and try again.";
+
+#[cfg(target_os = "macos")]
+fn unpack_app(bytes: &[u8], into: &Path) -> Result<(), String> {
+    std::fs::create_dir(into).map_err(|e| e.to_string())?;
+    let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
+    for e in ar.entries().map_err(|e| format!("the update archive is damaged ({e})"))? {
+        let mut e = e.map_err(|e| format!("the update archive is damaged ({e})"))?;
+        let rel: PathBuf = e.path().map_err(|e| e.to_string())?.iter().skip(1).collect();
+        if rel.as_os_str().is_empty() {
+            continue;
+        }
+        let out = into.join(&rel);
+        if let Some(p) = out.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        e.unpack(&out).map_err(|e| format!("couldn't unpack the update ({e})"))?;
+    }
+    Ok(())
+}
+
+/// EROFS, or a path macOS translocated: nothing can be written next to the app.
+#[cfg(target_os = "macos")]
+fn read_only(e: &std::io::Error, app: &Path) -> bool {
+    e.raw_os_error() == Some(30) || app.to_string_lossy().contains("/AppTranslocation/")
+}
+
+/// EPERM / EACCES: a standard account, or macOS's App Management protection.
+#[cfg(target_os = "macos")]
+fn denied(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(1) | Some(13)) || e.kind() == std::io::ErrorKind::PermissionDenied
+}
+
+/// Swap `app` for `new` as an administrator, after the macOS password prompt.
+#[cfg(target_os = "macos")]
+fn swap_as_admin(app: &Path, new: &Path) -> Result<(), String> {
+    fn q(p: &Path) -> String {
+        format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"))
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let old = app.with_file_name(format!(".tarn-old-{}-{nanos}.app", std::process::id()));
+    let (a, n, o) = (q(app), q(new), q(&old));
+    let script = format!("/bin/mv {a} {o} || exit 1; if /usr/bin/ditto {n} {a}; then /bin/rm -rf {o}; else /bin/rm -rf {a}; /bin/mv {o} {a}; exit 1; fi");
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", "on run argv", "-e", "do shell script (item 1 of argv) with administrator privileges", "-e", "end run"])
+        .arg(&script)
+        .output()
+        .map_err(|e| format!("couldn't ask for permission ({e})"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    if err.contains("-128") {
+        return Err("cancelled".into());
+    }
+    Err(format!("macOS didn't let Tarn replace itself ({})", err.trim()))
+}
+
 #[cfg(target_os = "macos")]
 fn install_bytes(_u: &Update, bytes: &[u8]) -> Result<Relaunch, String> {
-    // …/Tarn.app/Contents/MacOS/tarn-gpui → …/Tarn.app
+    // …/Tarn.app/Contents/MacOS/tarn → …/Tarn.app
     let exe = current_exe();
-    let app = exe.ancestors().nth(3).map(Path::to_path_buf).ok_or("Couldn't find the app bundle")?;
-    let parent = app.parent().ok_or("Couldn't find the app folder")?.to_path_buf();
-    let work = private_dir(&parent, "update")?;
-    let r = (|| {
-        let new = work.join("new");
-        std::fs::create_dir(&new).map_err(|e| e.to_string())?;
-        let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
-        for e in ar.entries().map_err(|e| e.to_string())? {
-            let mut e = e.map_err(|e| e.to_string())?;
-            let rel: PathBuf = e.path().map_err(|e| e.to_string())?.iter().skip(1).collect();
-            if rel.as_os_str().is_empty() {
-                continue;
-            }
-            let out = new.join(&rel);
-            if let Some(p) = out.parent() {
-                std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-            }
-            e.unpack(&out).map_err(|e| e.to_string())?;
+    let app = exe.ancestors().nth(3).map(Path::to_path_buf).ok_or("couldn't find the app bundle")?;
+    let parent = app.parent().ok_or("couldn't find the app folder")?.to_path_buf();
+    if app.to_string_lossy().contains("/AppTranslocation/") {
+        return Err(MOVE_TO_APPS.into());
+    }
+    // Fast path: unpack next to the app and swap with two renames.
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let work = parent.join(format!("tarn-update-{}-{nanos}", std::process::id()));
+    let mut db = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut db, 0o700);
+    match db.create(&work) {
+        Ok(()) => {
+            let r = (|| {
+                let new = work.join("new");
+                unpack_app(bytes, &new)?;
+                let old = work.join("old");
+                match std::fs::rename(&app, &old) {
+                    Ok(()) => {}
+                    Err(e) if denied(&e) => return swap_as_admin(&app, &new),
+                    Err(e) => return Err(format!("couldn't move the old app ({e})")),
+                }
+                if let Err(e) = std::fs::rename(&new, &app) {
+                    let _ = std::fs::rename(&old, &app);
+                    return Err(format!("couldn't put the new app in place ({e})"));
+                }
+                Ok(())
+            })();
+            let _ = std::fs::remove_dir_all(&work);
+            r.map(|_| Relaunch::Bundle(app))
         }
-        let old = work.join("old");
-        std::fs::rename(&app, &old).map_err(|e| format!("Couldn't move the old app: {e}"))?;
-        if let Err(e) = std::fs::rename(&new, &app) {
-            let _ = std::fs::rename(&old, &app);
-            return Err(format!("Couldn't put the new app in place: {e}"));
+        Err(e) if read_only(&e, &app) => Err(MOVE_TO_APPS.into()),
+        // No write access to the Applications folder: unpack in our own temp
+        // folder and let an administrator put it in place.
+        Err(e) if denied(&e) => {
+            let tmp = private_dir(&std::env::temp_dir(), "update")?;
+            let r = (|| {
+                let new = tmp.join("Tarn.app");
+                unpack_app(bytes, &new)?;
+                swap_as_admin(&app, &new)
+            })();
+            let _ = std::fs::remove_dir_all(&tmp);
+            r.map(|_| Relaunch::Bundle(app))
         }
-        Ok(())
-    })();
-    let _ = std::fs::remove_dir_all(&work);
-    r.map(|_| Relaunch::Bundle(app))
+        Err(e) => Err(format!("couldn't write next to the app ({e})")),
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
@@ -348,13 +479,13 @@ fn install_bytes(_u: &Update, _bytes: &[u8]) -> Result<Relaunch, String> {
 
 /// Download (with progress in thousandths), verify, install.
 pub async fn download_install(http: reqwest::Client, u: Update, prog: Arc<AtomicU32>) -> Result<Relaunch, String> {
-    let mut r = http.get(&u.platform.url).send().await.map_err(|e| e.to_string())?;
+    let mut r = http.get(&u.platform.url).send().await.map_err(|e| format!("the download failed ({e})"))?;
     if !r.status().is_success() {
-        return Err(format!("HTTP {}", r.status()));
+        return Err(format!("the download failed (HTTP {})", r.status()));
     }
     let total = r.content_length().unwrap_or(0);
     let mut buf: Vec<u8> = Vec::with_capacity(total as usize);
-    while let Some(c) = r.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(c) = r.chunk().await.map_err(|e| format!("the download stopped ({e})"))? {
         buf.extend_from_slice(&c);
         tarn_lib::netstats::add(tarn_lib::netstats::Kind::Other, c.len());
         if total > 0 {
@@ -362,8 +493,8 @@ pub async fn download_install(http: reqwest::Client, u: Update, prog: Arc<Atomic
         }
     }
     prog.store(1000, Ordering::Relaxed);
-    verify(&buf, &u.platform.signature, &u.version)?;
-    tauri::async_runtime::spawn_blocking(move || install_bytes(&u, &buf)).await.map_err(|e| e.to_string())?
+    verify(&buf, &u.platform.signature, &u.version).map_err(|e| format!("the download didn't pass the signature check ({e})"))?;
+    tauri::async_runtime::spawn_blocking(move || install_bytes(&u, &buf)).await.map_err(|e| format!("the installer stopped ({e})"))?
 }
 
 fn relaunch(r: Relaunch) {
@@ -429,9 +560,11 @@ impl Tarn {
                     this.upd.installing = false;
                     this.upd.progress = None;
                     this.upd.err = match e.as_str() {
-                        "cancelled" => "Update cancelled.".into(),
-                        "not-authorized" => "Couldn't get permission to install the update. Check your password and try again.".into(),
-                        _ => "Couldn't install the update. Try again, or download it from the releases page.".into(),
+                        "cancelled" => tr("Update cancelled."),
+                        "not-authorized" => tr("Couldn't get permission to install the update. Check your password and try again."),
+                        // A whole sentence already says what to do.
+                        _ if e.starts_with(char::is_uppercase) => tr(&e),
+                        _ => trf("Couldn't install the update: {reason}. Try again, or download it from the releases page.", &[("reason", e.trim_end_matches('.'))]),
                     };
                     cx.notify();
                 }
@@ -500,7 +633,7 @@ impl Tarn {
                 })));
         }
         if !self.upd.err.is_empty() {
-            card = card.child(div().mb(px(12.)).child(ui::txt(13., 18., 400., t.danger).child(tr(&self.upd.err).to_string())));
+            card = card.child(div().mb(px(12.)).child(ui::txt(13., 18., 400., t.danger).child(self.upd.err.clone())));
         }
         let (hv, tx) = (t.bg_hover, t.text);
         let go_hv = mix(gpui::white(), t.accent, 0.08);
@@ -518,7 +651,16 @@ impl Tarn {
             .when(!inst, |d| d.cursor_pointer().hover(move |s| s.bg(go_hv)))
             .child(if inst { tr("Installing…").to_string() } else { tr("Install and restart").to_string() })
             .on_click(cx.listener(|this, _, _, cx| this.install_update(cx)));
-        card = card.child(div().flex().justify_end().gap(px(8.)).mt(px(8.)).child(later).child(go));
+        let failed = !self.upd.err.is_empty() && !inst;
+        let releases = failed.then(|| {
+            base("upd-releases")
+                .text_color(t.text_2)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hv).text_color(tx))
+                .child(tr("Releases page").to_string())
+                .on_click(|_, _, cx| cx.open_url(RELEASES))
+        });
+        card = card.child(div().flex().justify_end().gap(px(8.)).mt(px(8.)).children(releases).child(later).child(go));
         Some(
             div()
                 .id("upd-back")
