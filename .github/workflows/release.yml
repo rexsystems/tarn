@@ -310,12 +310,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Built on the oldest Ubuntu still supported: a binary only runs
+        # where glibc is at least as new as where it was built, and one
+        # built on 24.04 doesn't start at all on Debian 12 or Ubuntu 22.04
+        # (test-linux-packages caught it).
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             platform_key: linux-x86_64
             artifact_name: linux-x64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-22.04-arm
             rust_target: aarch64-unknown-linux-gnu
             platform_key: linux-aarch64
             artifact_name: linux-arm64
@@ -492,47 +496,48 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.sig
             src-tauri/target/release/bundle/latest-fragment.json
 
-  # Installs the new .deb the way Tarn's updater does (updater.rs), on clean
-  # Debian and Ubuntu, over the release people have now. A package that
-  # can't install or update, misses a library or drops the sound plugin
-  # stops the release here instead of on someone's computer.
+  # Every Linux format on clean systems before anything is published: the
+  # release people have now is installed, updated to this build with the
+  # updater's own command, and the installed app must play a tone that
+  # reaches the sound server (.github/test-linux-package.sh). Debian and
+  # Ubuntu run without pipewire-alsa, as many desktops do.
   test-linux-packages:
     needs: [version, build-linux]
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:12", "debian:13", "ubuntu:24.04"]
+        include:
+          - { image: "debian:12", kind: deb }
+          - { image: "debian:13", kind: deb }
+          - { image: "ubuntu:22.04", kind: deb }
+          - { image: "ubuntu:24.04", kind: deb }
+          - { image: "fedora:latest", kind: rpm }
+          - { image: "opensuse/tumbleweed", kind: rpm }
+          - { image: "archlinux:latest", kind: appimage }
     runs-on: ubuntu-24.04
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      # AppImages unpack themselves; no FUSE in a container.
+      env:
+        APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
+      # checkout unpacks with tar, which minimal images leave out.
+      - name: tar
+        run: command -v tar || dnf install -y tar gzip || zypper --non-interactive install tar gzip || pacman -Sy --noconfirm tar gzip
+
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          sparse-checkout: .github
+
       - name: Download the x64 packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: linux-x64
           path: pkgs
 
-      - name: Install the published release, then update it like Tarn does
+      - name: Install, update and play sound (${{ matrix.image }}, ${{ matrix.kind }})
         shell: bash
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          set -euo pipefail
-          apt-get update -q
-          apt-get install -y -q --no-install-recommends ca-certificates curl python3
-          NEW=$(realpath "$(find pkgs -name '*.deb' | head -1)")
-          WANT=$(dpkg-deb -f "$NEW" Version)
-          # Sound needs ALSA's pulse device on desktops without pipewire-alsa (output.rs).
-          dpkg-deb -f "$NEW" Recommends | grep -q libasound2-plugins || { echo "::error::the .deb no longer recommends libasound2-plugins"; exit 1; }
-          URL=$(curl -fsSL https://github.com/rexsystems/tarn/releases/latest/download/latest.json \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["platforms"]["linux-x86_64-deb"]["url"])')
-          curl -fsSL -o /tmp/published.deb "$URL"
-          apt-get install -y -q /tmp/published.deb
-          # The updater's own command (install_bytes in updater.rs).
-          apt-get install -y --no-remove --allow-downgrades -o DPkg::Lock::Timeout=120 "$NEW"
-          HAVE=$(dpkg-query -W -f='${Version}' tarn)
-          [ "$HAVE" = "$WANT" ] || { echo "::error::installed $HAVE, expected $WANT"; exit 1; }
-          if ldd /usr/bin/tarn | grep 'not found'; then echo "::error::missing libraries on ${{ matrix.image }}"; exit 1; fi
-          echo "Tarn $HAVE installs and updates on ${{ matrix.image }}"
+        run: bash .github/test-linux-package.sh ${{ matrix.kind }} pkgs
 
   build-macos:
     needs: [version, create-draft]

@@ -171,6 +171,11 @@ fn main() {
         tarn_lib::refresh_helper();
         return;
     }
+    // Release checks: play a short tone the way playback does (pulse.rs).
+    #[cfg(target_os = "linux")]
+    if std::env::args().nth(1).as_deref() == Some("--audio-check") {
+        std::process::exit(tarn_lib::audio_check());
+    }
     if let Some(code) = desktop::run_cli() {
         std::process::exit(code);
     }

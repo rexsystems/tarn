@@ -1189,5 +1189,6 @@
   "Couldn't install the update: {reason}. Try again, or download it from the releases page.": "Nu am putut instala actualizarea: {reason}. Încearcă din nou sau descarc-o de pe pagina de versiuni.",
   "Releases page": "Pagina de versiuni",
   "Tarn is running from the disk image or a read-only folder. Move Tarn to your Applications folder, open it from there and try again.": "Tarn rulează din imaginea de disc sau dintr-un folder doar pentru citire. Mută Tarn în folderul Aplicații, deschide-l de acolo și încearcă din nou.",
-  "Tarn was installed by your package manager. Update it there.": "Tarn a fost instalat prin managerul de pachete. Actualizează-l de acolo."
+  "Tarn was installed by your package manager or by hand. Update it the same way, or download the update from the releases page.": "Tarn a fost instalat prin managerul de pachete sau manual. Actualizează-l la fel sau descarcă actualizarea de pe pagina de versiuni.",
+  "Tarn couldn't find a way to ask for your password on this desktop (pkexec, kdesu, zenity or kdialog). Download the update from the releases page and install it with your software center.": "Tarn nu a găsit pe acest desktop un mod de a-ți cere parola (pkexec, kdesu, zenity sau kdialog). Descarcă actualizarea de pe pagina de versiuni și instaleaz-o din centrul de aplicații."
 }

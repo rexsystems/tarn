@@ -1833,9 +1833,33 @@ fn audio_thread(
     // the browsers instead (see `netaudio`). Same mixer, so crossfades,
     // AutoMix, EQ and normalize all still apply.
     let network = crate::netaudio::enabled();
+    // Linux "System default": straight to PulseAudio / PipeWire (pulse.rs).
+    #[cfg(target_os = "linux")]
+    let mut _server: Option<crate::pulse::Stream> = None;
+    #[cfg(target_os = "linux")]
+    let server_sink = || -> Option<(Sink, crate::pulse::Stream)> {
+        let (sink, out) = Sink::new_idle();
+        match crate::pulse::pump(out) {
+            Ok(s) => Some((sink, s)),
+            Err(e) => {
+                crate::diag::log(format!("audio output: sound server: {e}; using ALSA"));
+                None
+            }
+        }
+    };
+    #[cfg(target_os = "linux")]
+    let on_server = if network || wanted.is_some() { None } else { server_sink() };
+    #[cfg(not(target_os = "linux"))]
+    let on_server: Option<(Sink, ())> = None;
     let (mut _stream, mut sink) = if network {
         let (sink, out) = Sink::new_idle();
         crate::netaudio::pump(out);
+        (None, sink)
+    } else if let Some((sink, _s)) = on_server {
+        #[cfg(target_os = "linux")]
+        {
+            _server = Some(_s);
+        }
         (None, sink)
     } else {
         match crate::output::open(wanted.as_deref()) {
@@ -2087,6 +2111,23 @@ fn audio_thread(
             Ok(Cmd::Output(name)) => {
                 // Same mixer, new device: the old sink stops pulling before
                 // the new one starts, so nothing plays twice.
+                #[cfg(target_os = "linux")]
+                if name.is_none() {
+                    // The sound server follows the desktop's default output itself.
+                    if _server.is_some() {
+                        continue;
+                    }
+                    if let Some((new_sink, s)) = server_sink() {
+                        new_sink.set_volume(here(state.lock().volume));
+                        sink.stop();
+                        new_sink.append(mix.source());
+                        new_sink.play();
+                        sink = new_sink;
+                        _stream = None;
+                        _server = Some(s);
+                        continue;
+                    }
+                }
                 if let Some((s, h, _)) = crate::output::open(name.as_deref()) {
                     match Sink::try_new(&h) {
                         Ok(new_sink) => {
@@ -2096,6 +2137,10 @@ fn audio_thread(
                             new_sink.play();
                             sink = new_sink;
                             _stream = Some(s);
+                            #[cfg(target_os = "linux")]
+                            {
+                                _server = None;
+                            }
                         }
                         Err(e) => eprintln!("audio output: sink: {e}"),
                     }

@@ -114,6 +114,8 @@ id3 = "1"
 whisper-rs = { version = "0.16", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# PulseAudio protocol (PulseAudio and PipeWire), pure Rust: see src/pulse.rs.
+pulseaudio = "0.3"
 keyring = { version = "3", default-features = false, features = ["sync-secret-service"] }
 # Native app tray: appindicator needs a GTK loop of its own.
 gtk = { version = "0.18", optional = true }

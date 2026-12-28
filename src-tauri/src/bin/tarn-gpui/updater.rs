@@ -74,15 +74,9 @@ pub fn targets() -> Vec<String> {
     let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else if cfg!(target_arch = "x86") { "i686" } else { "x86_64" };
     let base = format!("{os}-{arch}");
     let flavour = if os == "windows" {
-        Some("nsis")
+        Some(windows_flavour())
     } else if os == "linux" {
-        if std::env::var_os("APPIMAGE").is_some() {
-            Some("appimage")
-        } else if std::path::Path::new("/etc/redhat-release").exists() || std::path::Path::new("/etc/fedora-release").exists() {
-            Some("rpm")
-        } else {
-            Some("deb")
-        }
+        linux_flavour()
     } else {
         Some("app")
     };
@@ -213,50 +207,192 @@ fn current_exe() -> PathBuf {
     }
 }
 
+/// How this copy of Tarn was installed: the package that owns the running
+/// binary decides which update file fits (an openSUSE or Arch system has
+/// neither /etc/redhat-release nor dpkg).
 #[cfg(target_os = "linux")]
-const NO_PKEXEC: &str = "Tarn needs pkexec to install updates, and it isn't installed. Install it (on Debian and Ubuntu: sudo apt install pkexec) and try again, or download the update from the releases page.";
-
-/// Runs `args` as root through pkexec, keeping what the installer printed so
-/// a failure can say why.
-#[cfg(target_os = "linux")]
-fn pkexec(args: &[&std::ffi::OsStr]) -> Result<(), String> {
-    let Some(bin) = ["/usr/bin/pkexec", "/bin/pkexec", "/usr/local/bin/pkexec"].into_iter().find(|p| Path::new(p).exists()) else {
-        return Err(NO_PKEXEC.into());
-    };
-    let out = std::process::Command::new(bin)
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("couldn't start pkexec ({e})"))?;
-    let err = String::from_utf8_lossy(&out.stderr);
-    for l in err.lines().filter(|l| !l.trim().is_empty()) {
-        eprintln!("installer: {l}");
+fn linux_flavour() -> Option<&'static str> {
+    if std::env::var_os("APPIMAGE").is_some() {
+        return Some("appimage");
     }
-    // The last error line says most; apt's "W:" notices don't.
-    let last = err
-        .lines()
+    match linux_package() {
+        Some(Pkg::Deb) => Some("deb"),
+        Some(Pkg::Rpm) => Some("rpm"),
+        None => None,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn linux_flavour() -> Option<&'static str> {
+    None
+}
+
+/// The MSI installs for every user under Program Files, the setup.exe for
+/// one user under AppData: update with the same kind, or Tarn ends up
+/// installed twice and the Start menu keeps opening the old one.
+fn windows_flavour() -> &'static str {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let under = |var: &str| std::env::var_os(var).is_some_and(|d| !d.is_empty() && exe.starts_with(d));
+    if under("ProgramFiles") || under("ProgramW6432") || under("ProgramFiles(x86)") {
+        "msi"
+    } else {
+        "nsis"
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Pkg {
+    Deb,
+    Rpm,
+}
+
+#[cfg(target_os = "linux")]
+fn linux_package() -> Option<Pkg> {
+    let exe = current_exe();
+    if exe != Path::new("/usr/bin/tarn") {
+        return None;
+    }
+    if Path::new("/var/lib/dpkg/info/tarn.list").exists() {
+        return Some(Pkg::Deb);
+    }
+    let owned_by_rpm = which("rpm").is_some_and(|rpm| {
+        std::process::Command::new(rpm).arg("-qf").arg(&exe).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+    });
+    owned_by_rpm.then_some(Pkg::Rpm)
+}
+
+/// The installed package's version, to check an install really happened
+/// (some password prompts don't pass the installer's exit code on).
+#[cfg(target_os = "linux")]
+fn installed_version(pkg: Pkg) -> Option<String> {
+    let out = match pkg {
+        Pkg::Deb => std::process::Command::new("dpkg-query").args(["-W", "-f=${Version}", "tarn"]).output().ok()?,
+        Pkg::Rpm => std::process::Command::new("rpm").args(["-q", "--qf", "%{VERSION}", "-f", "/usr/bin/tarn"]).output().ok()?,
+    };
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn which(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
+    std::env::split_paths(&path)
+        .chain([PathBuf::from("/usr/sbin"), PathBuf::from("/sbin")])
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
+/// Every desktop has some way to ask for the administrator password; this
+/// tries them in turn: polkit (pkexec), KDE's kdesu, then sudo with a
+/// graphical password prompt (zenity, kdialog or an ssh-askpass).
+#[cfg(target_os = "linux")]
+const NO_ROOT_PROMPT: &str = "Tarn couldn't find a way to ask for your password on this desktop (pkexec, kdesu, zenity or kdialog). Download the update from the releases page and install it with your software center.";
+
+#[cfg(target_os = "linux")]
+fn sh_quote(s: &std::ffi::OsStr) -> String {
+    format!("'{}'", s.to_string_lossy().replace('\'', "'\\''"))
+}
+
+/// The installer's last meaningful line (apt's "W:"/"N:" notices don't say why).
+#[cfg(target_os = "linux")]
+fn last_line(err: &str) -> String {
+    err.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with("W:") && !l.starts_with("N:"))
         .next_back()
         .unwrap_or("")
         .chars()
         .take(240)
-        .collect::<String>();
-    match out.status.code() {
-        Some(0) => Ok(()),
-        // pkexec: 126 = dialog dismissed, 127 = not authorized / wrong password / no agent
-        Some(126) => Err("cancelled".into()),
-        Some(127) if err.contains("authentication agent") => {
-            Err("there's no password prompt running on this desktop (polkit authentication agent), so Tarn couldn't ask for permission".into())
-        }
-        Some(127) => Err("not-authorized".into()),
-        Some(_) if err.contains("lock") && (err.contains("dpkg") || err.contains("apt")) => {
-            Err("another program is installing software right now. Wait for it to finish".into())
-        }
-        Some(c) if last.is_empty() => Err(format!("the installer exited with code {c}")),
-        Some(_) => Err(format!("the installer said: {last}")),
-        None => Err("the installer was interrupted".into()),
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn installer_error(code: Option<i32>, err: &str) -> String {
+    for l in err.lines().filter(|l| !l.trim().is_empty()) {
+        eprintln!("installer: {l}");
     }
+    let last = last_line(err);
+    if err.contains("lock") && (err.contains("dpkg") || err.contains("apt") || err.contains("rpm") || err.contains("zypp")) {
+        return "another program kept installing software for more than two minutes. Wait for it to finish".into();
+    }
+    if err.contains("is not in the sudoers file") || err.contains("not allowed to run sudo") {
+        return "your account isn't allowed to install software (it isn't an administrator)".into();
+    }
+    match code {
+        None => "the installer was interrupted".into(),
+        Some(c) if last.is_empty() => format!("the installer exited with code {c}"),
+        Some(_) => format!("the installer said: {last}"),
+    }
+}
+
+/// Runs `args` as root. Err("cancelled") / Err("not-authorized") when the
+/// person closed the prompt or the password was wrong.
+#[cfg(target_os = "linux")]
+fn as_root(args: &[&std::ffi::OsStr]) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    if let Some(pk) = which("pkexec") {
+        let out = Command::new(pk).args(args).stdin(Stdio::null()).output().map_err(|e| format!("couldn't start pkexec ({e})"))?;
+        let err = String::from_utf8_lossy(&out.stderr);
+        match out.status.code() {
+            Some(0) => return Ok(()),
+            // pkexec: 126 = dialog dismissed, 127 = not authorized / wrong password / no agent
+            Some(126) => return Err("cancelled".into()),
+            // No polkit password prompt running (some window managers): try the next way.
+            Some(127) if err.contains("authentication agent") || err.contains("No session for") => {
+                eprintln!("installer: pkexec: {}", last_line(&err));
+            }
+            Some(127) => return Err("not-authorized".into()),
+            c => return Err(installer_error(c, &err)),
+        }
+    }
+    let cmdline = args.iter().map(|a| sh_quote(a)).collect::<Vec<_>>().join(" ");
+    let kdesu = ["/usr/lib/x86_64-linux-gnu/libexec/kf6/kdesu", "/usr/lib/x86_64-linux-gnu/libexec/kf5/kdesu", "/usr/lib/aarch64-linux-gnu/libexec/kf6/kdesu", "/usr/lib/aarch64-linux-gnu/libexec/kf5/kdesu", "/usr/libexec/kf6/kdesu", "/usr/libexec/kf5/kdesu", "/usr/lib/kf6/kdesu", "/usr/lib/kf5/kdesu"]
+        .iter()
+        .map(PathBuf::from)
+        .find(|p| p.is_file())
+        .or_else(|| which("kdesu"));
+    if let Some(kdesu) = kdesu {
+        // kdesu runs a shell line; stderr goes to a file we can read back.
+        let dir = private_dir(&std::env::temp_dir(), "su")?;
+        let log = dir.join("installer.log");
+        let line = format!("{cmdline} 2>{}", sh_quote(log.as_os_str()));
+        let st = Command::new(kdesu).args(["-n", "-c"]).arg(&line).stdin(Stdio::null()).status().map_err(|e| format!("couldn't start kdesu ({e})"));
+        let err = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        let st = st?;
+        return match st.code() {
+            Some(0) => Ok(()),
+            // kdesu: closed without a password, or a wrong one.
+            Some(_) if err.is_empty() => Err("cancelled".into()),
+            c => Err(installer_error(c, &err)),
+        };
+    }
+    let prompt = ["zenity", "kdialog", "ksshaskpass", "ssh-askpass", "lxqt-openssh-askpass"].iter().find_map(|n| which(n).map(|p| (*n, p)));
+    if let (Some(sudo), Some((kind, prompt))) = (which("sudo"), prompt) {
+        let dir = private_dir(&std::env::temp_dir(), "askpass")?;
+        let askpass = dir.join("askpass");
+        let ask = match kind {
+            "zenity" => format!("exec {} --password --title='Tarn update'", sh_quote(prompt.as_os_str())),
+            "kdialog" => format!("exec {} --title 'Tarn update' --password 'Enter your password to install the Tarn update'", sh_quote(prompt.as_os_str())),
+            _ => format!("exec {} 'Enter your password to install the Tarn update'", sh_quote(prompt.as_os_str())),
+        };
+        let r = (|| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&askpass, format!("#!/bin/sh\n{ask}\n")).map_err(|e| e.to_string())?;
+            std::fs::set_permissions(&askpass, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+            let out = Command::new(sudo).arg("-A").arg("--").args(args).env("SUDO_ASKPASS", &askpass).stdin(Stdio::null()).output().map_err(|e| format!("couldn't start sudo ({e})"))?;
+            let err = String::from_utf8_lossy(&out.stderr);
+            match out.status.code() {
+                Some(0) => Ok(()),
+                _ if err.contains("no password was provided") => Err("cancelled".into()),
+                _ if err.contains("incorrect password attempt") => Err("not-authorized".into()),
+                c => Err(installer_error(c, &err)),
+            }
+        })();
+        let _ = std::fs::remove_dir_all(&dir);
+        return r;
+    }
+    Err(NO_ROOT_PROMPT.into())
 }
 
 #[cfg(target_os = "linux")]
@@ -287,44 +423,70 @@ fn install_bytes(u: &Update, bytes: &[u8]) -> Result<Relaunch, String> {
         };
         let perms = std::fs::metadata(&img).map_err(|e| e.to_string())?.permissions();
         let tmp = img.with_extension("AppImage.update");
-        std::fs::write(&tmp, &data).map_err(|e| format!("couldn't save the update ({e})"))?;
-        let mut p = perms.clone();
-        p.set_mode(perms.mode() | 0o111);
-        std::fs::set_permissions(&tmp, p).map_err(|e| e.to_string())?;
-        // rename over the running image: the old inode lives on until we exit
-        std::fs::rename(&tmp, &img).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("couldn't replace the AppImage ({e})")
-        })?;
+        match std::fs::write(&tmp, &data) {
+            Ok(()) => {
+                let mut p = perms.clone();
+                p.set_mode(perms.mode() | 0o111);
+                std::fs::set_permissions(&tmp, p).map_err(|e| e.to_string())?;
+                // rename over the running image: the old inode lives on until we exit
+                std::fs::rename(&tmp, &img).map_err(|e| {
+                    let _ = std::fs::remove_file(&tmp);
+                    format!("couldn't replace the AppImage ({e})")
+                })?;
+            }
+            // The AppImage sits in a folder only an administrator can change (/opt).
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                let dir = private_dir(&std::env::temp_dir(), "update")?;
+                let r = (|| {
+                    let new = dir.join("Tarn.AppImage");
+                    std::fs::write(&new, &data).map_err(|e| format!("couldn't save the update ({e})"))?;
+                    as_root(&[OsStr::new("install"), OsStr::new("-m"), OsStr::new("0755"), new.as_os_str(), img.as_os_str()])
+                })();
+                let _ = std::fs::remove_dir_all(&dir);
+                r?;
+            }
+            Err(e) => return Err(format!("couldn't save the update ({e})")),
+        }
         return Ok(Relaunch::Exe(img));
     }
-    let (ext, args): (&str, &[&str]) = if bytes.starts_with(&[0xED, 0xAB, 0xEE, 0xDB]) {
-        // Unsigned rpm: rpm_update.rs installs the verified file with --nosignature.
-        ("rpm", &["rpm", "-U", "--nosignature"])
-    } else if bytes.starts_with(b"!<arch>\n") {
-        // The AUR package holds the same binary as the .deb.
-        if !Path::new("/usr/bin/dpkg").exists() {
-            return Err("Tarn was installed by your package manager. Update it there.".into());
-        }
-        // apt waits for a package manager that's busy (Discover,
-        // unattended-upgrades) instead of failing on dpkg's lock, and pulls
-        // in a new dependency if a release adds one.
-        let apt: &[&str] = &["/usr/bin/apt-get", "install", "-y", "--no-remove", "--allow-downgrades", "-o", "DPkg::Lock::Timeout=120"];
-        let dpkg: &[&str] = &["dpkg", "-i"];
-        ("deb", if Path::new("/usr/bin/apt-get").exists() { apt } else { dpkg })
-    } else {
+    let Some(pkg) = linux_package() else {
+        return Err("Tarn was installed by your package manager or by hand. Update it the same way, or download the update from the releases page.".into());
+    };
+    let is_rpm = bytes.starts_with(&[0xED, 0xAB, 0xEE, 0xDB]);
+    let is_deb = bytes.starts_with(b"!<arch>\n");
+    if (pkg == Pkg::Rpm && !is_rpm) || (pkg == Pkg::Deb && !is_deb) {
         return Err(format!("unknown update package for {}", u.target));
+    }
+    let (ext, args): (&str, Vec<&str>) = match pkg {
+        // apt waits for a busy package manager (Discover, unattended-upgrades)
+        // instead of failing on dpkg's lock, and pulls in new dependencies.
+        Pkg::Deb if which("apt-get").is_some() => ("deb", vec!["apt-get", "install", "-y", "--no-remove", "--allow-downgrades", "-o", "DPkg::Lock::Timeout=120"]),
+        Pkg::Deb => ("deb", vec!["dpkg", "-i"]),
+        // The file's minisign signature is already checked (verify()).
+        Pkg::Rpm if which("dnf").is_some() => ("rpm", vec!["dnf", "install", "-y", "--nogpgcheck"]),
+        Pkg::Rpm if which("zypper").is_some() => ("rpm", vec!["env", "ZYPP_LOCK_TIMEOUT=120", "zypper", "--non-interactive", "install", "--allow-unsigned-rpm"]),
+        Pkg::Rpm => ("rpm", vec!["rpm", "-U", "--nosignature"]),
     };
     let dir = private_dir(&std::env::temp_dir(), "update")?;
     let r = (|| {
-        let pkg = dir.join(format!("tarn-update.{ext}"));
-        std::fs::write(&pkg, bytes).map_err(|e| format!("couldn't save the update ({e})"))?;
+        let file = dir.join(format!("tarn-update.{ext}"));
+        std::fs::write(&file, bytes).map_err(|e| format!("couldn't save the update ({e})"))?;
+        // apt and dnf read local files as another user; the folder is ours alone.
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+        let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644));
         let mut a: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
-        a.push(pkg.as_os_str());
-        pkexec(&a)
+        a.push(file.as_os_str());
+        as_root(&a)
     })();
     let _ = std::fs::remove_dir_all(&dir);
-    r.map(|_| Relaunch::Exe(current_exe()))
+    // Trust what's installed over what the prompt said.
+    let now = installed_version(pkg);
+    let updated = now.as_deref().is_some_and(|v| v.trim_start_matches('v') == u.version.trim_start_matches('v'));
+    match r {
+        _ if updated => Ok(Relaunch::Exe(current_exe())),
+        Ok(()) => Err(format!("the installer finished, but Tarn {} is still installed", now.unwrap_or_else(|| "?".into()))),
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(target_os = "windows")]

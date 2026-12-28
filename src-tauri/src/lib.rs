@@ -40,6 +40,10 @@ pub use integrations::{home_assistant_yaml, Config as Integrations, Kind as Inte
 #[cfg(feature = "native")]
 pub use haptics::Status as HapticsStatus;
 mod output;
+#[cfg(target_os = "linux")]
+mod pulse;
+#[cfg(target_os = "linux")]
+pub use pulse::audio_check;
 mod innertube;
 mod player_client;
 mod login;

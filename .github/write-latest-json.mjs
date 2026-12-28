@@ -71,12 +71,12 @@ function pickArtifacts() {
     const nsis =
       findSigned((n) => /\.nsis\.zip$/i.test(n)) ??
       findSigned((n) => /-setup\.exe$/i.test(n));
-    if (nsis) {
-      found.push({ key: platformKey, artifact: nsis });
-      return found;
-    }
     const msi = findSigned((n) => /\.msi$/i.test(n));
-    if (msi) found.push({ key: platformKey, artifact: msi });
+    // Installed from the MSI (Program Files), Tarn updates with the MSI, so
+    // it doesn't end up installed twice (updater.rs, targets()).
+    if (msi) found.push({ key: `${platformKey}-msi`, artifact: msi });
+    if (nsis) found.push({ key: platformKey, artifact: nsis });
+    else if (msi) found.push({ key: platformKey, artifact: msi });
     return found;
   }
 
