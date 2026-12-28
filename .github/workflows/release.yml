@@ -315,14 +315,19 @@ jobs:
         # built on 24.04 doesn't start at all on Debian 12 or Ubuntu 22.04
         # (test-linux-packages caught it).
         include:
+          # Lyrics on the graphics card need glslc to build, which 22.04
+          # doesn't package: x64 takes it from LunarG's Vulkan SDK, which has
+          # no Linux ARM build, so ARM64 makes lyrics on the processor.
           - runner: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             platform_key: linux-x86_64
             artifact_name: linux-x64
+            features: native,vulkan
           - runner: ubuntu-22.04-arm
             rust_target: aarch64-unknown-linux-gnu
             platform_key: linux-aarch64
             artifact_name: linux-arm64
+            features: native
     runs-on: ${{ matrix.runner }}
     env:
       VITE_TARN_BUILD: ${{ needs.version.outputs.build }}
@@ -390,11 +395,33 @@ jobs:
             libwayland-dev \
             wayland-protocols \
             libvulkan-dev \
-            glslc \
             libegl-dev \
             libfontconfig-dev \
             libfreetype-dev \
             nasm
+
+      - name: Vulkan SDK (glslc and headers, build only)
+        if: contains(matrix.features, 'vulkan')
+        run: |
+          v=1.4.313.0
+          dir="$RUNNER_TEMP/vulkansdk"
+          mkdir -p "$dir"
+          ok=
+          for ext in tar.xz tar.gz; do
+            if curl -fsSL --retry 5 --retry-delay 10 -o "$RUNNER_TEMP/vulkansdk.$ext" \
+              "https://sdk.lunarg.com/sdk/download/$v/linux/vulkansdk-linux-x86_64-$v.$ext"; then
+              sha256sum "$RUNNER_TEMP/vulkansdk.$ext"
+              tar -xf "$RUNNER_TEMP/vulkansdk.$ext" -C "$dir"
+              ok=1
+              break
+            fi
+          done
+          [ -n "$ok" ] || { echo "::error::couldn't download the Vulkan SDK $v"; exit 1; }
+          sdk=$(dirname "$(find "$dir" -path '*/x86_64/bin/glslc' | head -1)")/..
+          sdk=$(realpath "$sdk")
+          "$sdk/bin/glslc" --version
+          echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -418,7 +445,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm run build:linux:ci --features native,vulkan
+        run: pnpm run build:linux:ci --features ${{ matrix.features }}
 
       - name: Check what the packages hold
         run: |
