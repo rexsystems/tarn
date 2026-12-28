@@ -11,6 +11,7 @@ set -euo pipefail
 KIND=$1
 PKGS=$(realpath "$2")
 fail() { echo "::error::$*"; exit 1; }
+trap 'echo "::error::failed at line $LINENO: $BASH_COMMAND"' ERR
 
 # ---- tools ---------------------------------------------------------------
 if command -v apt-get >/dev/null; then
@@ -79,11 +80,16 @@ LIBS=""
 if LD_LIBRARY_PATH=$LIBS ldd "$REAL" | grep 'not found'; then fail "missing libraries"; fi
 
 # ---- sound: the app must reach the desktop's sound server -----------------
-export XDG_RUNTIME_DIR=/tmp/xdg
-mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
-pulseaudio -n --daemonize=yes --exit-idle-time=-1 \
-  --load="module-null-sink sink_name=out" --load="module-native-protocol-unix" 2>/dev/null
+# Containers have no machine id, and the job's HOME belongs to another user;
+# PulseAudio wants both.
+[ -s /etc/machine-id ] || python3 -c 'import uuid; print(uuid.uuid4().hex)' > /etc/machine-id
+export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR" && chmod 700 "$HOME" "$XDG_RUNTIME_DIR"
+pulseaudio -n --daemonize=yes --exit-idle-time=-1 --log-target=file:/tmp/pulse.log \
+  --load="module-null-sink sink_name=out" --load="module-native-protocol-unix auth-anonymous=1" \
+  || { cat /tmp/pulse.log; fail "PulseAudio didn't start"; }
 for _ in $(seq 20); do pactl info >/dev/null 2>&1 && break; sleep 0.5; done
+pactl info >/dev/null || { cat /tmp/pulse.log; fail "PulseAudio isn't answering"; }
 pactl set-default-sink out
 
 heard() { # run the check, record what reached the speakers
