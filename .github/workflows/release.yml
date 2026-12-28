@@ -492,6 +492,48 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.sig
             src-tauri/target/release/bundle/latest-fragment.json
 
+  # Installs the new .deb the way Tarn's updater does (updater.rs), on clean
+  # Debian and Ubuntu, over the release people have now. A package that
+  # can't install or update, misses a library or drops the sound plugin
+  # stops the release here instead of on someone's computer.
+  test-linux-packages:
+    needs: [version, build-linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    steps:
+      - name: Download the x64 packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-x64
+          path: pkgs
+
+      - name: Install the published release, then update it like Tarn does
+        shell: bash
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -euo pipefail
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl python3
+          NEW=$(realpath "$(find pkgs -name '*.deb' | head -1)")
+          WANT=$(dpkg-deb -f "$NEW" Version)
+          # Sound needs ALSA's pulse device on desktops without pipewire-alsa (output.rs).
+          dpkg-deb -f "$NEW" Recommends | grep -q libasound2-plugins || { echo "::error::the .deb no longer recommends libasound2-plugins"; exit 1; }
+          URL=$(curl -fsSL https://github.com/rexsystems/tarn/releases/latest/download/latest.json \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["platforms"]["linux-x86_64-deb"]["url"])')
+          curl -fsSL -o /tmp/published.deb "$URL"
+          apt-get install -y -q /tmp/published.deb
+          # The updater's own command (install_bytes in updater.rs).
+          apt-get install -y --no-remove --allow-downgrades -o DPkg::Lock::Timeout=120 "$NEW"
+          HAVE=$(dpkg-query -W -f='${Version}' tarn)
+          [ "$HAVE" = "$WANT" ] || { echo "::error::installed $HAVE, expected $WANT"; exit 1; }
+          if ldd /usr/bin/tarn | grep 'not found'; then echo "::error::missing libraries on ${{ matrix.image }}"; exit 1; fi
+          echo "Tarn $HAVE installs and updates on ${{ matrix.image }}"
+
   build-macos:
     needs: [version, create-draft]
     strategy:
@@ -895,11 +937,12 @@ jobs:
 
 
   publish:
-    needs: [version, create-draft, build-windows, build-linux, build-macos, build-android, build-ios]
+    needs: [version, create-draft, build-windows, build-linux, test-linux-packages, build-macos, build-android, build-ios]
     # Phones are best effort: publish once desktop is done, whatever they did.
     if: >-
       ${{ !cancelled() && needs.build-windows.result == 'success'
-      && needs.build-linux.result == 'success' && needs.build-macos.result == 'success' }}
+      && needs.build-linux.result == 'success' && needs.test-linux-packages.result == 'success'
+      && needs.build-macos.result == 'success' }}
     runs-on: ubuntu-24.04
 
     steps:

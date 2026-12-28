@@ -60,6 +60,12 @@ const add = (kind, libs) => {
 // Keyboard input on X11 and the Vulkan loader for the GPU renderer.
 add("deb", ["libxkbcommon-x11-0", "libvulkan1"]);
 add("rpm", ["libxkbcommon-x11", "vulkan-loader"]);
+// Sound: cpal plays through ALSA, and ALSA's `pulse` device (in
+// libasound2-plugins) reaches PulseAudio and PipeWire's pulse server on
+// desktops that don't route ALSA's default there (Debian without
+// pipewire-alsa). See src-tauri/src/output.rs.
+conf.bundle.linux.deb.recommends = [...new Set([...(conf.bundle.linux.deb.recommends ?? []), "libasound2-plugins"])];
+conf.bundle.linux.rpm.recommends = [...new Set([...(conf.bundle.linux.rpm.recommends ?? []), "alsa-plugins-pulseaudio"])];
 // The lyrics generator (x64) is C++ and needs Microsoft's runtime, which a
 // fresh Windows doesn't have. It sits next to Tarn.
 if (process.platform === "win32") {

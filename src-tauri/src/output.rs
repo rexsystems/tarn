@@ -81,6 +81,11 @@ pub fn open(name: Option<&str>) -> Option<(OutputStream, OutputStreamHandle, Opt
             None => eprintln!("audio output: {want} not found; using the default"),
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some((s, h)) = open_sound_server() {
+        *CURRENT.lock() = None;
+        return Some((s, h, None));
+    }
     match OutputStream::try_default() {
         Ok((s, h)) => {
             *CURRENT.lock() = None;
@@ -91,6 +96,30 @@ pub fn open(name: Option<&str>) -> Option<(OutputStream, OutputStreamHandle, Opt
             None
         }
     }
+}
+
+/// Linux: "System default" goes through the desktop's sound server when ALSA
+/// can reach it. cpal only speaks ALSA, and ALSA's `default` reaches PipeWire
+/// or PulseAudio only when pipewire-alsa (or PulseAudio's own ALSA config) is
+/// installed. Without it `default` is the bare sound card, which the server
+/// already holds: no sound, and Tarn missing from the desktop's volume mixer.
+/// The `pipewire` and `pulse` ALSA devices (pipewire-alsa,
+/// libasound2-plugins) reach the server either way.
+#[cfg(target_os = "linux")]
+fn open_sound_server() -> Option<(OutputStream, OutputStreamHandle)> {
+    if std::env::var_os("TARN_ALSA_DEFAULT").is_some() {
+        return None;
+    }
+    let host = rodio::cpal::default_host();
+    let devs: Vec<_> = host.output_devices().ok()?.collect();
+    for want in ["pipewire", "pulse"] {
+        let Some(d) = devs.iter().find(|d| d.name().ok().as_deref() == Some(want)) else { continue };
+        match OutputStream::try_from_device(d) {
+            Ok(pair) => return Some(pair),
+            Err(e) => crate::diag::log(format!("audio output: {want}: {e}")),
+        }
+    }
+    None
 }
 
 pub fn set_prefs(device: Option<String>, auto_switch: bool) {
